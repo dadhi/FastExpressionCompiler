@@ -36,6 +36,7 @@ namespace FastExpressionCompiler.UnitTests
                 var t = (LightExpression.TestRun)state;
                 t.Run(new LightExpression.UnitTests.IntAddCompileTests());
                 t.Run(new LightExpression.UnitTests.CallTests());
+                t.Run(new LightExpression.UnitTests.ArithmeticPrimitiveTests());
                 t.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 t.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 t.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
@@ -139,6 +140,7 @@ namespace FastExpressionCompiler.UnitTests
             var fecTests = new TestRun();
             fecTests.Run(new IntAddCompileTests());
             fecTests.Run(new CallTests());
+            fecTests.Run(new ArithmeticPrimitiveTests());
             fecTests.Run(new InvokeRefArgumentRegressionTests());
             fecTests.Run(new StructInterfaceSettersTests());
             fecTests.Run(new NullableBoxingRegressionTests());

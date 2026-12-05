@@ -136,6 +136,7 @@ namespace FastExpressionCompiler
     [RequiresUnreferencedCode(Trimming.Message)]
     public static partial class ExpressionCompiler
     {
+#if !FLAT_EXPRESSION
         /// <summary>Compiles lambda expression to TDelegate type. Use ifFastFailedReturnNull parameter to Not fallback to Expression.Compile, useful for testing.</summary>
         public static TDelegate CompileFast<TDelegate>(this LambdaExpression lambdaExpr,
             bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) where TDelegate : class =>
@@ -176,6 +177,7 @@ namespace FastExpressionCompiler
         public static Delegate CompileFast(this LambdaExpression lambdaExpr, bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) =>
             (Delegate)TryCompileBoundToFirstClosureParam(lambdaExpr.Type, lambdaExpr.Body, lambdaExpr.GetParamExprs(), lambdaExpr.ReturnType, flags)
             ?? (ifFastFailedReturnNull ? null : lambdaExpr.CompileSys());
+#endif
 
 #if FLAT_EXPRESSION
         /// <summary>Compiles a flat tree by walking node indexes. An unhandled node returns null, or throws when <see cref="CompilerFlags.ThrowOnNotSupportedExpression"/> is set.</summary>
@@ -272,6 +274,7 @@ namespace FastExpressionCompiler
 #endif
             .Compile();
 
+#if !FLAT_EXPRESSION
         /// <summary>Compiles lambda expression to TDelegate type. Use ifFastFailedReturnNull parameter to Not fallback to Expression.Compile, useful for testing.</summary>
         public static TDelegate CompileFast<TDelegate>(this Expression<TDelegate> lambdaExpr, bool ifFastFailedReturnNull = false,
             CompilerFlags flags = CompilerFlags.Default) where TDelegate : System.Delegate =>
@@ -540,6 +543,7 @@ namespace FastExpressionCompiler
             return compiledDelegate
                 ?? ((flags & CompilerFlags.ThrowOnNotSupportedExpression) == 0 ? null : NotSupportedCase<object>(collectResult));
         }
+#endif
 
         private static readonly Type[] _closureAsASingleParamType = { typeof(ArrayClosure) };
         private static readonly Type[][] _paramTypesPoolWithElem0OfLength1 = new Type[8][]; // todo: @perf @mem could we use this for other Type arrays?
@@ -723,6 +727,7 @@ namespace FastExpressionCompiler
             /// <summary>Tracks that the last emit was an address</summary>
             public bool LastEmitIsAddress;
 
+#if !FLAT_EXPRESSION
             // Tracks the current block nesting count in the stack of blocks in Collect and Emit phase
             private ushort _blockCount;
 
@@ -744,6 +749,7 @@ namespace FastExpressionCompiler
 
             [MethodImpl((MethodImplOptions)256)]
             internal void MarkComplexArguments(Expression expr) => ArgsContainingComplexExpression.Set.AddOrGetEntryRef(expr, out _);
+#endif
 
             internal bool HasComplexExpression;
             internal bool InExceptionFilter;
@@ -762,6 +768,7 @@ namespace FastExpressionCompiler
             internal SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> FlatCapturedIds;
 #endif
 
+#if !FLAT_EXPRESSION
             /// Set if the same label target is defined by the several Label expressions, so each definition needs its own IL label
             internal bool HasLabelDefinedTwice;
             internal SmallList<LabelScope, Stack8<LabelScope>, NoArrayPool<LabelScope>> Scopes;
@@ -783,27 +790,32 @@ namespace FastExpressionCompiler
             /// and when inlined in the parent lambda it is no longer the return but just a jump to the label.
             internal short CurrentInlinedLambdaInvokeIndex;
             internal LabelTarget MethodReturnTarget;
+#endif
 
             public ClosureStatus Status;
 
             /// Constant expressions to find an index (by reference) of constant expression from compiled expression.
             public SmallList<object> Constants;
 
+#if !FLAT_EXPRESSION
             internal CaptureFreeQuoteCache Quotes;
+#endif
 
             /// Constant usage count and variable index.
             /// It is a separate collection from the Constants because we directly convert later into the closure array
             public SmallList<short, Stack2<short>, NoArrayPool<short>> ConstantUsageThenVarIndex;
 
+#if !FLAT_EXPRESSION
             /// <summary>Parameters not passed through lambda parameter list But used inside lambda body.
             /// The top expression should Not contain not passed parameters.</summary>
             public SmallList<ParameterExpression> NonPassedParameters;
 
-            /// <summary>The nested lambdas and their info</summary>
-            public SmallList<NestedLambdaInfo> NestedLambdas;
-
             /// <summary>Track compiled lambda parameters</summary>
             public ParamExprs ParamExprs;
+#endif
+
+            /// <summary>The nested lambdas and their info</summary>
+            public SmallList<NestedLambdaInfo> NestedLambdas;
 
             /// <summary>Compiler flags</summary>
             public CompilerFlags CompilerFlags;
@@ -814,10 +826,14 @@ namespace FastExpressionCompiler
                 Status = status;
                 Constants = new SmallList<object>();
                 LastEmitIsAddress = false;
+                CompilerFlags = compilerFlags;
+#if !FLAT_EXPRESSION
                 CurrentInlinedLambdaInvokeIndex = -1;
                 ParamExprs = paramExprs;
-                CompilerFlags = compilerFlags;
                 _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true) }); // the root
+#else
+                _ = paramExprs;
+#endif
             }
 
             /// <summary>Populates info directly with provided closure object and constants.</summary>
@@ -830,11 +846,14 @@ namespace FastExpressionCompiler
                     ConstantUsageThenVarIndex.InitCount(constValues.Length);
 
                 LastEmitIsAddress = false;
-                CurrentInlinedLambdaInvokeIndex = -1;
-
-                ParamExprs = paramExprs;
                 CompilerFlags = compilerFlags;
+#if !FLAT_EXPRESSION
+                CurrentInlinedLambdaInvokeIndex = -1;
+                ParamExprs = paramExprs;
                 _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true) }); // the root
+#else
+                _ = paramExprs;
+#endif
             }
 
             [MethodImpl((MethodImplOptions)256)]
@@ -858,6 +877,7 @@ namespace FastExpressionCompiler
                 }
             }
 
+#if !FLAT_EXPRESSION
             [RequiresUnreferencedCode(Trimming.Message)]
             public void AddLabel(LabelTarget labelTarget, short inlinedLambdaInvokeIndex = -1)
             {
@@ -884,6 +904,7 @@ namespace FastExpressionCompiler
                 label.Target = e;
                 return (short)count;
             }
+#endif
 
             public object[] GetArrayOfConstantsAndNestedLambdas()
             {
@@ -916,6 +937,7 @@ namespace FastExpressionCompiler
                 return constItems;
             }
 
+#if !FLAT_EXPRESSION
             internal LabelTarget FindLastInBlockReturnTarget(Expression expression, Type returnType)
             {
                 if (TargetToGotosAndLabels.Map.Count == 0)
@@ -1017,6 +1039,7 @@ namespace FastExpressionCompiler
                     ? (int)(blocks.GetLastSurePresentRef() & ushort.MaxValue)
                     : -1;
             }
+#endif
         }
 
         internal static ref LabelInfo GetLabelOrInvokeIndexByTarget<TLabels>(ref this TLabels labels, object labelTarget, out bool found)
@@ -1047,6 +1070,7 @@ namespace FastExpressionCompiler
             return label.Label;
         }
 
+#if !FLAT_EXPRESSION
         internal sealed class CaptureFreeQuoteCache
         {
             internal SmallMap4<Expression, System.Linq.Expressions.Expression, RefEq<Expression>> Expressions;
@@ -1054,6 +1078,7 @@ namespace FastExpressionCompiler
             internal SmallList<LightAndSysExpr> Converted;
 #endif
         }
+#endif
 
         private sealed class EmptyRuntimeVariables : System.Runtime.CompilerServices.IRuntimeVariables
         {
@@ -1335,6 +1360,7 @@ namespace FastExpressionCompiler
             throw new NotSupportedExpressionException(reason);
         }
 
+#if !FLAT_EXPRESSION
         internal enum ExceptionRegion : byte
         {
             None = 0,
@@ -2274,11 +2300,13 @@ namespace FastExpressionCompiler
             FreePooledClosureTypeAndParamTypes(closurePlusParamTypes);
             return emitOk;
         }
+#endif
 
         /// <summary>Return IDelegateDebugInfo if the delegate is fast compiled with `CompilerFlags.EnableDelegateDebugInfo` flag</summary>
         public static IDelegateDebugInfo TryGetDebugInfo<TDelegate>(this TDelegate d)
             where TDelegate : Delegate => d?.Target as IDelegateDebugInfo;
 
+#if !FLAT_EXPRESSION
         private static Result TryCollectMemberInitExprConstants(ref CompilerContext context, MemberInitExpression expr,
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas, short scopeIdx)
         {
@@ -2436,6 +2464,7 @@ namespace FastExpressionCompiler
 
             return r;
         }
+#endif
 
 #if FLAT_EXPRESSION
         /// <summary>Collects closure constants, nested lambdas and unbound parameters from a Flat tree.
@@ -3006,7 +3035,7 @@ namespace FastExpressionCompiler
         }
 
         /// <summary>Supports emitting of selected expressions, e.g. lambdaExpr are not supported yet.
-        /// When emitter find not supported expression it will return false from <see cref="TryEmit"/>, so I could fallback
+        /// When emitter find not supported expression it will return false from TryEmit, so I could fallback
         /// to normal and slow Expression.Compile.</summary>
         [RequiresUnreferencedCode(Trimming.Message)]
         public static class EmittingVisitor
@@ -3049,6 +3078,56 @@ namespace FastExpressionCompiler
             private static readonly MethodInfo _objectEqualsMethod =
                 ((Func<object, object, bool>)object.Equals).Method;
 
+            /// <summary>The node the shared emitter reads. Flat holds the tree and the index; System and Light hold the expression.</summary>
+            readonly ref struct EmitView
+            {
+#if FLAT_EXPRESSION
+                public readonly ref ExprTree Tree;
+                public readonly ushort Idx;
+                public EmitView(ref ExprTree tree, ushort idx) { Tree = ref tree; Idx = idx; }
+#else
+                public readonly Expression Expr;
+                public EmitView(Expression expr) => Expr = expr;
+#endif
+            }
+
+            static bool EmitViewConstant(ref EmitView v, Type exprType, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex)
+            {
+                if ((parent & ParentFlags.IgnoreResult) != 0)
+                    return true;
+#if FLAT_EXPRESSION
+                ref var n = ref v.Tree.Nodes.GetSurePresentRef(v.Idx);
+                var obj = n.Obj;
+                bool ok;
+                if (ReferenceEquals(obj, ExprNode.InlineValueMarker))
+                    ok = EmitFlatInline(il, exprType, n.InlineValue);
+                else if (obj == null)
+                {
+                    if (exprType.IsValueType)
+                        ok = EmitLoadLocalVariable(il, InitValueTypeVariable(il, exprType));
+                    else
+                    {
+                        il.Demit(OpCodes.Ldnull);
+                        ok = true;
+                    }
+                }
+                else if (ReferenceEquals(obj, ExprTree.ClosureConstantMarker))
+                {
+                    var value = v.Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx);
+                    ok = TryEmitConstant(true, exprType, value.GetType(), value, il, ref context, byRefIndex);
+                }
+                else
+                    ok = TryEmitConstant(false, exprType, obj.GetType(), obj, il, ref context, byRefIndex);
+                if (ok & byRefIndex != -1)
+                    EmitStoreAndLoadLocalVariableAddress(il, exprType);
+                context.LastEmitIsAddress = false;
+                return ok;
+#else
+                return TryEmitConstant((ConstantExpression)v.Expr, exprType, il, ref context, byRefIndex);
+#endif
+            }
+
+#if !FLAT_EXPRESSION
             [MethodImpl((MethodImplOptions)256)]
             internal static bool TryFindLastInBlockReturnTargetAndEmitBody(Expression body, Type returnType, ILGenerator il,
                 ref CompilerContext context, ParentFlags parent)
@@ -3122,8 +3201,10 @@ namespace FastExpressionCompiler
                             return true;
 
                         case ExpressionType.Constant:
-                            return (parent & ParentFlags.IgnoreResult) != 0 ||
-                                TryEmitConstant((ConstantExpression)expr, exprType, il, ref context, byRefIndex);
+                            {
+                                var view = new EmitView(expr);
+                                return EmitViewConstant(ref view, exprType, il, ref context, parent, byRefIndex);
+                            }
 
                         case ExpressionType.Call:
                             return TryEmitMethodCall(expr, il, ref context, parent, byRefIndex);
@@ -3763,6 +3844,7 @@ namespace FastExpressionCompiler
                 }
                 return true;
             }
+#endif
 
             private static bool IsVectorArray(Type type)
             {
@@ -3789,6 +3871,7 @@ namespace FastExpressionCompiler
                 return ok && il.EmitPopIfIgnoreResult(parent);
             }
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitLabel(LabelExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 ref var labelInfo = ref context.LambdaInvokeStackLabels.GetLabelOrInvokeIndexByTarget(expr.Target, out var foundLabel);
@@ -4006,6 +4089,7 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = false;
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
             /// <summary>Emit default op code for the type</summary>
             public static void EmitDefault(ILGenerator il, Type type)
@@ -4044,6 +4128,7 @@ namespace FastExpressionCompiler
                 }
             }
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitTryCatchFinallyBlock(TryExpression tryExpr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
 #if DEMIT
@@ -4383,6 +4468,7 @@ namespace FastExpressionCompiler
                 il.Demit(OpCodes.Ldelem_Ref);
                 return TryEmitCapturedParameterValue(il, paramType, isPassedRef, ref context);
             }
+#endif
 
             private static bool TryEmitCapturedParameterValue(ILGenerator il, Type type, bool byRef, ref CompilerContext context)
             {
@@ -4400,6 +4486,7 @@ namespace FastExpressionCompiler
                 return true;
             }
 
+#if !FLAT_EXPRESSION
 #if LIGHT_EXPRESSION
             public static bool TryEmitNonByRefNonValueTypeParameter(ParameterExpression paramExpr, IParameterProvider paramExprs, ILGenerator il, ref CompilerContext closure)
             {
@@ -4490,6 +4577,7 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = false;
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
             // Applies the unary operator to the value on the stack: the explicit method if any, the IL instruction for the primitives, the operator method found by name otherwise
             private static bool EmitUnaryOperation(ILGenerator il, ExpressionType nodeType, Type type, MethodInfo method)
@@ -4589,6 +4677,7 @@ namespace FastExpressionCompiler
             }
             private static readonly MethodInfo _objectGetTypeMethod = typeof(object).GetMethod(nameof(object.GetType));
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitTypeIsOrEqual(TypeBinaryExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 var valueFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
@@ -4986,6 +5075,7 @@ namespace FastExpressionCompiler
 
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
             // The checked conversion of the unsigned source (the Char and the unsigned Enum too) must use the `.un` overflow opcodes,
             // because the narrow unsigned values are on the stack as the positive `int32` and the wide ones as the `int32` or `int64` with the sign bit possibly set.
@@ -5398,6 +5488,7 @@ namespace FastExpressionCompiler
             private static int InitValueTypeVariable(ILGenerator il, Type exprType) =>
                 InitValueTypeVariable(il, exprType, il.GetNextLocalVarIndex(exprType));
 
+#if !FLAT_EXPRESSION
             private static bool EmitNewArrayBounds(NewArrayExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 var boundCount = expr.GetArgCount();
@@ -5563,6 +5654,7 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = false;
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
             // Binding owners use the accessor's declaring type; ordinary calls retain their actual receiver type.
             [MethodImpl((MethodImplOptions)256)]
@@ -5590,6 +5682,7 @@ namespace FastExpressionCompiler
                 member is FieldInfo field ? EmitFieldSet(il, field) :
                 false;
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitListInit(ListInitExpression expr, Type exprType, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 var valueVarIndex = exprType.IsValueType || context.HasComplexArguments(expr) ? il.GetNextLocalVarIndex(exprType) : -1;
@@ -6591,6 +6684,7 @@ namespace FastExpressionCompiler
                         break;
                 }
             }
+#endif
 
             private static bool TryEmitArrayIndexGet(ILGenerator il, Type type, ref CompilerContext closure, ParentFlags parent)
             {
@@ -6670,6 +6764,7 @@ namespace FastExpressionCompiler
                 return true;
             }
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitCallArgument(Expression expression, Type parameterType, int index,
                 ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
@@ -6984,6 +7079,7 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = isArrayAddress && !parent.IgnoresResult();
                 return ok;
             }
+#endif
 
             // The receiver (an address for value types) and arguments are already on the stack.
             private static bool EmitInstanceMethodCall(ILGenerator il, MethodInfo method, Type instanceType)
@@ -7004,6 +7100,7 @@ namespace FastExpressionCompiler
                 return EmitVirtualMethodCall(il, method);
             }
 
+#if !FLAT_EXPRESSION
             public static bool TryEmitMemberGet(MemberExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex = -1)
             {
                 if (TryGetConstantStringLength(expr, out var length))
@@ -7875,6 +7972,7 @@ namespace FastExpressionCompiler
                 il.DmarkLabel(switchEndLabel);
                 return true;
             }
+#endif
 
             // todo: @perf cache found method, because for some cases there many methods to search from, e.g. 157 methods in BigInteger
             private static MethodInfo FindBinaryOperandMethod(
@@ -7894,6 +7992,7 @@ namespace FastExpressionCompiler
                 return null;
             }
 
+#if !FLAT_EXPRESSION
             // `ReferenceEqual` and `ReferenceNotEqual` compare the references even when the type defines the `==` operator, e.g. string
             private static bool TryEmitReferenceComparison(BinaryExpression expr, bool isNotEqual, ILGenerator il,
                 ref CompilerContext context, ParentFlags parent)
@@ -8381,6 +8480,7 @@ namespace FastExpressionCompiler
                 il.EmitPopIfIgnoreResult(parent);
                 return true;
             }
+#endif
 
             [MethodImpl((MethodImplOptions)256)]
             private static int EmitNullableVarAddressAndHasValue(ILGenerator il, Type varType)
@@ -8423,6 +8523,7 @@ namespace FastExpressionCompiler
             private static bool EmitLoadVarOrByAddressNullableValue(ILGenerator il, int varIndex, Type varType, bool loadNullableValue) => 
                 loadNullableValue ? EmitLoadNullableVarAddressAndValueOrDefault(il, varIndex, varType) : EmitLoadLocalVariable(il, varIndex);
 
+#if !FLAT_EXPRESSION
             [MethodImpl((MethodImplOptions)256)]
             private static bool IsOperandOfOperatorMethod(Type operandType, Type paramType) =>
                 operandType == paramType ||
@@ -8661,6 +8762,7 @@ namespace FastExpressionCompiler
                 il.DmarkLabel(doneLabel);
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
             private static MethodInfo _stringStringConcatMethod, _stringObjectConcatMethod;
             private static MethodInfo GetStringConcatMethod(Type paraType)
@@ -8751,6 +8853,7 @@ namespace FastExpressionCompiler
                 return true;
             }
 
+#if !FLAT_EXPRESSION
             private static bool TryEmitUserDefinedLogicalOperator(BinaryExpression expr, ExpressionType nodeType, bool isLifted,
                 ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
@@ -8980,6 +9083,7 @@ namespace FastExpressionCompiler
                 }
                 return true;
             }
+#endif
 
             [MethodImpl((MethodImplOptions)256)]
             public static void EmitEqualToZeroOrNull(ILGenerator il)
@@ -9410,7 +9514,10 @@ namespace FastExpressionCompiler
                 switch (nodeType)
                 {
                     case ExpressionType.Constant:
-                        return EmitFlatConstant(ref tree, ref n, exprType, il, ref context, parent, byRefIndex);
+                        {
+                            var view = new EmitView(ref tree, idx);
+                            return EmitViewConstant(ref view, exprType, il, ref context, parent, byRefIndex);
+                        }
                     case ExpressionType.Parameter:
                         return EmitFlatParameter(ref context, ref n, il, parent, byRefIndex);
                     case ExpressionType.Call:
@@ -9438,8 +9545,19 @@ namespace FastExpressionCompiler
                     case ExpressionType.Not:
                         return EmitFlatUnary(ref tree, ref n, nodeType, exprType, il, ref context, parent);
                     case ExpressionType.Add:
+                    case ExpressionType.AddChecked:
                     case ExpressionType.Subtract:
+                    case ExpressionType.SubtractChecked:
                     case ExpressionType.Multiply:
+                    case ExpressionType.MultiplyChecked:
+                    case ExpressionType.Divide:
+                    case ExpressionType.Modulo:
+                    case ExpressionType.Power:
+                    case ExpressionType.And:
+                    case ExpressionType.Or:
+                    case ExpressionType.ExclusiveOr:
+                    case ExpressionType.LeftShift:
+                    case ExpressionType.RightShift:
                     case ExpressionType.Equal:
                     case ExpressionType.NotEqual:
                     case ExpressionType.LessThan:
@@ -9473,38 +9591,6 @@ namespace FastExpressionCompiler
                     default:
                         return false;
                 }
-            }
-
-            static bool EmitFlatConstant(ref ExprTree tree, ref ExprNode n, Type exprType, ILGenerator il,
-                ref CompilerContext context, ParentFlags parent, int byRefIndex)
-            {
-                if ((parent & ParentFlags.IgnoreResult) != 0)
-                    return true;
-                var obj = n.Obj;
-                bool ok;
-                if (ReferenceEquals(obj, ExprNode.InlineValueMarker))
-                    ok = EmitFlatInline(il, exprType, n.InlineValue);
-                else if (obj == null)
-                {
-                    if (exprType.IsValueType)
-                        ok = EmitLoadLocalVariable(il, InitValueTypeVariable(il, exprType));
-                    else
-                    {
-                        il.Demit(OpCodes.Ldnull);
-                        ok = true;
-                    }
-                }
-                else if (ReferenceEquals(obj, ExprTree.ClosureConstantMarker))
-                {
-                    var value = tree.ClosureConstants.GetSurePresentRef(n.ChildIdx);
-                    ok = TryEmitConstant(true, exprType, value.GetType(), value, il, ref context, byRefIndex);
-                }
-                else
-                    ok = TryEmitConstant(false, exprType, obj.GetType(), obj, il, ref context, byRefIndex);
-                if (ok & byRefIndex != -1)
-                    EmitStoreAndLoadLocalVariableAddress(il, exprType);
-                context.LastEmitIsAddress = false;
-                return ok;
             }
 
             [MethodImpl((MethodImplOptions)256)]

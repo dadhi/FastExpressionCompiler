@@ -228,8 +228,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a parameter node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Parameter(Type type, string name = null) =>
-        ParameterWithId(type, name, checked((ushort)(Nodes.Count + 1)));
+    public ushort Parameter(Type type, string name = null)
+    {
+        // The id is the declaration index. The sentinel occupies 0, so count the node before AddNode claims it.
+        EnsureIndexZeroSentinel();
+        return ParameterWithId(type, name, checked((ushort)Nodes.Count));
+    }
 
     /// <summary>id is the index of the parameter declaration node set as its child index.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

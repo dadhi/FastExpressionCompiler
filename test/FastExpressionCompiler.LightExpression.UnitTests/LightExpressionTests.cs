@@ -1159,11 +1159,12 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(24, typeof(ExprNode).StructLayoutAttribute.Size);
 
             var fe = default(ExprTree);
-            // Index 0 is reserved as the absent-child sentinel, so MaxValue-1 real nodes fill storage.
+            // Index 0 is the sentinel. The last storable index is ushort.MaxValue.
             for (var i = 1; i < ushort.MaxValue; ++i)
                 fe.Default(typeof(int));
-
             Asserts.AreEqual(ushort.MaxValue, fe.Nodes.Count);
+            fe.Default(typeof(int));
+
             Asserts.Throws<OverflowException>(() => fe.ParameterOf<int>("overflow"));
         }
 

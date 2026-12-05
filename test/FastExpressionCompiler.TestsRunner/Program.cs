@@ -60,6 +60,7 @@ namespace FastExpressionCompiler.UnitTests
             var ft = new FlatExpression.TestRun(FlatExpression.TestFlags.RethrowException);
             ft.Run(new FlatExpression.UnitTests.IntAddCompileTests());
             ft.Run(new FlatExpression.UnitTests.CallTests());
+            ft.Run(new FlatExpression.UnitTests.ArithmeticPrimitiveTests());
 
             // the Light tests run on the thread pool in parallel with the System ones
             var ltTime = 0L;
@@ -68,6 +69,7 @@ namespace FastExpressionCompiler.UnitTests
                 var ltStopwatch = Stopwatch.StartNew();
                 lt.Run(new LightExpression.UnitTests.IntAddCompileTests());
                 lt.Run(new LightExpression.UnitTests.CallTests());
+                lt.Run(new LightExpression.UnitTests.ArithmeticPrimitiveTests());
                 lt.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 lt.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 lt.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
@@ -168,6 +170,7 @@ namespace FastExpressionCompiler.UnitTests
             var stStopwatch = Stopwatch.StartNew();
             st.Run(new IntAddCompileTests());
             st.Run(new CallTests());
+            st.Run(new ArithmeticPrimitiveTests());
             st.Run(new InvokeRefArgumentRegressionTests());
             st.Run(new StructInterfaceSettersTests());
             st.Run(new NullableBoxingRegressionTests());

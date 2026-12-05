@@ -8,6 +8,7 @@
 
     <ItemGroup>
         <Compile Include="..\FastExpressionCompiler.UnitTests\CallTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArithmeticOperationsTests.cs" />
     </ItemGroup>
 
     <ItemGroup>
