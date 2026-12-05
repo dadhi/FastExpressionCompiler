@@ -60,7 +60,7 @@ Keep `TryEmit(Expression, ...)`.
 Add, inside `EmittingVisitor`, `#if FLAT_EXPRESSION`:
 
 ```csharp
-public static bool TryEmitFlat(ref ExprTree tree, ushort idx, ILGenerator il,
+public static bool TryEmit(ref ExprTree tree, ushort idx, ILGenerator il,
     ref CompilerContext context, ParentFlags parent, int byRefIndex = -1)
 ```
 
@@ -68,7 +68,7 @@ Rules for this method:
 
 - Walk with the same sibling rule as collect: `FlatNext` (search that function). Do not allocate a child array.
 - Reuse an IL helper when it already takes `Type` / `MethodInfo` / `ILGenerator` and not an `Expression`. Examples: `TryEmitArrayElementGet`, `EmitLoadIndirectlyByRef`, `TryEmitBoxOf`.
-- Do not extract a helper that is used once. Do not wrap `TryEmitFlat` in an `Expression` subclass.
+- Do not extract a helper that is used once. Do not wrap the Flat `TryEmit` overload in an `Expression` subclass.
 - On a node kind this step does not handle, return `false`. The compile entry then uses the fallback. Do not throw.
 - `ParentFlags` stays the shared contract. Do not add a second flag enum.
 
@@ -78,7 +78,7 @@ Rules for this method:
 
 1. Collect with `TryCollectInfo(ref context, ref tree)`.
 2. If collect is not `Result.OK`, return null or throw the same way `TryCompileBoundToFirstClosureParam` does for Light (`ThrowOnNotSupportedExpression`).
-3. Emit with `TryEmitFlat`. If it returns true, finish the delegate the same way Light does (`DynamicMethod`, pooled `ILGenerator`, `ArrayClosure` from `GetArrayOfConstantsAndNestedLambdas`).
+3. Emit with the Flat `TryEmit` overload. If it returns true, finish the delegate the same way Light does (`DynamicMethod`, pooled `ILGenerator`, `ArrayClosure` from `GetArrayOfConstantsAndNestedLambdas`).
 4. An unsupported node returns null or throws. It does not build a Light or System tree.
 
 ## Optimizations (do them inside the step that needs them)
@@ -93,7 +93,7 @@ Ranked by allocations removed. Do not do them as a separate refactor.
 | 4 | Complex-arg owners are a `SmallSet4<int, IntEq>` of node indexes | step 3, filled by collect | `SmallSet4<Expression, ...>` |
 | 5 | Labels are the label-target node `ChildIdx` (`ushort`) | step 5 | `LabelTarget` objects, `AddLabel(LabelTarget)` |
 | 6 | Inlined invoke stores the lambda node index, not a rewritten `Expression` | step 6 | `CreateInlinedLambdaInvocationExpression` on the flat path |
-| 7 | Nested lambda compiles by calling `TryEmitFlat` on its body | step 6 | `ToLightExpression` on the nested body |
+| 7 | Nested lambda compiles through the Flat `TryEmit` overload on its body | step 6 | `ToLightExpression` on the nested body |
 
 `IntEq` already exists in `ImTools.cs`. Use it for node indexes. Do not add a new equality type unless a `ushort` key shows up in a hot map and `int` does not fit.
 
@@ -130,14 +130,14 @@ Emit only: `Constant`, `Parameter` (lambda parameters only), `Default`, unary `C
 Touch:
 
 - `ExpressionCompiler.CompileFast(ref this ExprTree, ...)`.
-- `EmittingVisitor.TryEmitFlat` for those node kinds.
+- The Flat `EmittingVisitor.TryEmit` overload for those node kinds.
 - The new property test, wired from `LightExpressionTests.Run` under `#if NET8_0_OR_GREATER`. Bump the `return` count in `Run` by 1.
 
 Parameter emit: scan the root lambda's parameter children (the same loop as `FlatIsDeclared`) and `Ldarg` by that slot plus one (slot 0 is the closure). Reuse the Light `Ldarg` sequence; do not allocate `ParamExprs`.
 
 Constant emit: inline value from `ExprNode.InlineValue`; `Obj` value via `Ldstr` / `ldtoken` / `Ldc` as Light `TryEmitConstant` already does; marker value via the closure slot `ConstantUsageThenVarIndex` already filled by collect.
 
-Any other node kind: `TryEmitFlat` returns false and the fallback runs.
+Any other node kind: the Flat `TryEmit` overload returns false and compile fails without a fallback.
 
 Done when: generated int trees (no blocks, no nested) match Light compile, and the test command passes.
 
@@ -159,7 +159,7 @@ Light spills an argument when `HasComplexArguments(expr)` is set (`ArgsContainin
 
 During flat collect, when a parent sees `HasComplexExpression` after a child (the places that today call `MarkComplexArguments`), add that parent node index to `CompilerContext.FlatComplexArgNodes` (`SmallSet4<int, IntEq>`, `#if FLAT_EXPRESSION` only).
 
-`TryEmitFlat` for `Call` / `New` / `Index` / array init checks that set and spills the same way the Light method does (local slot, reload). Copy the spill order from the Light method for that node kind. Do not invent a new order.
+The Flat `TryEmit` overload for `Call` / `New` / `Index` / array init checks that set and spills the same way the Light method does (local slot, reload). Copy the spill order from the Light method for that node kind. Do not invent a new order.
 
 Done when: an argument that is itself a `Try` is not required yet; a nested call that collect marks complex matches Light. If no such tree is easy, a `Call` whose argument is a `Block` may wait for step 4 — then this step only stores the indexes and the emit check is a no-op until step 4. Say which one you did in the commit message.
 
@@ -171,7 +171,7 @@ Locals: push each block variable's `ChildIdx` for the duration of the block, pop
 
 A parameter use whose id is on the locals list is a local. An id on the lambda parameter list is an argument. Anything else is a capture: step 4 returns false from emit for that node (fallback). Collect already sets `HasClosure` for captures inside nested lambdas and returns `ParameterIsNotVariableNorInPassedParameters` at the root.
 
-Done when: the existing generated trees that use `LetMany` compile through `TryEmitFlat` (no fallback) and match Light.
+Done when: the existing generated trees that use `LetMany` compile through the Flat `TryEmit` overload and match Light.
 
 ### Step 5 — branches, loops, labels, try
 
@@ -194,7 +194,7 @@ Done when: `Can_fuzz_optional_children_presence_in_flat_expression` compiles wit
 Nested `Lambda` node:
 
 - Collect already pushes `NestedLambdaInfo`. Extend it so the flat nested lambda records captured parameter ids (`ushort`) instead of `NonPassedParameters` of `ParameterExpression`. Put the ids on a flat-only field. Do not allocate `ParameterExpression`.
-- Compile the nested body with `TryEmitFlat` and the existing `TryCompileNestedLambda` closure-array path. The delegate still lands in `NestedLambdaInfo.Lambda`.
+- Compile the nested body with the Flat `TryEmit` overload and the existing `TryCompileNestedLambda` closure-array path. The delegate still lands in `NestedLambdaInfo.Lambda`.
 - `HasTheSameLambdaExpression` stays for Light dedup. Flat dedup, if needed, compares node indexes, not that method. One nested lambda per node is enough; do not add structural dedup in this step.
 
 `Invoke` of a lambda node, when `NoInvocationLambdaInlining` is off:
@@ -208,7 +208,7 @@ Done when: `CreateGeneratedFlatNested` compiles and matches Light, including a c
 ### Step 7 — remove the fallback
 
 - Delete the `ToLightExpression` branch inside `CompileFast(ref ExprTree)`.
-- `TryEmitFlat` for an unknown kind returns false, and compile returns null or throws, matching Light's `ThrowOnNotSupportedExpression` behavior.
+- The Flat `TryEmit` overload for an unknown kind returns false, and compile returns null or throws, matching Light's `ThrowOnNotSupportedExpression` behavior.
 - Quote, Dynamic, and RuntimeVariables stay unsupported (`Result.NotSupported_*` from collect). Do not emit them.
 
 Done when: the test command passes, and a text search shows `CompileFast(ref this ExprTree` does not call `ToLightExpression`.
