@@ -3094,6 +3094,9 @@ namespace FastExpressionCompiler
                 public readonly Expression Expr;
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public EmitView(Expression expr) => Expr = expr;
+
+                public Type Type => Expr.Type;
+                public ExpressionType NodeType => Expr.NodeType;
 #endif
             }
 
@@ -3155,131 +3158,85 @@ namespace FastExpressionCompiler
                 if (idx == 0)
                     return false;
                 var view = new EmitView(ref tree, idx);
-                ref var n = ref view.Node;
-                var nodeType = view.NodeType;
-                var exprType = view.Type;
-                switch (nodeType)
-                {
-                    case ExpressionType.Constant:
-                        return EmitViewConstant(ref view, exprType, il, ref context, parent, byRefIndex);
-                    case ExpressionType.Parameter:
-                        return EmitFlatParameter(ref context, ref n, il, parent, byRefIndex);
-                    case ExpressionType.Call:
-                        return EmitFlatCall(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.MemberAccess:
-                        return EmitFlatMember(ref tree, ref n, il, ref context, parent);
-                    case ExpressionType.New:
-                        return EmitFlatNew(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.NewArrayInit:
-                    case ExpressionType.NewArrayBounds:
-                        return EmitFlatNewArray(ref tree, ref n, idx, nodeType, exprType, il, ref context, parent);
-                    case ExpressionType.MemberInit:
-                        return EmitFlatMemberInit(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.ArrayIndex:
-                        return EmitFlatArrayIndex(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.Block:
-                        return EmitFlatBlock(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.Assign:
-                        return EmitFlatAssign(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.Default:
-                        return EmitFlatDefault(exprType, il, ref context, parent);
-                    case ExpressionType.Convert:
-                    case ExpressionType.ConvertChecked:
-                    case ExpressionType.Negate:
-                    case ExpressionType.Not:
-                        return EmitFlatUnary(ref tree, ref n, nodeType, exprType, il, ref context, parent);
-                    case ExpressionType.Add:
-                    case ExpressionType.AddChecked:
-                    case ExpressionType.Subtract:
-                    case ExpressionType.SubtractChecked:
-                    case ExpressionType.Multiply:
-                    case ExpressionType.MultiplyChecked:
-                    case ExpressionType.Divide:
-                    case ExpressionType.Modulo:
-                    case ExpressionType.Power:
-                    case ExpressionType.And:
-                    case ExpressionType.Or:
-                    case ExpressionType.ExclusiveOr:
-                    case ExpressionType.LeftShift:
-                    case ExpressionType.RightShift:
-                    case ExpressionType.Equal:
-                    case ExpressionType.NotEqual:
-                    case ExpressionType.LessThan:
-                    case ExpressionType.LessThanOrEqual:
-                    case ExpressionType.GreaterThan:
-                    case ExpressionType.GreaterThanOrEqual:
-                    case ExpressionType.AndAlso:
-                    case ExpressionType.OrElse:
-                        return EmitFlatBinary(ref tree, ref n, idx, nodeType, exprType, il, ref context, parent);
-                    case ExpressionType.Conditional:
-                        return EmitFlatConditional(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.Throw:
-                        return EmitFlatThrow(ref tree, ref n, il, ref context);
-                    case ExpressionType.TypeIs:
-                    case ExpressionType.TypeEqual:
-                        return EmitFlatTypeTest(ref tree, ref n, nodeType, il, ref context, parent);
-                    case ExpressionType.Loop:
-                        return EmitFlatLoop(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.Label:
-                        return EmitFlatLabel(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.Goto:
-                        return EmitFlatGoto(ref tree, ref n, idx, il, ref context, parent);
-                    case ExpressionType.Switch:
-                        return EmitFlatSwitch(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.Try:
-                        return EmitFlatTry(ref tree, ref n, idx, exprType, il, ref context, parent);
-                    case ExpressionType.Lambda:
-                        return EmitFlatLambda(ref tree, idx, il, ref context);
-                    case ExpressionType.Invoke:
-                        return EmitFlatInvoke(ref tree, ref n, idx, il, ref context, parent);
-                    default:
-                        return false;
-                }
-            }
 #else
-                var exprType = expr.Type;
+                var view = default(EmitView);
+#endif
                 while (true)
                 {
+#if !FLAT_EXPRESSION
+                    view = new EmitView(expr);
+#endif
+                    var exprType = view.Type;
                     context.LastEmitIsAddress = false;
+#if !FLAT_EXPRESSION
 #if LIGHT_EXPRESSION
                     if (expr.IsIntrinsic)
                         return expr is NewExpression && (context.TryExpressionCount != 0 || exprType.IsAbstract)
                             ? TryEmitNew(expr, il, ref context, parent)
                             : expr.TryEmit(ref context, il, parent, byRefIndex);
 #endif
-                    var nodeType = expr.NodeType;
+#endif
+                    var nodeType = view.NodeType;
                     switch (nodeType)
                     {
                         case ExpressionType.Parameter:
+#if FLAT_EXPRESSION
+                            return EmitFlatParameter(ref context, ref view.Node, il, parent, byRefIndex);
+#else
                             return (parent & ParentFlags.IgnoreResult) != 0 ||
                                 TryEmitParameter((ParameterExpression)expr, il, ref context, parent, byRefIndex);
+#endif
 
                         case ExpressionType.TypeAs:
                         case ExpressionType.IsTrue:
                         case ExpressionType.IsFalse:
                         case ExpressionType.Increment:
                         case ExpressionType.Decrement:
-                        case ExpressionType.Negate:
                         case ExpressionType.NegateChecked:
                         case ExpressionType.OnesComplement:
                         case ExpressionType.UnaryPlus:
                         case ExpressionType.Unbox:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             {
                                 var unaryExpr = (UnaryExpression)expr;
                                 var oper = unaryExpr.Operand;
                                 return TryEmitSimpleUnary(exprType, oper, oper.Type, unaryExpr.Method, nodeType, il, ref context, parent, byRefIndex);
                             }
+#endif
+                        case ExpressionType.Negate:
+#if FLAT_EXPRESSION
+                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
+#else
+                            var negated = (UnaryExpression)expr;
+                            return TryEmitSimpleUnary(exprType, negated.Operand, negated.Operand.Type, negated.Method,
+                                nodeType, il, ref context, parent, byRefIndex);
+#endif
                         case ExpressionType.TypeIs:
                         case ExpressionType.TypeEqual:
+#if FLAT_EXPRESSION
+                            var flatTypeTest = EmitFlatTypeTest(ref view.Tree, ref view.Node, nodeType, il, ref context, parent);
+                            context.LastEmitIsAddress = false;
+                            return flatTypeTest;
+#else
                             var typeTestEmitted = TryEmitTypeIsOrEqual((TypeBinaryExpression)expr, il, ref context, parent);
                             context.LastEmitIsAddress = false;
                             return typeTestEmitted;
+#endif
 
                         case ExpressionType.Convert:
                         case ExpressionType.ConvertChecked:
+#if FLAT_EXPRESSION
+                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
+#else
                             return TryEmitConvert((UnaryExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.ArrayIndex:
+#if FLAT_EXPRESSION
+                            return EmitFlatArrayIndex(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             var arrIndexExpr = (BinaryExpression)expr;
                             var arrayFlags = ParentFlags.IndexAccess | ParentFlags.AssignmentRightValue;
                             if (!TryEmit(arrIndexExpr.Left, il, ref context, arrayFlags))
@@ -3291,46 +3248,84 @@ namespace FastExpressionCompiler
                                 EmitLoadLeftAndRight(il, arrayVar, typeof(int));
                             return TryEmitArrayElementGet(il, arrIndexExpr.Left.Type, exprType, ref context,
                                 byRefIndex >= 0 ? parent | ParentFlags.AssignmentByRef : parent);
+#endif
 
                         case ExpressionType.ArrayLength:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             if (!TryEmit(((UnaryExpression)expr).Operand, il, ref context, parent))
                                 return false;
                             if ((parent & ParentFlags.IgnoreResult) == 0)
                                 il.Demit(OpCodes.Ldlen);
                             return true;
+#endif
 
                         case ExpressionType.Constant:
-                            {
-                                var view = new EmitView(expr);
-                                return EmitViewConstant(ref view, exprType, il, ref context, parent, byRefIndex);
-                            }
+                            return EmitViewConstant(ref view, exprType, il, ref context, parent, byRefIndex);
 
                         case ExpressionType.Call:
+#if FLAT_EXPRESSION
+                            return EmitFlatCall(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             return TryEmitMethodCall(expr, il, ref context, parent, byRefIndex);
+#endif
 
                         case ExpressionType.MemberAccess:
+#if FLAT_EXPRESSION
+                            return EmitFlatMember(ref view.Tree, ref view.Node, il, ref context, parent);
+#else
                             return TryEmitMemberGet((MemberExpression)expr, il, ref context, parent, byRefIndex);
+#endif
 
                         case ExpressionType.New:
+#if FLAT_EXPRESSION
+                            return EmitFlatNew(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             return TryEmitNew(expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.NewArrayBounds:
+#if FLAT_EXPRESSION
+                            return EmitFlatNewArray(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             return EmitNewArrayBounds((NewArrayExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.NewArrayInit:
+#if FLAT_EXPRESSION
+                            return EmitFlatNewArray(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             return EmitNewArrayInit((NewArrayExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.MemberInit:
+#if FLAT_EXPRESSION
+                            return EmitFlatMemberInit(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             return EmitMemberInit((MemberInitExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.ListInit:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             return TryEmitListInit((ListInitExpression)expr, exprType, il, ref context, parent);
+#endif
 
                         case ExpressionType.Lambda:
+#if FLAT_EXPRESSION
+                            return EmitFlatLambda(ref view.Tree, view.Idx, il, ref context);
+#else
                             return TryEmitNestedLambda((LambdaExpression)expr, il, ref context);
+#endif
 
                         case ExpressionType.Invoke:
+#if FLAT_EXPRESSION
+                            return EmitFlatInvoke(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             return TryEmitInvoke((InvocationExpression)expr, il, ref context, parent, byRefIndex);
+#endif
 
                         case ExpressionType.GreaterThan:
                         case ExpressionType.GreaterThanOrEqual:
@@ -3338,6 +3333,9 @@ namespace FastExpressionCompiler
                         case ExpressionType.LessThanOrEqual:
                         case ExpressionType.Equal:
                         case ExpressionType.NotEqual:
+#if FLAT_EXPRESSION
+                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             {
                                 var cmp = (BinaryExpression)expr;
                                 var cmpLeft = cmp.Left;
@@ -3392,7 +3390,8 @@ namespace FastExpressionCompiler
                                     return TryEmitReferenceComparison(cmp, nodeType == ExpressionType.NotEqual, il, ref context, parent);
                                 }
 #endif
-                                if (exprType.IsPrimitive && Interpreter.TryInterpretBool(out var boolResult, expr, context.CompilerFlags))
+                                var boolResult = false;
+                                if (exprType.IsPrimitive && Interpreter.TryInterpretBool(out boolResult, expr, context.CompilerFlags))
                                 {
                                     if ((parent & ParentFlags.IgnoreResult) == 0)
                                         il.Demit(boolResult ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
@@ -3406,6 +3405,7 @@ namespace FastExpressionCompiler
 #endif
                                 return TryEmitComparison(cmpLeft, cmpRight, exprType, nodeType, il, ref context, parent, referenceComparison);
                             }
+#endif
                         case ExpressionType.Add:
                         case ExpressionType.Subtract:
                         case ExpressionType.Multiply:
@@ -3416,6 +3416,9 @@ namespace FastExpressionCompiler
                         case ExpressionType.ExclusiveOr:
                         case ExpressionType.LeftShift:
                         case ExpressionType.RightShift:
+#if FLAT_EXPRESSION
+                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             {
                                 var binary = (BinaryExpression)expr;
                                 var binLeft = binary.Left;
@@ -3435,11 +3438,15 @@ namespace FastExpressionCompiler
                                     && TryInterpretAndEmitResult(expr, exprType, il, parent, context.CompilerFlags)
                                     || TryEmitArithmetic(binLeft, binRight, nodeType, exprType, il, ref context, parent);
                             }
+#endif
                         // todo: @feature #472 add interpretation when those node types are supported
                         case ExpressionType.AddChecked:
                         case ExpressionType.SubtractChecked:
                         case ExpressionType.MultiplyChecked:
                         case ExpressionType.Power:
+#if FLAT_EXPRESSION
+                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             {
                                 var bin = (BinaryExpression)expr;
                                 var left = bin.Left;
@@ -3453,9 +3460,13 @@ namespace FastExpressionCompiler
                                 }
                                 return TryEmitArithmetic(left, right, nodeType, exprType, il, ref context, parent);
                             }
+#endif
 
                         case ExpressionType.AndAlso:
                         case ExpressionType.OrElse:
+#if FLAT_EXPRESSION
+                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+#else
                             {
                                 var logical = (BinaryExpression)expr;
                                 if (exprType == typeof(bool?) && logical.Method == null &&
@@ -3472,7 +3483,11 @@ namespace FastExpressionCompiler
                                 }
                                 return TryEmitLogicalOperator((BinaryExpression)expr, nodeType, il, ref context, parent);
                             }
+#endif
                         case ExpressionType.Not:
+#if FLAT_EXPRESSION
+                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
+#else
                             {
                                 var notExpr = (UnaryExpression)expr;
                                 var oper = notExpr.Operand;
@@ -3501,10 +3516,18 @@ namespace FastExpressionCompiler
                                 }
                                 return TryEmitNot((UnaryExpression)expr, il, ref context, parent);
                             }
+#endif
                         case ExpressionType.Coalesce:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             return TryEmitCoalesceOperator((BinaryExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.Conditional:
+#if FLAT_EXPRESSION
+                            return EmitFlatConditional(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             var condExpr = (ConditionalExpression)expr;
                             var testExpr = condExpr.Test;
                             if (Interpreter.TryInterpretBool(out var testIsTrue, testExpr, context.CompilerFlags))
@@ -3522,9 +3545,13 @@ namespace FastExpressionCompiler
                                 }
                             }
                             return TryEmitConditional(testExpr, condExpr.IfTrue, condExpr.IfFalse, il, ref context, parent);
+#endif
 
                         case ExpressionType.PostIncrementAssign:
                         case ExpressionType.PreIncrementAssign:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             {
                                 var incExpr = (UnaryExpression)expr;
                                 var incMethod = incExpr.Method;
@@ -3534,9 +3561,13 @@ namespace FastExpressionCompiler
                                     : TryEmitArithmeticAndOrAssign(incExpr.Operand, null, exprType, ExpressionType.Add,
                                         nodeType == ExpressionType.PostIncrementAssign, il, ref context, parent);
                             }
+#endif
 
                         case ExpressionType.PostDecrementAssign:
                         case ExpressionType.PreDecrementAssign:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             {
                                 var decExpr = (UnaryExpression)expr;
                                 var decMethod = decExpr.Method;
@@ -3546,6 +3577,7 @@ namespace FastExpressionCompiler
                                     : TryEmitArithmeticAndOrAssign(decExpr.Operand, null, exprType, ExpressionType.Subtract,
                                         nodeType == ExpressionType.PostDecrementAssign, il, ref context, parent);
                             }
+#endif
 
                         case ExpressionType.AddAssign:
                         case ExpressionType.AddAssignChecked:
@@ -3562,6 +3594,10 @@ namespace FastExpressionCompiler
                         case ExpressionType.LeftShiftAssign:
                         case ExpressionType.RightShiftAssign:
                         case ExpressionType.Assign:
+#if FLAT_EXPRESSION
+                            return nodeType == ExpressionType.Assign &&
+                                EmitFlatAssign(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             var ba = (BinaryExpression)expr;
                             if (nodeType == ExpressionType.Assign)
                                 return TryEmitArithmeticAndOrAssign(ba.Left, ba.Right, exprType, nodeType, false, il, ref context, parent);
@@ -3574,8 +3610,12 @@ namespace FastExpressionCompiler
                                 ? TryEmitOpAssignWithMethod(ba.Left, ba.Right, baMethod, AssignToArithmeticOrSelf(nodeType), false, il, ref context, parent, baConversion)
                                 : TryEmitArithmeticAndOrAssign(ba.Left, ba.Right, exprType,
                                     AssignToArithmeticOrSelf(nodeType), false, il, ref context, parent);
+#endif
 
                         case ExpressionType.Block:
+#if FLAT_EXPRESSION
+                            return EmitFlatBlock(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             {
                                 var blockExpr = (BlockExpression)expr;
                                 var blockVarExprs = blockExpr.Variables;
@@ -3706,13 +3746,25 @@ namespace FastExpressionCompiler
                                             context.LambdaInvokeStackLabels.GetLabelOrInvokeIndexByTarget(blockLabel.Target, out _).ReturnVariableIndexPlusOneAndIsDefined = 0;
                                 return true;
                             }
+#endif
                         case ExpressionType.Loop:
+#if FLAT_EXPRESSION
+                            return EmitFlatLoop(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             return TryEmitLoop((LoopExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.Try:
+#if FLAT_EXPRESSION
+                            return EmitFlatTry(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             return TryEmitTryCatchFinallyBlock((TryExpression)expr, il, ref context, parent | ParentFlags.TryCatch);
+#endif
 
                         case ExpressionType.Throw:
+#if FLAT_EXPRESSION
+                            return EmitFlatThrow(ref view.Tree, ref view.Node, il, ref context);
+#else
                             {
                                 var ok = true;
                                 var throwOperand = ((UnaryExpression)expr).Operand;
@@ -3721,45 +3773,85 @@ namespace FastExpressionCompiler
                                 il.Demit(throwOperand != null ? OpCodes.Throw : OpCodes.Rethrow);
                                 return ok;
                             }
+#endif
 
                         case ExpressionType.Default:
+#if FLAT_EXPRESSION
+                            return EmitFlatDefault(exprType, il, ref context, parent);
+#else
                             if (exprType != typeof(void) && (parent & ParentFlags.IgnoreResult) == 0)
                                 EmitDefault(il, exprType);
                             return true;
+#endif
 
                         case ExpressionType.Index:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             return TryEmitIndexGet((IndexExpression)expr, il, ref context, parent, byRefIndex);
+#endif
 
                         case ExpressionType.Goto:
+#if FLAT_EXPRESSION
+                            return EmitFlatGoto(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             return TryEmitGoto((GotoExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.Label:
+#if FLAT_EXPRESSION
+                            return EmitFlatLabel(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+#else
                             return TryEmitLabel((LabelExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.Switch:
+#if FLAT_EXPRESSION
+                            return EmitFlatSwitch(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+#else
                             return TryEmitSwitch((SwitchExpression)expr, il, ref context, parent);
+#endif
 
                         case ExpressionType.Extension:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             var reduced = TryReduceNode(expr, ref context);
                             if (reduced == null)
                                 return false;
                             expr = reduced;
                             continue;
+#endif
 
                         case ExpressionType.DebugInfo: // todo: @feature - is not supported yet
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             return true;               // todo: @unclear - just ignoring the info for now
+#endif
 
                         case ExpressionType.Quote:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             if (context.Quotes == null) return false;
                             ref var quoteValue = ref context.Quotes.Expressions.Map.TryGetValueRef(((UnaryExpression)expr).Operand, out var foundQuote);
                             return foundQuote && TryEmitConstant(true, exprType, quoteValue.GetType(), quoteValue, il, ref context) &&
                                 il.EmitPopIfIgnoreResult(parent);
+#endif
 
                         case ExpressionType.RuntimeVariables:
+#if FLAT_EXPRESSION
+                            return false;
+#else
                             return ((RuntimeVariablesExpression)expr).Variables.Count == 0 &&
                                 (parent.IgnoresResult() || TryEmitNotNullConstant(true, EmptyRuntimeVariables.Instance, il, ref context));
+#endif
 
                         default:
+#if FLAT_EXPRESSION
+                            return false;
+#else
 #if !LIGHT_EXPRESSION
                             var customReduced = TryReduceNode(expr, ref context);
                             if (customReduced != null)
@@ -3769,11 +3861,11 @@ namespace FastExpressionCompiler
                             }
 #endif
                             return false;
+#endif
 
                     }
                 }
             }
-#endif
 
 #if !FLAT_EXPRESSION
 
