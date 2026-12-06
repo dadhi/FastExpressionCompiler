@@ -11,6 +11,7 @@
         <Compile Include="..\FastExpressionCompiler.UnitTests\IntAddCompileTests.cs" />
         <Compile Include="..\FastExpressionCompiler.UnitTests\CallTests.cs" />
         <Compile Include="..\FastExpressionCompiler.UnitTests\ArithmeticOperationsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\UnaryExpressionTests.cs" />
     </ItemGroup>
 
     <ItemGroup>

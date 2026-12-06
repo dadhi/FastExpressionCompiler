@@ -594,15 +594,48 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort Convert(ushort operand, Type type, MethodInfo method = null) =>
         WithOneChild(ExpressionType.Convert, type, method, default, default, operand);
 
+    /// <summary>Adds a checked conversion node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ConvertChecked(ushort operand, Type type, MethodInfo method = null) =>
+        WithOneChild(ExpressionType.ConvertChecked, type, method, default, default, operand);
+
     /// <summary>Adds a type-as node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort TypeAs(ushort operand, Type type) =>
         WithOneChild(ExpressionType.TypeAs, type, null, default, default, operand);
 
+    /// <summary>Adds an operator-false test node.</summary>
+    public ushort IsFalse(ushort operand, MethodInfo method = null) =>
+        MakeUnary(ExpressionType.IsFalse, operand, Nullable.GetUnderlyingType(Nodes[operand].Type) != null ? typeof(bool?) : typeof(bool), method);
+
+    /// <summary>Adds an operator-true test node.</summary>
+    public ushort IsTrue(ushort operand, MethodInfo method = null) =>
+        MakeUnary(ExpressionType.IsTrue, operand, Nullable.GetUnderlyingType(Nodes[operand].Type) != null ? typeof(bool?) : typeof(bool), method);
+
     /// <summary>Adds a numeric negation node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Negate(ushort operand, MethodInfo method = null) =>
         MakeUnary(ExpressionType.Negate, operand, method: method);
+
+    /// <summary>Adds a checked numeric negation node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort NegateChecked(ushort operand, MethodInfo method = null) =>
+        MakeUnary(ExpressionType.NegateChecked, operand, method: method);
+
+    /// <summary>Adds a one's-complement node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort OnesComplement(ushort operand, MethodInfo method = null) =>
+        MakeUnary(ExpressionType.OnesComplement, operand, method: method);
+
+    /// <summary>Adds a unary-plus node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort UnaryPlus(ushort operand, MethodInfo method = null) =>
+        MakeUnary(ExpressionType.UnaryPlus, operand, method: method);
+
+    /// <summary>Adds an unboxing node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Unbox(ushort operand, Type type) =>
+        MakeUnary(ExpressionType.Unbox, operand, type);
 
     /// <summary>Adds a logical or bitwise not node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -611,10 +644,24 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a unary node of the specified kind.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort MakeUnary(ExpressionType nodeType, ushort operand, Type type = null, MethodInfo method = null) =>
-        WithOneChild(nodeType, type ?? (nodeType is ExpressionType.IsFalse or ExpressionType.IsTrue or ExpressionType.TypeIs or ExpressionType.TypeEqual
-            ? typeof(bool)
-            : method?.ReturnType ?? Nodes[operand].Type), method, default, default, operand);
+    public ushort MakeUnary(ExpressionType nodeType, ushort operand, Type type = null, MethodInfo method = null)
+    {
+        if (type == null)
+        {
+            var operandType = Nodes[operand].Type;
+            var methodResult = method?.ReturnType;
+            var underlying = Nullable.GetUnderlyingType(operandType);
+            type = methodResult == null
+                ? nodeType is ExpressionType.IsFalse or ExpressionType.IsTrue or ExpressionType.TypeIs or ExpressionType.TypeEqual
+                    ? typeof(bool)
+                    : operandType
+                : underlying != null && methodResult.IsValueType &&
+                    method.GetParameters()[0].ParameterType == underlying
+                    ? typeof(Nullable<>).MakeGenericType(methodResult)
+                    : methodResult;
+        }
+        return WithOneChild(nodeType, type, method, default, default, operand);
+    }
 
     /// <summary>Adds an assignment node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

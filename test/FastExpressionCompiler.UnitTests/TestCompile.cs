@@ -28,6 +28,7 @@ static class TestCompile
         expr.RootIdx = expression.Idx;
         return (TDelegate)((System.Linq.Expressions.LambdaExpression)expr.ToExpression()).Compile();
     }
+
 #elif LIGHT_EXPRESSION
     public static TDelegate CompileFast<TDelegate, TTest>(this Expression<TDelegate> expression, bool ifFastFailedReturnNull, in TTest test,
         CompilerFlags flags = CompilerFlags.Default)

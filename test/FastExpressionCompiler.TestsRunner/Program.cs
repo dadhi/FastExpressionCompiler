@@ -61,6 +61,7 @@ namespace FastExpressionCompiler.UnitTests
             ft.Run(new FlatExpression.UnitTests.IntAddCompileTests());
             ft.Run(new FlatExpression.UnitTests.CallTests());
             ft.Run(new FlatExpression.UnitTests.ArithmeticPrimitiveTests());
+            ft.Run(new FlatExpression.UnitTests.UnaryExpressionTests());
 
             // the Light tests run on the thread pool in parallel with the System ones
             var ltTime = 0L;
@@ -70,6 +71,7 @@ namespace FastExpressionCompiler.UnitTests
                 lt.Run(new LightExpression.UnitTests.IntAddCompileTests());
                 lt.Run(new LightExpression.UnitTests.CallTests());
                 lt.Run(new LightExpression.UnitTests.ArithmeticPrimitiveTests());
+                lt.Run(new LightExpression.UnitTests.UnaryExpressionTests());
                 lt.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 lt.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 lt.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
@@ -171,6 +173,7 @@ namespace FastExpressionCompiler.UnitTests
             st.Run(new IntAddCompileTests());
             st.Run(new CallTests());
             st.Run(new ArithmeticPrimitiveTests());
+            st.Run(new UnaryExpressionTests());
             st.Run(new InvokeRefArgumentRegressionTests());
             st.Run(new StructInterfaceSettersTests());
             st.Run(new NullableBoxingRegressionTests());
@@ -372,8 +375,6 @@ namespace FastExpressionCompiler.UnitTests
                 Run(new LightExpression.UnitTests.TryCatchTests().Run);
                 Run(new TypeBinaryExpressionTests().Run);
                 Run(new LightExpression.UnitTests.TypeBinaryExpressionTests().Run);
-                Run(new UnaryExpressionTests().Run);
-                Run(new LightExpression.UnitTests.UnaryExpressionTests().Run);
                 Run(new ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.NestedLambdasSharedToExpressionCodeStringTest().Run);

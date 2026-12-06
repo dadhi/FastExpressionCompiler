@@ -627,8 +627,7 @@ public interface ITestX
 {
     void Run(TestRun tr);
 #if FLAT_EXPRESSION
-    // shortcut: empty unless a flat test returns its tree. CompileFast copies it; fine for tests.
-    ExprTree ExprTree => default;
+    ExprTree ExprTree { get; }
 #endif
 }
 

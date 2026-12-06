@@ -170,6 +170,7 @@ namespace FastExpressionCompiler
             if (bodyExpr.Type.IsByRef && !returnType.IsByRef) // don't forget to de-ref the reference if the lambda should return de-ref value of the body and not itself by-ref return, see #414
                 EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyExpr.Type);
             il.Demit(OpCodes.Ret);
+            context.LastEmitIsAddress = false;
             return true;
         }
 
@@ -3087,17 +3088,26 @@ namespace FastExpressionCompiler
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public EmitView(ref ExprTree tree, ushort idx) { Tree = ref tree; Idx = idx; }
 
-                public ref ExprNode Node => ref Tree.Nodes.GetSurePresentRef(Idx);
-                public Type Type => Node.Type;
-                public ExpressionType NodeType => Node.NodeType;
 #else
                 public readonly Expression Expr;
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public EmitView(Expression expr) => Expr = expr;
 
-                public Type Type => Expr.Type;
-                public ExpressionType NodeType => Expr.NodeType;
 #endif
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Deconstruct(out Type type, out ExpressionType nodeType)
+                {
+#if FLAT_EXPRESSION
+                    ref var node = ref Tree.Nodes.GetSurePresentRef(Idx);
+                    type = node.Type;
+                    nodeType = node.NodeType;
+#else
+                    type = Expr.Type;
+                    nodeType = Expr.NodeType;
+#endif
+                }
+
             }
 
             static bool EmitViewConstant(ref EmitView v, Type exprType, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex)
@@ -3105,7 +3115,7 @@ namespace FastExpressionCompiler
                 if ((parent & ParentFlags.IgnoreResult) != 0)
                     return true;
 #if FLAT_EXPRESSION
-                ref var n = ref v.Node;
+                ref var n = ref v.Tree.Nodes.GetSurePresentRef(v.Idx);
                 var obj = n.Obj;
                 bool ok;
                 if (ReferenceEquals(obj, ExprNode.InlineValueMarker))
@@ -3166,7 +3176,7 @@ namespace FastExpressionCompiler
 #if !FLAT_EXPRESSION
                     view = new EmitView(expr);
 #endif
-                    var exprType = view.Type;
+                    var (exprType, nodeType) = view;
                     context.LastEmitIsAddress = false;
 #if !FLAT_EXPRESSION
 #if LIGHT_EXPRESSION
@@ -3176,12 +3186,11 @@ namespace FastExpressionCompiler
                             : expr.TryEmit(ref context, il, parent, byRefIndex);
 #endif
 #endif
-                    var nodeType = view.NodeType;
                     switch (nodeType)
                     {
                         case ExpressionType.Parameter:
 #if FLAT_EXPRESSION
-                            return EmitFlatParameter(ref context, ref view.Node, il, parent, byRefIndex);
+                            return EmitFlatParameter(ref context, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), il, parent, byRefIndex);
 #else
                             return (parent & ParentFlags.IgnoreResult) != 0 ||
                                 TryEmitParameter((ParameterExpression)expr, il, ref context, parent, byRefIndex);
@@ -3192,31 +3201,16 @@ namespace FastExpressionCompiler
                         case ExpressionType.IsFalse:
                         case ExpressionType.Increment:
                         case ExpressionType.Decrement:
+                        case ExpressionType.Negate:
                         case ExpressionType.NegateChecked:
                         case ExpressionType.OnesComplement:
                         case ExpressionType.UnaryPlus:
                         case ExpressionType.Unbox:
-#if FLAT_EXPRESSION
-                            return false;
-#else
-                            {
-                                var unaryExpr = (UnaryExpression)expr;
-                                var oper = unaryExpr.Operand;
-                                return TryEmitSimpleUnary(exprType, oper, oper.Type, unaryExpr.Method, nodeType, il, ref context, parent, byRefIndex);
-                            }
-#endif
-                        case ExpressionType.Negate:
-#if FLAT_EXPRESSION
-                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
-#else
-                            var negated = (UnaryExpression)expr;
-                            return TryEmitSimpleUnary(exprType, negated.Operand, negated.Operand.Type, negated.Method,
-                                nodeType, il, ref context, parent, byRefIndex);
-#endif
+                            return TryEmitSimpleUnary(ref view, il, ref context, parent, byRefIndex);
                         case ExpressionType.TypeIs:
                         case ExpressionType.TypeEqual:
 #if FLAT_EXPRESSION
-                            var flatTypeTest = EmitFlatTypeTest(ref view.Tree, ref view.Node, nodeType, il, ref context, parent);
+                            var flatTypeTest = EmitFlatTypeTest(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), nodeType, il, ref context, parent);
                             context.LastEmitIsAddress = false;
                             return flatTypeTest;
 #else
@@ -3227,15 +3221,11 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Convert:
                         case ExpressionType.ConvertChecked:
-#if FLAT_EXPRESSION
-                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
-#else
-                            return TryEmitConvert((UnaryExpression)expr, il, ref context, parent);
-#endif
+                            return TryEmitConvert(ref view, il, ref context, parent);
 
                         case ExpressionType.ArrayIndex:
 #if FLAT_EXPRESSION
-                            return EmitFlatArrayIndex(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatArrayIndex(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             var arrIndexExpr = (BinaryExpression)expr;
                             var arrayFlags = ParentFlags.IndexAccess | ParentFlags.AssignmentRightValue;
@@ -3266,42 +3256,42 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Call:
 #if FLAT_EXPRESSION
-                            return EmitFlatCall(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatCall(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             return TryEmitMethodCall(expr, il, ref context, parent, byRefIndex);
 #endif
 
                         case ExpressionType.MemberAccess:
 #if FLAT_EXPRESSION
-                            return EmitFlatMember(ref view.Tree, ref view.Node, il, ref context, parent);
+                            return EmitFlatMember(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), il, ref context, parent);
 #else
                             return TryEmitMemberGet((MemberExpression)expr, il, ref context, parent, byRefIndex);
 #endif
 
                         case ExpressionType.New:
 #if FLAT_EXPRESSION
-                            return EmitFlatNew(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatNew(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             return TryEmitNew(expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.NewArrayBounds:
 #if FLAT_EXPRESSION
-                            return EmitFlatNewArray(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatNewArray(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             return EmitNewArrayBounds((NewArrayExpression)expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.NewArrayInit:
 #if FLAT_EXPRESSION
-                            return EmitFlatNewArray(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatNewArray(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             return EmitNewArrayInit((NewArrayExpression)expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.MemberInit:
 #if FLAT_EXPRESSION
-                            return EmitFlatMemberInit(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatMemberInit(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             return EmitMemberInit((MemberInitExpression)expr, il, ref context, parent);
 #endif
@@ -3322,7 +3312,7 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Invoke:
 #if FLAT_EXPRESSION
-                            return EmitFlatInvoke(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatInvoke(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             return TryEmitInvoke((InvocationExpression)expr, il, ref context, parent, byRefIndex);
 #endif
@@ -3334,7 +3324,7 @@ namespace FastExpressionCompiler
                         case ExpressionType.Equal:
                         case ExpressionType.NotEqual:
 #if FLAT_EXPRESSION
-                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatBinary(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             {
                                 var cmp = (BinaryExpression)expr;
@@ -3417,7 +3407,7 @@ namespace FastExpressionCompiler
                         case ExpressionType.LeftShift:
                         case ExpressionType.RightShift:
 #if FLAT_EXPRESSION
-                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatBinary(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             {
                                 var binary = (BinaryExpression)expr;
@@ -3445,7 +3435,7 @@ namespace FastExpressionCompiler
                         case ExpressionType.MultiplyChecked:
                         case ExpressionType.Power:
 #if FLAT_EXPRESSION
-                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatBinary(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             {
                                 var bin = (BinaryExpression)expr;
@@ -3465,7 +3455,7 @@ namespace FastExpressionCompiler
                         case ExpressionType.AndAlso:
                         case ExpressionType.OrElse:
 #if FLAT_EXPRESSION
-                            return EmitFlatBinary(ref view.Tree, ref view.Node, view.Idx, nodeType, exprType, il, ref context, parent);
+                            return EmitFlatBinary(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, nodeType, exprType, il, ref context, parent);
 #else
                             {
                                 var logical = (BinaryExpression)expr;
@@ -3486,24 +3476,23 @@ namespace FastExpressionCompiler
 #endif
                         case ExpressionType.Not:
 #if FLAT_EXPRESSION
-                            return EmitFlatUnary(ref view.Tree, ref view.Node, nodeType, exprType, il, ref context, parent);
+                            return TryEmitSimpleUnary(ref view, il, ref context, parent, byRefIndex);
 #else
                             {
                                 var notExpr = (UnaryExpression)expr;
                                 var oper = notExpr.Operand;
-                                var operType = oper.Type;
+                                var (operType, _) = new EmitView(oper);
                                 var method = notExpr.Method;
                                 if (method != null)
-                                    return TryEmitSimpleUnary(exprType, oper, operType, method, nodeType, il, ref context, parent);
+                                    return TryEmitSimpleUnary(ref view, il, ref context, parent);
 
                                 if (exprType == typeof(bool?) && operType == typeof(bool?))
                                     return TryEmitNullableBooleanNot(oper, il, ref context, parent);
 
                                 if (!exprType.IsPrimitive)
                                 {
-                                    if (exprType.IsValueType) // the lifted `!` or the `op_LogicalNot` of the struct
-                                        return TryEmitSimpleUnary(exprType, oper, operType, null, nodeType, il, ref context, parent);
-
+                                    if (exprType.IsValueType)
+                                        return TryEmitSimpleUnary(ref view, il, ref context, parent);
                                     Debug.WriteLine("Unsupported: non-primitive result in !x (other than `bool?` operand without a method), see #480: " + expr);
                                     return false;
                                 }
@@ -3514,7 +3503,7 @@ namespace FastExpressionCompiler
                                         il.Demit(resultBool ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                                     return true;
                                 }
-                                return TryEmitNot((UnaryExpression)expr, il, ref context, parent);
+                                return TryEmitNot(notExpr, il, ref context, parent);
                             }
 #endif
                         case ExpressionType.Coalesce:
@@ -3526,7 +3515,7 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Conditional:
 #if FLAT_EXPRESSION
-                            return EmitFlatConditional(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatConditional(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             var condExpr = (ConditionalExpression)expr;
                             var testExpr = condExpr.Test;
@@ -3596,7 +3585,7 @@ namespace FastExpressionCompiler
                         case ExpressionType.Assign:
 #if FLAT_EXPRESSION
                             return nodeType == ExpressionType.Assign &&
-                                EmitFlatAssign(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                                EmitFlatAssign(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             var ba = (BinaryExpression)expr;
                             if (nodeType == ExpressionType.Assign)
@@ -3614,7 +3603,7 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Block:
 #if FLAT_EXPRESSION
-                            return EmitFlatBlock(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatBlock(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             {
                                 var blockExpr = (BlockExpression)expr;
@@ -3749,21 +3738,21 @@ namespace FastExpressionCompiler
 #endif
                         case ExpressionType.Loop:
 #if FLAT_EXPRESSION
-                            return EmitFlatLoop(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatLoop(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             return TryEmitLoop((LoopExpression)expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.Try:
 #if FLAT_EXPRESSION
-                            return EmitFlatTry(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatTry(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             return TryEmitTryCatchFinallyBlock((TryExpression)expr, il, ref context, parent | ParentFlags.TryCatch);
 #endif
 
                         case ExpressionType.Throw:
 #if FLAT_EXPRESSION
-                            return EmitFlatThrow(ref view.Tree, ref view.Node, il, ref context);
+                            return EmitFlatThrow(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), il, ref context);
 #else
                             {
                                 var ok = true;
@@ -3793,21 +3782,21 @@ namespace FastExpressionCompiler
 
                         case ExpressionType.Goto:
 #if FLAT_EXPRESSION
-                            return EmitFlatGoto(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatGoto(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             return TryEmitGoto((GotoExpression)expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.Label:
 #if FLAT_EXPRESSION
-                            return EmitFlatLabel(ref view.Tree, ref view.Node, view.Idx, il, ref context, parent);
+                            return EmitFlatLabel(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, il, ref context, parent);
 #else
                             return TryEmitLabel((LabelExpression)expr, il, ref context, parent);
 #endif
 
                         case ExpressionType.Switch:
 #if FLAT_EXPRESSION
-                            return EmitFlatSwitch(ref view.Tree, ref view.Node, view.Idx, exprType, il, ref context, parent);
+                            return EmitFlatSwitch(ref view.Tree, ref view.Tree.Nodes.GetSurePresentRef(view.Idx), view.Idx, exprType, il, ref context, parent);
 #else
                             return TryEmitSwitch((SwitchExpression)expr, il, ref context, parent);
 #endif
@@ -3865,6 +3854,16 @@ namespace FastExpressionCompiler
 
                     }
                 }
+            }
+
+            private static bool TryEmitOperand(ref EmitView view, ILGenerator il, ref CompilerContext context,
+                ParentFlags parent, int byRefIndex = -1)
+            {
+#if FLAT_EXPRESSION
+                return TryEmit(ref view.Tree, view.Idx, il, ref context, parent, byRefIndex);
+#else
+                return TryEmit(view.Expr, il, ref context, parent, byRefIndex);
+#endif
             }
 
 #if !FLAT_EXPRESSION
@@ -4719,16 +4718,29 @@ namespace FastExpressionCompiler
                 il.Demit(OpCodes.Ldelem_Ref);
                 return true;
             }
+#endif
 
-            private static bool TryEmitSimpleUnary(Type exprType, Expression oper, Type operType, MethodInfo method,
-                ExpressionType nodeType, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex = -1)
+            private static bool TryEmitSimpleUnary(ref EmitView unary, ILGenerator il, ref CompilerContext context,
+                ParentFlags parent, int byRefIndex = -1)
             {
+                var (exprType, nodeType) = unary;
+#if FLAT_EXPRESSION
+                ref var node = ref unary.Tree.Nodes.GetSurePresentRef(unary.Idx);
+                var oper = new EmitView(ref unary.Tree, node.ChildIdx);
+                var method = node.Obj as MethodInfo;
+#else
+                var expression = (UnaryExpression)unary.Expr;
+                var oper = new EmitView(expression.Operand);
+                var method = expression.Method;
+#endif
+                var (operType, _) = oper;
+
                 if (nodeType == ExpressionType.Unbox)
                 {
                     if (exprType.IsNullable() && (parent & ParentFlags.ReturnByRef) != 0)
                         return false;
                     var valueFlags = (parent & ~UnboxOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
-                    if (!TryEmit(oper, il, ref context, valueFlags))
+                    if (!TryEmitOperand(ref oper, il, ref context, valueFlags))
                         return false;
                     var byAddress = !parent.IgnoresResult() && exprType.IsValueType && (byRefIndex != -1 ||
                         (parent & UnboxAddressFlags) != 0);
@@ -4748,14 +4760,14 @@ namespace FastExpressionCompiler
                     (method == null || method.GetParameters()[0].ParameterType != operType)) // the method takes the underlying type, so the call is lifted
                 {
                     var liftedFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
-                    if (!TryEmit(oper, il, ref context, liftedFlags) ||
+                    if (!TryEmitOperand(ref oper, il, ref context, liftedFlags) ||
                         !EmitLiftedUnaryOperation(il, nodeType, exprType, operType, method))
                         return false;
                     context.LastEmitIsAddress = false;
                     return il.EmitPopIfIgnoreResult(parent);
                 }
 
-                if (!TryEmit(oper, il, ref context, (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
+                if (!TryEmitOperand(ref oper, il, ref context, (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
                     return false;
 
                 if (nodeType == ExpressionType.TypeAs)
@@ -4771,7 +4783,6 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = false;
                 return il.EmitPopIfIgnoreResult(parent);
             }
-#endif
 
             // Applies the unary operator to the value on the stack: the explicit method if any, the IL instruction for the primitives, the operator method found by name otherwise
             private static bool EmitUnaryOperation(ILGenerator il, ExpressionType nodeType, Type type, MethodInfo method)
@@ -4829,7 +4840,13 @@ namespace FastExpressionCompiler
                             return true;
                         case ExpressionType.OnesComplement:
                         case ExpressionType.Not:
-                            il.Demit(OpCodes.Not);
+                            if (type == typeof(bool))
+                            {
+                                il.Demit(OpCodes.Ldc_I4_0);
+                                il.Demit(OpCodes.Ceq);
+                            }
+                            else
+                                il.Demit(OpCodes.Not);
                             return true;
                     }
                     return false;
@@ -4966,7 +4983,6 @@ namespace FastExpressionCompiler
 
             private static bool TryEmitNot(UnaryExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
-                // Methods and lifted operands use the shared unary emitter in the dispatch above.
                 var operandFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
                 var op = expr.Operand;
                 if (op.NodeType == ExpressionType.Equal && Tools.IsPrimitiveOrEnumEquality((BinaryExpression)op))
@@ -4977,12 +4993,9 @@ namespace FastExpressionCompiler
                     return comparisonEmitted && il.EmitPopIfIgnoreResult(parent);
                 }
 
-                // Preserve nullable equality's direct emitter, but negate its result instead
-                // of resolving an inequality operator that may have different semantics.
                 var emitted = op is BinaryExpression eq && eq.NodeType == ExpressionType.Equal &&
                     eq.Method == null && eq.Left.Type.IsNullable() && eq.Right.Type.IsNullable()
-                    ? TryEmitComparison(eq.Left, eq.Right, expr.Type, ExpressionType.Equal,
-                        il, ref context, operandFlags)
+                    ? TryEmitComparison(eq.Left, eq.Right, expr.Type, ExpressionType.Equal, il, ref context, operandFlags)
                     : TryEmit(op, il, ref context, operandFlags);
                 if (!emitted)
                     return false;
@@ -4993,24 +5006,31 @@ namespace FastExpressionCompiler
                 context.LastEmitIsAddress = false;
                 return il.EmitPopIfIgnoreResult(parent);
             }
+#endif
 
-            private static bool TryEmitConvert(UnaryExpression expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
+            private static bool TryEmitConvert(ref EmitView convert, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
-                var opExpr = expr.Operand;
-                var sourceType = opExpr.Type;
-                var targetType = expr.Type;
+                var (targetType, nodeType) = convert;
+#if FLAT_EXPRESSION
+                ref var node = ref convert.Tree.Nodes.GetSurePresentRef(convert.Idx);
+                var opExpr = new EmitView(ref convert.Tree, node.ChildIdx);
+                var convertMethod = node.Obj as MethodInfo;
+#else
+                var expression = (UnaryExpression)convert.Expr;
+                var opExpr = new EmitView(expression.Operand);
+                var convertMethod = expression.Method;
+#endif
+                var (sourceType, _) = opExpr;
                 var underlyingNullableSourceType = Nullable.GetUnderlyingType(sourceType);
                 var underlyingNullableTargetType = Nullable.GetUnderlyingType(targetType);
-
-                var convertMethod = expr.Method;
                 if (convertMethod == null)
                 {
                     // Try fast the special cases which does not require searching for the conversion operators in principle:
                     if (parent.IgnoresResult() && (sourceType == targetType || targetType.IsAssignableFrom(sourceType)))
-                        return TryEmit(opExpr, il, ref context, parent & ~ParentFlags.InstanceAccess);
+                        return TryEmitOperand(ref opExpr, il, ref context, parent & ~ParentFlags.InstanceAccess);
 
                     // Emit the operand before going to the fast checks below
-                    if (!TryEmit(opExpr, il, ref context, (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
+                    if (!TryEmitOperand(ref opExpr, il, ref context, (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
                         return false;
 
                     if (sourceType == targetType)
@@ -5047,6 +5067,15 @@ namespace FastExpressionCompiler
                         return il.EmitPopIfIgnoreResult(parent);
                     }
 
+#if FLAT_EXPRESSION
+                    if (!sourceType.IsValueType && !targetType.IsValueType)
+                    {
+                        if (!targetType.IsAssignableFrom(sourceType))
+                            il.Demit(OpCodes.Castclass, targetType);
+                        return il.EmitPopIfIgnoreResult(parent);
+                    }
+#endif
+
                     // At least just check the assignability of the source to the target type,
                     // check only after the checks above for the ValueType or object Type,
                     // because their require additional boxing/unboxing operations
@@ -5080,7 +5109,7 @@ namespace FastExpressionCompiler
                     var operandFlags = passSourceByRef
                         ? (parent & ~ByRefArgumentFlagsToClear) | ParentFlags.Call
                         : (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
-                    if (!TryEmit(opExpr, il, ref context, operandFlags, passSourceByRef ? 0 : -1))
+                    if (!TryEmitOperand(ref opExpr, il, ref context, operandFlags, passSourceByRef ? 0 : -1))
                         return false;
 
                 }
@@ -5226,7 +5255,7 @@ namespace FastExpressionCompiler
                     il.DmarkLabel(labelSourceHasValue);
                     EmitLoadNullableVarAddressAndValueOrDefault(il, sourceVarIndex, sourceType);
 
-                    if (!TryEmitPrimitiveValueConvert(underlyingNullableSourceType, underlyingNullableTargetType, il, expr.NodeType == ExpressionType.ConvertChecked))
+                    if (!TryEmitPrimitiveValueConvert(underlyingNullableSourceType, underlyingNullableTargetType, il, nodeType == ExpressionType.ConvertChecked))
                         return false;
 
                     il.Demit(OpCodes.Newobj, targetType.GetNullableConstructor());
@@ -5239,7 +5268,7 @@ namespace FastExpressionCompiler
                 if (underlyingNullableTargetType != null) // sourceType is NOT nullable here (checked above)
                 {
                     if (!TryEmitPrimitiveValueConvert(sourceType, underlyingNullableTargetType, il,
-                        isChecked: expr.NodeType == ExpressionType.ConvertChecked))
+                        isChecked: nodeType == ExpressionType.ConvertChecked))
                         return false;
                     il.Demit(OpCodes.Newobj, targetType.GetNullableConstructor());
                 }
@@ -5260,7 +5289,7 @@ namespace FastExpressionCompiler
                     }
 
                     // Cast as the last resort and let's it fail if unlucky
-                    if (!TryEmitPrimitiveValueConvert(underlyingNullableSourceType ?? sourceType, targetType, il, expr.NodeType == ExpressionType.ConvertChecked))
+                    if (!TryEmitPrimitiveValueConvert(underlyingNullableSourceType ?? sourceType, targetType, il, nodeType == ExpressionType.ConvertChecked))
                     {
                         il.TryEmitBoxOf(sourceType);
                         il.Demit(OpCodes.Castclass, targetType);
@@ -5269,8 +5298,6 @@ namespace FastExpressionCompiler
 
                 return il.EmitPopIfIgnoreResult(parent);
             }
-#endif
-
             // The checked conversion of the unsigned source (the Char and the unsigned Enum too) must use the `.un` overflow opcodes,
             // because the narrow unsigned values are on the stack as the positive `int32` and the wide ones as the `int32` or `int64` with the sign bit possibly set.
             private static bool TryEmitPrimitiveValueConvert(Type sourceType, Type targetType, ILGenerator il, bool isChecked)
@@ -9124,13 +9151,14 @@ namespace FastExpressionCompiler
             private static bool TryEmitLogicalOperator(BinaryExpression expr, ExpressionType nodeType,
                 ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
-                if (!TryEmit(expr.Left, il, ref context, parent))
+                var operandFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
+                if (!TryEmit(expr.Left, il, ref context, operandFlags))
                     return false;
 
                 var labelSkipRight = il.DefineLabel();
                 il.Demit(nodeType == ExpressionType.AndAlso ? OpCodes.Brfalse : OpCodes.Brtrue, labelSkipRight);
 
-                if (!TryEmit(expr.Right, il, ref context, parent))
+                if (!TryEmit(expr.Right, il, ref context, operandFlags))
                     return false;
 
                 var labelDone = il.DefineLabel();
@@ -9140,7 +9168,8 @@ namespace FastExpressionCompiler
                 il.Demit(nodeType == ExpressionType.AndAlso ? OpCodes.Ldc_I4_0 : OpCodes.Ldc_I4_1);
                 il.DmarkLabel(labelDone);
 
-                return true;
+                context.LastEmitIsAddress = false;
+                return il.EmitPopIfIgnoreResult(parent);
             }
 
             [MethodImpl((MethodImplOptions)256)]
@@ -9235,13 +9264,14 @@ namespace FastExpressionCompiler
                         }
                     }
 
+                    var testFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
                     if (useBrFalseOrTrue != -1 &&
-                        !TryEmit(oppositeTestExpr, il, ref context, parent & ~ParentFlags.IgnoreResult))
+                        !TryEmit(oppositeTestExpr, il, ref context, testFlags))
                         return false;
                 }
 
                 if (useBrFalseOrTrue == -1 &&
-                    !TryEmit(testExpr, il, ref context, parent & ~ParentFlags.IgnoreResult))
+                    !TryEmit(testExpr, il, ref context, (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
                     return false;
 
                 if (nullOfValueType != null)
@@ -9827,38 +9857,6 @@ namespace FastExpressionCompiler
                 return EmitLoadLocalVariable(il, InitValueTypeVariable(il, exprType));
             }
 
-            static bool EmitFlatUnary(ref ExprTree tree, ref ExprNode n, ExpressionType nodeType, Type exprType,
-                ILGenerator il, ref CompilerContext context, ParentFlags parent)
-            {
-                if (n.Obj != null || n.ChildCount != 1)
-                    return false;
-                var operandIdx = n.ChildIdx;
-                var operandFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
-                if (!TryEmit(ref tree, operandIdx, il, ref context, operandFlags))
-                    return false;
-                ref var operand = ref tree.Nodes.GetSurePresentRef(operandIdx);
-                if (nodeType == ExpressionType.Not)
-                {
-                    if (exprType == typeof(bool))
-                        EmitEqualToZeroOrNull(il);
-                    else if (exprType.IsPrimitive)
-                        il.Demit(OpCodes.Not);
-                    else
-                        return false;
-                }
-                else if (nodeType == ExpressionType.Negate)
-                {
-                    if (!exprType.IsPrimitive)
-                        return false;
-                    il.Demit(OpCodes.Neg);
-                }
-                else if (operand.Type != exprType &&
-                    !EmitFlatConvert(il, operand.Type, exprType, nodeType == ExpressionType.ConvertChecked))
-                    return false;
-                context.LastEmitIsAddress = false;
-                return il.EmitPopIfIgnoreResult(parent);
-            }
-
             static bool EmitFlatBinary(ref ExprTree tree, ref ExprNode n, ushort idx, ExpressionType nodeType, Type exprType,
                 ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
@@ -9872,11 +9870,12 @@ namespace FastExpressionCompiler
                 {
                     if (exprType != typeof(bool))
                         return false;
-                    if (!TryEmit(ref tree, left, il, ref context, parent))
+                    var operandFlags = (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue;
+                    if (!TryEmit(ref tree, left, il, ref context, operandFlags))
                         return false;
                     var skip = il.DefineLabel();
                     il.Demit(nodeType == ExpressionType.AndAlso ? OpCodes.Brfalse : OpCodes.Brtrue, skip);
-                    if (!TryEmit(ref tree, right, il, ref context, parent))
+                    if (!TryEmit(ref tree, right, il, ref context, operandFlags))
                         return false;
                     var done = il.DefineLabel();
                     il.Demit(OpCodes.Br_S, done);
@@ -10272,7 +10271,8 @@ namespace FastExpressionCompiler
                 var ifTrue = FlatNext(ref tree, test, idx);
                 if (ifTrue == 0 || tree.Nodes.GetSurePresentRef(test).Type != typeof(bool))
                     return false;
-                if (!TryEmit(ref tree, test, il, ref context, parent & ~ParentFlags.IgnoreResult))
+                if (!TryEmit(ref tree, test, il, ref context,
+                    (parent & ~ValueOperandFlagsToClear) | ParentFlags.AssignmentRightValue))
                     return false;
                 var elseLabel = il.DefineLabel();
                 var end = il.DefineLabel();

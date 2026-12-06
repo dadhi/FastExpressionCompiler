@@ -37,6 +37,7 @@ namespace FastExpressionCompiler.UnitTests
                 t.Run(new LightExpression.UnitTests.IntAddCompileTests());
                 t.Run(new LightExpression.UnitTests.CallTests());
                 t.Run(new LightExpression.UnitTests.ArithmeticPrimitiveTests());
+                t.Run(new LightExpression.UnitTests.UnaryExpressionTests());
                 t.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 t.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 t.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
@@ -141,6 +142,7 @@ namespace FastExpressionCompiler.UnitTests
             fecTests.Run(new IntAddCompileTests());
             fecTests.Run(new CallTests());
             fecTests.Run(new ArithmeticPrimitiveTests());
+            fecTests.Run(new UnaryExpressionTests());
             fecTests.Run(new InvokeRefArgumentRegressionTests());
             fecTests.Run(new StructInterfaceSettersTests());
             fecTests.Run(new NullableBoxingRegressionTests());
@@ -338,8 +340,6 @@ namespace FastExpressionCompiler.UnitTests
                 Run(new LightExpression.UnitTests.TryCatchTests().Run);
                 Run(new TypeBinaryExpressionTests().Run);
                 Run(new LightExpression.UnitTests.TypeBinaryExpressionTests().Run);
-                Run(new UnaryExpressionTests().Run);
-                Run(new LightExpression.UnitTests.UnaryExpressionTests().Run);
                 Run(new ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.NestedLambdasSharedToExpressionCodeStringTest().Run);
