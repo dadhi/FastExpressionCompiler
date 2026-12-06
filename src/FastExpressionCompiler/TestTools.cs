@@ -16,6 +16,12 @@ using static System.Environment;
 namespace FastExpressionCompiler.LightExpression;
 using FastExpressionCompiler.LightExpression.ILDecoder;
 using FastExpressionCompiler.LightExpression.ImTools;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression;
+using FastExpressionCompiler.FlatExpression.ILDecoder;
+using FastExpressionCompiler.FlatExpression.ImTools;
+using System.Globalization;
+using System.Linq.Expressions;
 #else
 namespace FastExpressionCompiler;
 
@@ -620,6 +626,9 @@ public interface ITest
 public interface ITestX
 {
     void Run(TestRun tr);
+#if FLAT_EXPRESSION
+    ExprTree ExprTree { get; }
+#endif
 }
 
 public enum AssertKind

@@ -4,13 +4,20 @@ using System.Reflection.Emit;
 
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
+using Expr = FastExpressionCompiler.LightExpression.Expression;
+using ExpressionType = System.Linq.Expressions.ExpressionType;
 namespace FastExpressionCompiler.LightExpression.UnitTests
-#else
+#elif !FLAT_EXPRESSION
 using System.Linq.Expressions; // todo: @remove later
 using static System.Linq.Expressions.Expression;
+using Expr = System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
+#else
+using System.Linq.Expressions;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #endif
 {
+#if !FLAT_EXPRESSION
     public class ArithmeticOperationsTests : ITest
     {
         public int Run()
@@ -544,6 +551,139 @@ namespace FastExpressionCompiler.UnitTests
 
             public static NonPrimitiveInt32ValueType operator +(NonPrimitiveInt32ValueType left, NonPrimitiveInt32ValueType right) =>
                 new NonPrimitiveInt32ValueType(left._value + right._value);
+        }
+    }
+#endif
+
+    public struct ArithmeticPrimitiveTests : ITestX
+    {
+        public void Run(TestRun t)
+        {
+            DivideBytes(t);
+            DivideSignedBytes(t);
+            DividePrimitives(t);
+            Modulo(t);
+            BitOr(t);
+            BitAnd(t);
+            BitXor(t);
+            ShiftLeft(t);
+            ShiftRight(t);
+            ShiftRightUnsigned(t);
+            CheckedAdd(t);
+            CheckedSubtract(t);
+            CheckedMultiply(t);
+            Power(t);
+        }
+
+#if FLAT_EXPRESSION
+        ExprTree Expr;
+        public ExprTree ExprTree => Expr;
+        public void ResetExpr() => Expr = default;
+#else
+        public void ResetExpr() { }
+#endif
+
+        public void DivideBytes(TestContext t) =>
+            Bin<byte, int>(t, ExpressionType.Divide, 7, 3, 2, convert: true);
+
+        public void DivideSignedBytes(TestContext t) =>
+            Bin<sbyte, int>(t, ExpressionType.Divide, 7, 3, 2, convert: true);
+
+        public void DividePrimitives(TestContext t)
+        {
+            Bin<short, short>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<ushort, ushort>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<int, int>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<uint, uint>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<long, long>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<ulong, ulong>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<float, float>(t, ExpressionType.Divide, 6, 3, 2);
+            Bin<double, double>(t, ExpressionType.Divide, 6, 3, 2);
+        }
+
+        public void Modulo(TestContext t) =>
+            Bin<short, long>(t, ExpressionType.Modulo, 7, 6, 1, convert: true);
+
+        public void BitOr(TestContext t)
+        {
+            Bin<int, int>(t, ExpressionType.Or, 1, 0, 1);
+            Bin<int, int>(t, ExpressionType.Or, 1, 1, 1);
+        }
+
+        public void BitAnd(TestContext t)
+        {
+            Bin<int, int>(t, ExpressionType.And, 1, 1, 1);
+            Bin<int, int>(t, ExpressionType.And, 1, 0, 0);
+        }
+
+        public void BitXor(TestContext t) => MatchSys<int, int>(t, ExpressionType.ExclusiveOr, 231, 785);
+
+        public void ShiftLeft(TestContext t) => MatchSys<int, int>(t, ExpressionType.LeftShift, 231, 785);
+
+        public void ShiftRight(TestContext t) => MatchSys<int, int>(t, ExpressionType.RightShift, 231, 785);
+
+        public void ShiftRightUnsigned(TestContext t)
+        {
+            ResetExpr();
+            var a = Expr.Parameter(typeof(uint), "a");
+            var b = Expr.Parameter(typeof(int), "b");
+            var expression = Expr.Lambda<Func<uint, int, uint>>(Expr.MakeBinary(ExpressionType.RightShift, a, b), a, b);
+            var fast = expression.CompileFast(true, in this);
+            if (!t.IsNotNull(fast)) return;
+            t.AreEqual(0x40000000u, fast(0x80000000, 1));
+        }
+
+        public void CheckedAdd(TestContext t) =>
+            Throws<int>(t, ExpressionType.AddChecked, int.MaxValue, 1);
+
+        public void CheckedSubtract(TestContext t) =>
+            Throws<int>(t, ExpressionType.SubtractChecked, int.MinValue, 1);
+
+        public void CheckedMultiply(TestContext t) =>
+            Throws<int>(t, ExpressionType.MultiplyChecked, int.MaxValue, int.MaxValue);
+
+        public void Power(TestContext t) =>
+            Bin<double, double>(t, ExpressionType.Power, 2, 3, 8);
+
+        void Bin<T, R>(TestContext t, ExpressionType op, T x, T y, R expected, bool convert = false)
+        {
+            ResetExpr();
+            var a = Expr.Parameter(typeof(T), "a");
+            var b = Expr.Parameter(typeof(T), "b");
+#if FLAT_EXPRESSION
+            var left = convert ? Expr.Convert(a, typeof(R)) : a;
+            var right = convert ? Expr.Convert(b, typeof(R)) : b;
+#else
+            Expression left = convert ? Expr.Convert(a, typeof(R)) : a;
+            Expression right = convert ? Expr.Convert(b, typeof(R)) : b;
+#endif
+            var expression = Expr.Lambda<Func<T, T, R>>(Expr.MakeBinary(op, left, right), a, b);
+            var fast = expression.CompileFast(true, in this);
+            if (!t.IsNotNull(fast)) return;
+            t.AreEqual(expected, fast(x, y));
+        }
+
+        void MatchSys<T, R>(TestContext t, ExpressionType op, T x, T y)
+        {
+            ResetExpr();
+            var a = Expr.Parameter(typeof(T), "a");
+            var b = Expr.Parameter(typeof(T), "b");
+            var expression = Expr.Lambda<Func<T, T, R>>(Expr.MakeBinary(op, a, b), a, b);
+            var sys = expression.CompileSys(in this);
+            var fast = expression.CompileFast(true, in this);
+            if (!t.IsNotNull(fast)) return;
+            t.AreEqual(sys(x, y), fast(x, y));
+        }
+
+        void Throws<T>(TestContext t, ExpressionType op, T x, T y)
+        {
+            ResetExpr();
+            var a = Expr.Parameter(typeof(T), "a");
+            var b = Expr.Parameter(typeof(T), "b");
+            var expression = Expr.Lambda<Func<T, T, T>>(Expr.MakeBinary(op, a, b), a, b);
+            var fast = expression.CompileFast(true, in this);
+            if (!t.IsNotNull(fast)) return;
+            t.Throws<OverflowException>(() => fast(x, y));
         }
     }
 }
