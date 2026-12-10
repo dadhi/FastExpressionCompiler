@@ -881,13 +881,13 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
 
         public void Flat_TryCollect_walks_constants_params_nested_and_unsupported()
         {
-            FlatCompiler.CompilerContext Ctx() =>
-                new(FlatCompiler.ClosureStatus.ToBeCollected, null, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
+            FlatCompiler.CompilerContext Ctx(ref ExprTree tree) =>
+                new(ref tree, FlatCompiler.ClosureStatus.ToBeCollected, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
 
             var fe = default(ExprTree);
             var p = fe.ParameterOf<int>("p");
             fe.RootIdx = fe.Lambda<Func<int, int>>(fe.Add(p, fe.ConstantInt(1)), p);
-            var ctx = Ctx();
+            var ctx = Ctx(ref fe);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref ctx, ref fe));
             Asserts.AreEqual(0, ctx.Constants.Count);
             Asserts.AreEqual(0, ctx.NestedLambdas.Count);
@@ -895,7 +895,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             var holder = new S();
             var constFe = default(ExprTree);
             constFe.RootIdx = constFe.Lambda<Func<string>>(constFe.Field(constFe.Constant(holder), typeof(S).GetField(nameof(S.Value))));
-            var constCtx = Ctx();
+            var constCtx = Ctx(ref constFe);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref constCtx, ref constFe));
             Asserts.AreEqual(1, constCtx.Constants.Count);
             Asserts.AreSame(holder, constCtx.Constants[0]);
@@ -904,7 +904,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             var interned = string.Intern("flat-collect-interned");
             var internedFe = default(ExprTree);
             internedFe.RootIdx = internedFe.Lambda<Func<string>>(internedFe.Constant(interned));
-            var internedCtx = Ctx();
+            var internedCtx = Ctx(ref internedFe);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref internedCtx, ref internedFe));
             Asserts.AreEqual(0, internedCtx.Constants.Count);
             Asserts.AreEqual(0, internedFe.ClosureConstants.Count);
@@ -912,7 +912,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             var unique = new string('x', 3);
             var uniqueFe = default(ExprTree);
             uniqueFe.RootIdx = uniqueFe.Lambda<Func<string>>(uniqueFe.Constant(unique));
-            var uniqueCtx = Ctx();
+            var uniqueCtx = Ctx(ref uniqueFe);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref uniqueCtx, ref uniqueFe));
             Asserts.AreEqual(1, uniqueCtx.Constants.Count);
             Asserts.AreSame(unique, uniqueCtx.Constants[0]);
@@ -921,26 +921,26 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             var nestedFe = default(ExprTree);
             var x = nestedFe.ParameterOf<int>("x");
             nestedFe.RootIdx = nestedFe.Lambda<Func<int, Func<int>>>(nestedFe.Lambda<Func<int>>(x), x);
-            var nestedCtx = Ctx();
+            var nestedCtx = Ctx(ref nestedFe);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref nestedCtx, ref nestedFe));
             Asserts.AreEqual(1, nestedCtx.NestedLambdas.Count);
             Asserts.IsTrue((nestedCtx.Status & FlatCompiler.ClosureStatus.HasClosure) != 0);
 
             var complex = default(ExprTree);
             CreateComplexFlatExpression(ref complex, "state");
-            var complexCtx = Ctx();
+            var complexCtx = Ctx(ref complex);
             Asserts.AreEqual(FlatCompiler.Result.OK, FlatCompiler.TryCollectInfo(ref complexCtx, ref complex));
 
             var rv = default(ExprTree);
             rv.RootIdx = rv.Lambda(typeof(Func<IRuntimeVariables>), rv.RuntimeVariables(rv.ParameterOf<int>("z")));
-            var rvCtx = Ctx();
+            var rvCtx = Ctx(ref rv);
             Asserts.AreEqual(FlatCompiler.Result.NotSupported_RuntimeVariables, FlatCompiler.TryCollectInfo(ref rvCtx, ref rv));
 
             var unbound = default(ExprTree);
             var a = unbound.ParameterOf<int>("a");
             var b = unbound.ParameterOf<int>("b");
             unbound.RootIdx = unbound.Lambda<Func<int, int>>(unbound.Add(a, b), a);
-            var unboundCtx = Ctx();
+            var unboundCtx = Ctx(ref unbound);
             Asserts.AreEqual(FlatCompiler.Result.ParameterIsNotVariableNorInPassedParameters, FlatCompiler.TryCollectInfo(ref unboundCtx, ref unbound));
         }
 #endif

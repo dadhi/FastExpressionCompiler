@@ -396,7 +396,7 @@ public partial class LightExpressionTests
             ref lightCtx, light.Body, null, ref lightCtx.NestedLambdas, 0, true);
 
         var flatCtx = new FlatCompiler.CompilerContext(
-            FlatCompiler.ClosureStatus.ToBeCollected, null, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
+            ref fe, FlatCompiler.ClosureStatus.ToBeCollected, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
         var flatR = FlatCompiler.TryCollectInfo(ref flatCtx, ref fe);
 
         Ensure((int)flatR == (int)lightR, $"{tag}: result flat={flatR} light={lightR}");

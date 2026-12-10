@@ -235,10 +235,18 @@ public partial struct ExprTree : IEquatable<ExprTree>
         return ParameterWithId(type, name, checked((ushort)Nodes.Count));
     }
 
-    /// <summary>id is the index of the parameter declaration node set as its child index.</summary>
+    /// <summary>id is the index of the parameter declaration node set as its child index.
+    /// Stores the non-ByRef element type in Type and sets ParameterByRefFlag when by-ref, matching System/Light.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ushort ParameterWithId(Type type, string name, ushort id) =>
-        AddNode(ExpressionType.Parameter, type, name, type.IsByRef ? ParameterByRefFlag : (byte)0, childIdx: id);
+    private ushort ParameterWithId(Type type, string name, ushort id, bool isByRef = false)
+    {
+        if (type.IsByRef)
+        {
+            isByRef = true;
+            type = type.GetElementType();
+        }
+        return AddNode(ExpressionType.Parameter, type, name, isByRef ? ParameterByRefFlag : (byte)0, childIdx: id);
+    }
 
     /// <summary>Adds a typed parameter node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -992,7 +1000,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         EnsureIndexZeroSentinel();
                         declId = checked((ushort)Nodes.Count);
                     }
-                    return ParameterWithId(parameter.IsByRef ? parameter.Type : expr.Type, parameter.Name, checked((ushort)declId));
+                    return ParameterWithId(parameter.Type, parameter.Name, checked((ushort)declId), parameter.IsByRef);
                 }
             case ExpressionType.Lambda:
                 {
