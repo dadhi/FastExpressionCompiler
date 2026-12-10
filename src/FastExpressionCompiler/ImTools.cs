@@ -1070,6 +1070,14 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         if (_count > 0) --_count;
     }
 
+    /// <summary>Pops and returns the last item without clearing the slot. Assumes the list is not empty.</summary>
+    [MethodImpl((MethodImplOptions)256)]
+    public T PopLastNoDrop()
+    {
+        Debug.Assert(_count > 0, "SmallList.PopLastNoDrop: Expecting that the list is not empty");
+        return GetSurePresentRef(--_count);
+    }
+
     /// <inheritdoc/>
     public void CopyToArray(T[] arr, int copyToIndex = 0, int copyCount = -1)
     {
@@ -1256,6 +1264,22 @@ public struct IntEq : IEq<int>
     /// <inheritdoc />
     [MethodImpl((MethodImplOptions)256)]
     public int GetHashCode(int key) => key;
+}
+
+/// <summary>Uses the ushort itself as hash code and `==` for equality</summary>
+public struct UShortEq : IEq<ushort>
+{
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public ushort GetTombstone() => ushort.MaxValue;
+
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public bool Equals(ushort x, ushort y) => x == y;
+
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public int GetHashCode(ushort key) => key;
 }
 
 /// <summary>Instances of the RefEq for the often used K</summary>

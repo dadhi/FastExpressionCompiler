@@ -800,10 +800,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort ListInit(ushort @new, params ushort[] initializers) =>
         WithOneOrMoreChildren(ExpressionType.ListInit, Nodes[@new].Type, null, default, default, @new, initializers);
 
-    /// <summary>Adds a label-target node with a stable identity in <see cref="ExprNode.ChildIdx"/>.</summary>
+    /// <summary>Adds a label-target node with its own declaration index as stable identity in <see cref="ExprNode.ChildIdx"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Label(Type type = null, string name = null) =>
-        LabelTargetWithId(type ?? typeof(void), name, checked((ushort)(Nodes.Count + 1)));
+    public ushort Label(Type type = null, string name = null)
+    {
+        EnsureIndexZeroSentinel();
+        return LabelTargetWithId(type ?? typeof(void), name, checked((ushort)Nodes.Count));
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort LabelTargetWithId(Type type, string name, ushort id) =>
@@ -983,8 +986,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
             case ExpressionType.Parameter:
                 {
                     var parameter = (SysParameterExpression)expr;
-                    var id = checked((ushort)GetId(ref _parameterIds, parameter));
-                    return ParameterWithId(parameter.IsByRef ? parameter.Type : expr.Type, parameter.Name, id);
+                    ref var declId = ref _parameterIds.Map.AddOrGetValueRef(parameter, out var found);
+                    if (!found)
+                    {
+                        EnsureIndexZeroSentinel();
+                        declId = checked((ushort)Nodes.Count);
+                    }
+                    return ParameterWithId(parameter.IsByRef ? parameter.Type : expr.Type, parameter.Name, checked((ushort)declId));
                 }
             case ExpressionType.Lambda:
                 {
@@ -1203,15 +1211,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     private ushort AddLabelTarget(object target, Type type, string name)
     {
-        var id = checked((ushort)GetId(ref _labelIds, target));
-        // Reuse existing label-target node with the same id when the same label target is seen again.
-        for (var i = 0; i < Nodes.Count; ++i)
+        ref var id = ref _labelIds.Map.AddOrGetValueRef(target, out var found);
+        if (!found)
         {
-            ref var n = ref Nodes.GetSurePresentRef(i);
-            if (n.Is(ExprNodeKind.LabelTarget) && n.ChildIdx == id)
-                return checked((ushort)i);
+            EnsureIndexZeroSentinel();
+            id = LabelTargetWithId(type, name, checked((ushort)Nodes.Count));
         }
-        return LabelTargetWithId(type, name, id);
+        return checked((ushort)id);
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
@@ -1249,14 +1255,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
         for (var i = 0; i < args.Length; ++i)
             args[i] = AddSysExpression(init.Arguments[i]);
         return ElementInit(init.AddMethod, args);
-    }
-
-    private static int GetId(ref SmallMap16<object, int, RefEq<object>> ids, object item)
-    {
-        ref var id = ref ids.Map.AddOrGetValueRef(item, out var found);
-        if (!found)
-            id = ids.Map.Count;
-        return id;
     }
 
     /// <summary>Reconstructs the flat tree as a System.Linq expression tree.</summary>
