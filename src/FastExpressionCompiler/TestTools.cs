@@ -722,7 +722,7 @@ public struct TestContext
     {
         t.TotalTestCount += 1;
 #if FLAT_EXPRESSION
-        TestTools.TestTree = default;
+        TestTools.TestTree.Reset();
 #endif
         return new TestContext(t);
     }

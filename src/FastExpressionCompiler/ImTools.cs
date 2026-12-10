@@ -148,7 +148,7 @@ public static class SmallList
     }
 
     /// <summary>Appends the new default item at the end of the items. Assumes that `index lte items.Length`, `items` may be null</summary>
-    [MethodImpl((MethodImplOptions)256)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ref T AddDefaultAndGetRef<T>(ref T[] items, int index, int initialCapacity = DefaultInitialCapacity)
     {
         if (items == null)
@@ -168,7 +168,7 @@ public static class SmallList
     }
 
     /// <summary>Appends the new default item at the end of the items. Assumes that `index lte items.Length`, `items` may be null</summary>
-    [MethodImpl((MethodImplOptions)256)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ref T AddDefaultAndGetRef<T, TPool>(ref T[] items, ref TPool pool, int index, int initialCapacity = DefaultInitialCapacity)
         where TPool : struct, ISmallArrayPool<T>
     {

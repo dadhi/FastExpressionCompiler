@@ -30,7 +30,7 @@ namespace FastExpressionCompiler.Benchmarks
 
         private static void CreateManualFlatExpr(ref ExprTree fe)
         {
-            fe = default;
+            fe.Reset();
             var bParamExpr = fe.ParameterOf<B>("b");
             fe.RootIdx = fe.Lambda<Func<B, X>>(
                 fe.New(_ctorX, fe.Constant(_a), bParamExpr),

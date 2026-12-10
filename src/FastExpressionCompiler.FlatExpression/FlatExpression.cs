@@ -108,7 +108,10 @@ public struct ExprNode
     {
         n.Type = type;
         n.Obj = obj;
+        n._child = 0;
+        n.NextIdx = 0;
         n._nodeType = (byte)nodeType;
+        n.FlagsAndKind = 0;
     }
 
     /// <summary>Sets the child-link metadata for the node.</summary>
@@ -133,8 +136,10 @@ public struct ExprNode
     {
         n.Type = type;
         n.Obj = InlineValueMarker;
-        n._nodeType = (byte)ExpressionType.Constant;
         n._child = inlineValue;
+        n.NextIdx = 0;
+        n._nodeType = (byte)ExpressionType.Constant;
+        n.FlagsAndKind = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -223,9 +228,19 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Unique closure-bound constants, classified at Constant() (deduped by ref).
     /// Collect copies hits into the current lambda; do not dump this list into the root (nested would over-close).</summary>
-    public SmallList<object, Stack16<object>, NoArrayPool<object>> ClosureConstants;
+    public SmallList<object, Stack4<object>, NoArrayPool<object>> ClosureConstants;
 
-    // todo: @perf how can we initialize Count to 1 to avoid the call?
+    /// <summary>Resets the tree for reuse without zeroing the full inline node buffer (all written node slots overwrite all 24 bytes).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset()
+    {
+        Nodes.Count = 1;
+        ClosureConstants.Count = 0;
+        RootIdx = 0;
+        _treeFlags = 0;
+        _paramDeclCount = 0;
+    }
+
     /// <summary>Index 0 is reserved as the absent-child sentinel used by <c>With*</c> helpers.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void EnsureIndexZeroSentinel()
@@ -275,7 +290,15 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a typed parameter node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort ParameterOf<T>(string name = null) => Parameter(typeof(T), name);
+    public ushort ParameterOf<T>(string name = null)
+    {
+        EnsureIndexZeroSentinel();
+        ++_paramDeclCount;
+        ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
+        var id = checked((ushort)idx);
+        ExprNode.Set(ref n, ExpressionType.Parameter, typeof(T), name, 0, default, childIdx: id);
+        return id;
+    }
 
     /// <summary>Adds a variable node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -397,176 +420,167 @@ public partial struct ExprTree : IEquatable<ExprTree>
         throw new ArgumentException($"The type {type} is missing the default constructor");
     }
 
-    /// <summary>Prepares a non-zero child for the given owner under the parent-first protocol:
-    /// clone when already linked (<see cref="ExprNode.NextIdx"/> != 0) or when the node is a
-    /// <see cref="ExpressionType.Parameter"/> (each attach is a distinct usage/def slot),
-    /// then mark the accepted child with <paramref name="ownerIdx"/> immediately.
-    /// In-progress same-parent duplicates are detected because earlier siblings already carry
-    /// a non-zero NextIdx from this mark.</summary>
+    /// <summary>Prepares a non-zero child and links its <see cref="ExprNode.NextIdx"/> directly to <paramref name="nextIdx"/>.
+    /// Clones when already linked (<see cref="ExprNode.NextIdx"/> != 0) or when the node is a
+    /// <see cref="ExpressionType.Parameter"/> (each attach is a distinct usage/def slot).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ushort MayBeCloneChildForOwner(ushort childIdx, ushort ownerIdx)
+    private ushort MayBeCloneChildForOwner(ushort childIdx, ushort nextIdx)
     {
         Debug.Assert(childIdx != 0);
-        Debug.Assert(ownerIdx != 0);
+        Debug.Assert(nextIdx != 0);
         ref var childRef = ref Nodes.GetSurePresentRef(childIdx);
-
-        // Clone the child node that is already in some child chain (NextIdx != 0) or is parameter (we always split parameter definition - original and usage - clone).
         if (childRef.NextIdx != 0 || childRef.NodeType == ExpressionType.Parameter)
-        {
-            if (childRef.NextIdx != 0 && ClosureConstants.Count != 0)
-                _treeFlags |= TreeFlagHasDupClosureConst;
-            ExprNode childCopy = childRef;
-            childRef = ref Nodes.AddDefaultAndGetRef(out var idx);
-            childRef = childCopy;
-            childIdx = (ushort)idx;
-        }
-
-        childRef.NextIdx = ownerIdx;
+            return CloneChildForOwner(childIdx, nextIdx);
+        childRef.NextIdx = nextIdx;
         return childIdx;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AppendPreparedChild(ushort childIdx, ref ushort firstChildIdx, ref ushort prevChildIdx, ref ushort childCount)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ushort CloneChildForOwner(ushort childIdx, ushort nextIdx)
     {
-        if (childCount == 0)
-            firstChildIdx = childIdx;
-        else
-            Nodes.GetSurePresentRef(prevChildIdx).NextIdx = childIdx;
-        prevChildIdx = childIdx;
-        ++childCount;
+        ref var childRef = ref Nodes.GetSurePresentRef(childIdx);
+        if (childRef.NextIdx != 0 && ClosureConstants.Count != 0)
+            _treeFlags |= TreeFlagHasDupClosureConst;
+        ExprNode childCopy = childRef;
+        ref var dst = ref Nodes.AddDefaultAndGetRef(out var idx);
+        dst = childCopy;
+        dst.NextIdx = nextIdx;
+        return checked((ushort)idx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort WithOneChild(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0)
     {
-        EnsureIndexZeroSentinel();
+        if (ch0 == 0)
+            return AddNode(nodeType, type, obj, flags, kind);
         ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var ownerIdx = (ushort)idx;
-
-        if (ch0 != 0)
-        {
-            var child = MayBeCloneChildForOwner(ch0, ownerIdx); // may grow Nodes, so take the owner ref after it
-            Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(1, child);
-        }
-
+        var ownerIdx = checked((ushort)idx);
+        var child = MayBeCloneChildForOwner(ch0, ownerIdx);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(1, child);
         return ownerIdx;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ushort WithTwoChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1)
+    private ushort WithTwoNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1)
     {
-        var ownerIdx = AddNode(nodeType, type, obj, flags, kind);
-        ushort first = 0, prev = 0, count = 0;
+        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
+        var ownerIdx = checked((ushort)idx);
 
-        if (ch0 != 0)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch0, ownerIdx), ref first, ref prev, ref count);
-        if (ch1 != 0)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch1, ownerIdx), ref first, ref prev, ref count);
-
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        var c1 = MayBeCloneChildForOwner(ch1, ownerIdx);
+        var c0 = MayBeCloneChildForOwner(ch0, c1);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(2, c0);
         return ownerIdx;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ushort WithThreeNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1, ushort ch2)
+    {
+        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
+        var ownerIdx = checked((ushort)idx);
+
+        var c2 = MayBeCloneChildForOwner(ch2, ownerIdx);
+        var c1 = MayBeCloneChildForOwner(ch1, c2);
+        var c0 = MayBeCloneChildForOwner(ch0, c1);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(3, c0);
+        return ownerIdx;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ushort WithTwoChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1) =>
+        WithThreeChildren(nodeType, type, obj, flags, kind, ch0, ch1, 0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort WithThreeChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1, ushort ch2)
     {
-        EnsureIndexZeroSentinel();
-        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
-        ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var ownerIdx = (ushort)idx;
-
-        ushort first = 0, prev = 0, count = 0;
-
-        if (ch0 != 0)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch0, ownerIdx), ref first, ref prev, ref count);
-        if (ch1 != 0)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch1, ownerIdx), ref first, ref prev, ref count);
-        if (ch2 != 0)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch2, ownerIdx), ref first, ref prev, ref count);
-
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        var ownerIdx = AddNode(nodeType, type, obj, flags, kind);
+        var next = ownerIdx;
+        ushort count = 0;
+        if (ch2 != 0) { next = MayBeCloneChildForOwner(ch2, next); ++count; }
+        if (ch1 != 0) { next = MayBeCloneChildForOwner(ch1, next); ++count; }
+        if (ch0 != 0) { next = MayBeCloneChildForOwner(ch0, next); ++count; }
+        if (count != 0)
+            Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, next);
         return ownerIdx;
     }
 
-#if NET10_0_OR_GREATER
     private ushort WithOneOrMoreChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ReadOnlySpan<ushort> more)
     {
-#else
-    private ushort WithOneOrMoreChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort[] more)
-    {
-        more ??= Array.Empty<ushort>();
-#endif
         var ownerIdx = AddNode(nodeType, type, obj, flags, kind);
-        ushort first = 0, prev = 0, count = 1;
-
-        prev = first = MayBeCloneChildForOwner(ch0, ownerIdx);
-
-        foreach (var ch in more)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch, ownerIdx), ref first, ref prev, ref count);
-
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        var next = ownerIdx;
+        for (var i = more.Length - 1; i >= 0; --i)
+            next = MayBeCloneChildForOwner(more[i], next);
+        var first = MayBeCloneChildForOwner(ch0, next);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(checked((ushort)(more.Length + 1)), first);
         return ownerIdx;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     private ushort WithChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, params ReadOnlySpan<ushort> children)
     {
-#else
-    private ushort WithChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, params ushort[] children)
-    {
-        children ??= Array.Empty<ushort>();
-#endif
-        Debug.Assert(children.Length != 0, "At least one child must be provided.");
-
         var ownerIdx = AddNode(nodeType, type, obj, flags, kind);
-        ushort first = 0, prev = 0, count = 0;
-
-        foreach (var ch in children)
-            AppendPreparedChild(MayBeCloneChildForOwner(ch, ownerIdx), ref first, ref prev, ref count);
-
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        if (children.Length == 0)
+            return ownerIdx;
+        var next = ownerIdx;
+        for (var i = children.Length - 1; i >= 0; --i)
+            next = MayBeCloneChildForOwner(children[i], next);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(checked((ushort)children.Length), next);
         return ownerIdx;
     }
+
+    /// <summary>Adds a constructor call node with 1 argument.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort New(ConstructorInfo ctor, ushort arg0) =>
+        WithOneChild(ExpressionType.New, ctor.DeclaringType, ctor, default, default, arg0);
+
+    /// <summary>Adds a constructor call node with 2 arguments.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort New(ConstructorInfo ctor, ushort arg0, ushort arg1) =>
+        WithTwoNonZeroChildren(ExpressionType.New, ctor.DeclaringType, ctor, default, default, arg0, arg1);
+
+    /// <summary>Adds a constructor call node with 3 arguments.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort New(ConstructorInfo ctor, ushort arg0, ushort arg1, ushort arg2) =>
+        WithThreeNonZeroChildren(ExpressionType.New, ctor.DeclaringType, ctor, default, default, arg0, arg1, arg2);
 
     /// <summary>Adds a constructor call node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort New(ConstructorInfo ctor, params ReadOnlySpan<ushort> args) =>
-#else
-    public ushort New(ConstructorInfo ctor, params ushort[] args) =>
-#endif
         WithChildren(ExpressionType.New, ctor.DeclaringType, ctor, default, default, args);
+
+    /// <summary>Adds an array initialization node with 1 element.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort NewArrayInit(Type elementType, ushort el0) =>
+        WithOneChild(ExpressionType.NewArrayInit, elementType.MakeArrayType(), null, default, default, el0);
+
+    /// <summary>Adds an array initialization node with 2 elements.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort NewArrayInit(Type elementType, ushort el0, ushort el1) =>
+        WithTwoNonZeroChildren(ExpressionType.NewArrayInit, elementType.MakeArrayType(), null, default, default, el0, el1);
+
+    /// <summary>Adds an array initialization node with 3 elements.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort NewArrayInit(Type elementType, ushort el0, ushort el1, ushort el2) =>
+        WithThreeNonZeroChildren(ExpressionType.NewArrayInit, elementType.MakeArrayType(), null, default, default, el0, el1, el2);
 
     /// <summary>Adds an array initialization node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort NewArrayInit(Type elementType, params ReadOnlySpan<ushort> expressions) =>
-#else
-    public ushort NewArrayInit(Type elementType, params ushort[] expressions) =>
-#endif
         WithChildren(ExpressionType.NewArrayInit, elementType.MakeArrayType(), null, default, default, expressions);
 
     /// <summary>Adds an array-bounds node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort NewArrayBounds(Type elementType, params ReadOnlySpan<ushort> bounds) =>
-#else
-    public ushort NewArrayBounds(Type elementType, params ushort[] bounds) =>
-#endif
         WithChildren(ExpressionType.NewArrayBounds, bounds.Length == 1 ? elementType.MakeArrayType() : elementType.MakeArrayType(bounds.Length), null, default, default, bounds);
 
     /// <summary>Adds an invocation node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort Invoke(ushort expr, params ReadOnlySpan<ushort> args)
-#else
-    public ushort Invoke(ushort expr, params ushort[] args)
-#endif
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        var targetType = Nodes[expr].Type;
+        var targetType = Nodes.GetSurePresentRef(expr).Type;
         var returnType = GetDelegateReturnType(targetType) ?? targetType;
         return WithOneOrMoreChildren(ExpressionType.Invoke, returnType, null, default, default, expr, args);
     }
@@ -580,22 +594,14 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a static-call node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort Call(MethodInfo method, params ReadOnlySpan<ushort> args) =>
-#else
-    public ushort Call(MethodInfo method, params ushort[] args) =>
-#endif
         args.Length == 0
             ? AddNode(ExpressionType.Call, method.ReturnType, method)
             : WithChildren(ExpressionType.Call, method.ReturnType, method, default, default, args);
 
     /// <summary>Adds an instance-call node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort Call(ushort instance, MethodInfo method, params ReadOnlySpan<ushort> args) =>
-#else
-    public ushort Call(ushort instance, MethodInfo method, params ushort[] args) =>
-#endif
         WithOneOrMoreChildren(ExpressionType.Call, method.ReturnType, method, default, default, instance, args);
 
     /// <summary>Adds a field or property access node.</summary>
@@ -625,9 +631,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds an instance field-access node by field name.</summary>
     [RequiresUnreferencedCode(Trimming.Message)]
-    public ushort Field(ushort instance, string fieldName) =>
-        MakeMemberAccess(instance, Nodes[instance].Type.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            ?? throw new ArgumentException($"Field '{fieldName}' not found on type '{Nodes[instance].Type}'."));
+    public ushort Field(ushort instance, string fieldName)
+    {
+        var t = Nodes.GetSurePresentRef(instance).Type;
+        return MakeMemberAccess(instance, t.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new ArgumentException($"Field '{fieldName}' not found on type '{t}'."));
+    }
 
     /// <summary>Adds a static property-access node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -639,15 +648,18 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds an instance property-access node by property name.</summary>
     [RequiresUnreferencedCode(Trimming.Message)]
-    public ushort Property(ushort instance, string propertyName) =>
-        MakeMemberAccess(instance, Nodes[instance].Type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            ?? throw new ArgumentException($"Property '{propertyName}' not found on type '{Nodes[instance].Type}'."));
+    public ushort Property(ushort instance, string propertyName)
+    {
+        var t = Nodes.GetSurePresentRef(instance).Type;
+        return MakeMemberAccess(instance, t.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new ArgumentException($"Property '{propertyName}' not found on type '{t}'."));
+    }
 
     /// <summary>Adds an instance property or field access node by name.</summary>
     [RequiresUnreferencedCode(Trimming.Message)]
     public ushort PropertyOrField(ushort instance, string name)
     {
-        var t = Nodes[instance].Type;
+        var t = Nodes.GetSurePresentRef(instance).Type;
         var member = (MemberInfo)t.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?? t.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new ArgumentException($"Property or field '{name}' not found on type '{t}'.");
@@ -655,7 +667,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     /// <summary>Adds an indexed property-access node.</summary>
-#if NET10_0_OR_GREATER
     public ushort Property(ushort instance, PropertyInfo prop, params ReadOnlySpan<ushort> args) =>
         args.Length == 0
             ? Property(instance, prop)
@@ -667,26 +678,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
         indexer != null
             ? WithOneOrMoreChildren(ExpressionType.Index, indexer.PropertyType, indexer, default, default, instance, args)
             : ArrayAccess(instance, args);
-#else
-    public ushort Property(ushort instance, PropertyInfo prop, params ushort[] args) =>
-        args == null || args.Length == 0
-            ? Property(instance, prop)
-            : WithOneOrMoreChildren(ExpressionType.Index, prop.PropertyType, prop, default, default, instance, args);
-
-    /// <summary>Adds an indexer node.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort MakeIndex(ushort instance, PropertyInfo indexer, params ushort[] args) =>
-        indexer != null
-            ? WithOneOrMoreChildren(ExpressionType.Index, indexer.PropertyType, indexer, default, default, instance, args)
-            : ArrayAccess(instance, args);
-#endif
 
     /// <summary>Adds a binary node of the specified kind.</summary>
     public ushort MakeBinary(ExpressionType nodeType, ushort left, ushort right, bool isLiftedToNull = false,
         MethodInfo method = null, ushort conversion = 0, Type type = null, bool isLifted = false)
     {
-        var leftType = Nodes[left].Type;
-        var rightType = Nodes[right].Type;
+        var leftType = Nodes.GetSurePresentRef(left).Type;
+        var rightType = Nodes.GetSurePresentRef(right).Type;
         byte flags = isLiftedToNull ? BinaryLiftedToNullFlag : (byte)0;
         if (isLifted)
             flags |= BinaryLiftedFlag;
@@ -708,7 +706,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             else if (nodeType == ExpressionType.Coalesce)
             {
                 resultType = conversion != 0
-                    ? GetDelegateReturnType(Nodes[conversion].Type) ?? leftType
+                    ? GetDelegateReturnType(Nodes.GetSurePresentRef(conversion).Type) ?? leftType
                     : Nullable.GetUnderlyingType(leftType) == rightType ? rightType : leftType;
             }
             else
@@ -728,16 +726,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a one-dimensional array index node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort ArrayIndex(ushort array, ushort idx) => MakeBinary(ExpressionType.ArrayIndex, array, idx);
+    public ushort ArrayIndex(ushort array, ushort idx) =>
+        WithTwoNonZeroChildren(ExpressionType.ArrayIndex, Nodes.GetSurePresentRef(array).Type.GetElementType(), null, default, default, array, idx);
 
     /// <summary>Adds an array access node.</summary>
-#if NET10_0_OR_GREATER
     public ushort ArrayAccess(ushort array, params ReadOnlySpan<ushort> idxs) =>
-        WithOneOrMoreChildren(ExpressionType.Index, Nodes[array].Type.GetElementType() ?? typeof(object), null, default, default, array, idxs);
-#else
-    public ushort ArrayAccess(ushort array, params ushort[] idxs) =>
-        WithOneOrMoreChildren(ExpressionType.Index, Nodes[array].Type.GetElementType() ?? typeof(object), null, default, default, array, idxs);
-#endif
+        WithOneOrMoreChildren(ExpressionType.Index, Nodes.GetSurePresentRef(array).Type.GetElementType() ?? typeof(object), null, default, default, array, idxs);
 
     /// <summary>Adds an array-length node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -747,9 +741,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a throw node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Throw(ushort value = 0, Type type = null) =>
-        value == 0
-            ? AddNode(ExpressionType.Throw, type ?? typeof(void))
-            : WithOneChild(ExpressionType.Throw, type ?? typeof(void), null, default, default, value);
+        WithOneChild(ExpressionType.Throw, type ?? typeof(void), null, default, default, value);
 
     /// <summary>Adds a rethrow node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -796,11 +788,11 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds an operator-false test node.</summary>
     public ushort IsFalse(ushort operand, MethodInfo method = null) =>
-        MakeUnary(ExpressionType.IsFalse, operand, Nullable.GetUnderlyingType(Nodes[operand].Type) != null ? typeof(bool?) : typeof(bool), method);
+        MakeUnary(ExpressionType.IsFalse, operand, Nullable.GetUnderlyingType(Nodes.GetSurePresentRef(operand).Type) != null ? typeof(bool?) : typeof(bool), method);
 
     /// <summary>Adds an operator-true test node.</summary>
     public ushort IsTrue(ushort operand, MethodInfo method = null) =>
-        MakeUnary(ExpressionType.IsTrue, operand, Nullable.GetUnderlyingType(Nodes[operand].Type) != null ? typeof(bool?) : typeof(bool), method);
+        MakeUnary(ExpressionType.IsTrue, operand, Nullable.GetUnderlyingType(Nodes.GetSurePresentRef(operand).Type) != null ? typeof(bool?) : typeof(bool), method);
 
     /// <summary>Adds a numeric negation node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -838,7 +830,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         if (type == null)
         {
-            var operandType = Nodes[operand].Type;
+            var operandType = Nodes.GetSurePresentRef(operand).Type;
             var methodResult = method?.ReturnType;
             var underlying = Nullable.GetUnderlyingType(operandType);
             type = methodResult == null
@@ -1016,7 +1008,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a conditional node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Condition(ushort test, ushort ifTrue, ushort ifFalse, Type type = null) =>
-        WithThreeChildren(ExpressionType.Conditional, type ?? Nodes[ifTrue].Type, null, default, default, test, ifTrue, ifFalse);
+        WithThreeNonZeroChildren(ExpressionType.Conditional, type ?? Nodes.GetSurePresentRef(ifTrue).Type, null, default, default, test, ifTrue, ifFalse);
 
     /// <summary>Adds a void if-then conditional node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1030,7 +1022,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Block layout: first child = BlockExprs sub-node (expression list);
     /// optional following siblings = variable declarations. </summary>
-#if NET10_0_OR_GREATER
     public ushort Block(Type type, ReadOnlySpan<ushort> vars, params ReadOnlySpan<ushort> exprs)
     {
         if (exprs.Length == 0)
@@ -1039,7 +1030,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
         _treeFlags |= TreeFlagHasControlFlow;
         var exprsSubNode = WithChildren(ExpressionType.Block, null, null, default, ExprNodeKind.BlockExprs, exprs);
 
-        type ??= Nodes[exprs[exprs.Length - 1]].Type;
+        type ??= Nodes.GetSurePresentRef(exprs[exprs.Length - 1]).Type;
         return WithOneOrMoreChildren(ExpressionType.Block, type, null, default, default, exprsSubNode, vars);
     }
 
@@ -1057,106 +1048,85 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Block(ReadOnlySpan<ushort> vars, params ReadOnlySpan<ushort> exprs) =>
         Block(null, vars, exprs);
-#else
-    public ushort Block(Type type, ushort[] vars, params ushort[] exprs)
-    {
-        if (exprs == null || exprs.Length == 0)
-            throw new ArgumentException("Block should contain at least one expression.", nameof(exprs));
-
-        _treeFlags |= TreeFlagHasControlFlow;
-        var exprsSubNode = WithChildren(ExpressionType.Block, null, null, default, ExprNodeKind.BlockExprs, exprs);
-
-        type ??= Nodes[exprs[exprs.Length - 1]].Type;
-        return WithOneOrMoreChildren(ExpressionType.Block, type, null, default, default, exprsSubNode, vars);
-    }
-
-    /// <summary>Adds a block node without explicit variables.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Block(params ushort[] exprs) =>
-        Block(null, null, exprs);
-
-    /// <summary>Adds a typed block node without explicit variables.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Block(Type type, params ushort[] exprs) =>
-        Block(type, null, exprs);
-
-    /// <summary>Adds a block whose variables are the first argument, matching <c>Expression.Block(variables, expressions)</c>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Block(ushort[] vars, params ushort[] exprs) =>
-        Block(null, vars, exprs);
-#endif
 
     /// <summary>Adds a lambda node. Layout: body then parameters.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort Lambda(Type delegateType, ushort bodyIdx, params ReadOnlySpan<ushort> pars)
     {
-#else
-    public ushort Lambda(Type delegateType, ushort bodyIdx, params ushort[] pars)
-    {
-        pars ??= Array.Empty<ushort>();
-#endif
         _treeFlags |= (_treeFlags & TreeFlagHasLambda) != 0 ? TreeFlagHasNestedLambda : TreeFlagHasLambda;
-        EnsureIndexZeroSentinel();
-        ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var idx);
-        ExprNode.Set(ref lambdaRef, ExpressionType.Lambda, delegateType);
-        var lambdaIdx = checked((ushort)idx);
+        var lambdaIdx = AddNode(ExpressionType.Lambda, delegateType);
+
+        var next = lambdaIdx;
+        for (var i = pars.Length - 1; i >= 0; --i)
+        {
+            var p = pars[i];
+            Debug.Assert(p != 0, "The parameter should be defined - otherwise why are you doing this");
+            ref var parRef = ref Nodes.GetSurePresentRef(p);
+            if (parRef.NextIdx != 0)
+                p = CloneChildForOwner(p, next);
+            else
+                parRef.NextIdx = next;
+            next = p;
+        }
 
         ushort firstIdx;
         if (bodyIdx != 0)
-        {
-            firstIdx = MayBeCloneChildForOwner(bodyIdx, lambdaIdx);
-        }
+            firstIdx = MayBeCloneChildForOwner(bodyIdx, next);
         else
         {
-            ref var defaultRef = ref Nodes.AddDefaultAndGetRef(out var defaultIdx);
-            ExprNode.Set(ref defaultRef, ExpressionType.Default, typeof(void));
-            defaultRef.NextIdx = lambdaIdx;
-            firstIdx = checked((ushort)defaultIdx);
+            firstIdx = AddNode(ExpressionType.Default, typeof(void));
+            Nodes.GetSurePresentRef(firstIdx).NextIdx = next;
         }
 
-        var count = checked((ushort)(pars.Length + 1));
-        Nodes.GetSurePresentRef(lambdaIdx).SetChildrenInfo(count, firstIdx);
-
-        var prevIdx = firstIdx;
-        foreach (var parIdx in pars)
-        {
-            Debug.Assert(parIdx != 0, "The parameter should be defined - otherwise why are you doing this");
-            // Reuse the declaration node directly when unlinked; clone if already linked to another lambda in the same tree.
-            var p = parIdx;
-            ref var parRef = ref Nodes.GetSurePresentRef(p);
-            if (parRef.NextIdx != 0)
-            {
-                var parCopy = parRef;
-                ref var cloned = ref Nodes.AddDefaultAndGetRef(out var cloneIdx);
-                cloned = parCopy;
-                p = checked((ushort)cloneIdx);
-            }
-            Nodes.GetSurePresentRef(prevIdx).NextIdx = p;
-            Nodes.GetSurePresentRef(p).NextIdx = lambdaIdx;
-            prevIdx = p;
-        }
-
+        Nodes.GetSurePresentRef(lambdaIdx).SetChildrenInfo(checked((ushort)(pars.Length + 1)), firstIdx);
         return lambdaIdx;
+    }
+
+    /// <summary>Adds a parameterless typed lambda node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx) where TDelegate : Delegate
+    {
+        _treeFlags |= (_treeFlags & TreeFlagHasLambda) != 0 ? TreeFlagHasNestedLambda : TreeFlagHasLambda;
+        if (bodyIdx == 0)
+            bodyIdx = AddNode(ExpressionType.Default, typeof(void));
+        return new(WithOneChild(ExpressionType.Lambda, typeof(TDelegate), null, default, default, bodyIdx));
+    }
+
+    /// <summary>Adds a 1-parameter typed lambda node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx, ushort par0) where TDelegate : Delegate
+    {
+        _treeFlags |= (_treeFlags & TreeFlagHasLambda) != 0 ? TreeFlagHasNestedLambda : TreeFlagHasLambda;
+        ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ExprNode.Set(ref lambdaRef, ExpressionType.Lambda, typeof(TDelegate));
+        var lambdaIdx = checked((ushort)idx);
+
+        var p = par0;
+        ref var parRef = ref Nodes.GetSurePresentRef(p);
+        if (parRef.NextIdx != 0)
+            p = CloneChildForOwner(p, lambdaIdx);
+        else
+            parRef.NextIdx = lambdaIdx;
+
+        var firstIdx = bodyIdx != 0
+            ? MayBeCloneChildForOwner(bodyIdx, p)
+            : AddNode(ExpressionType.Default, typeof(void));
+        if (bodyIdx == 0)
+            Nodes.GetSurePresentRef(firstIdx).NextIdx = p;
+
+        Nodes.GetSurePresentRef(lambdaIdx).SetChildrenInfo(2, firstIdx);
+        return new(lambdaIdx);
     }
 
     /// <summary>Adds a typed lambda node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx, params ReadOnlySpan<ushort> parameters) where TDelegate : Delegate =>
-#else
-    public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx, params ushort[] parameters) where TDelegate : Delegate =>
-#endif
         new(Lambda(typeof(TDelegate), bodyIdx, parameters));
 
     /// <summary>Adds a lambda node inferring its Func/Action delegate type from body and parameters.</summary>
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026", Justification = Trimming.Message)]
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = Trimming.Message)]
-#if NET10_0_OR_GREATER
     public ushort Lambda(ushort bodyIdx, params ReadOnlySpan<ushort> parameters)
-#else
-    public ushort Lambda(ushort bodyIdx, params ushort[] parameters)
-#endif
     {
         var count = parameters.Length;
         var parTypes = count == 0 ? Type.EmptyTypes : new Type[count];
@@ -1171,51 +1141,41 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a member-assignment binding node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Bind(MemberInfo member, ushort expr) =>
-        WithOneChild(default, GetMemberType(member), member, default, ExprNodeKind.MemberAssignment, expr);
+        WithOneChild(default, null, member, default, ExprNodeKind.MemberAssignment, expr);
 
     /// <summary>Adds a nested member-binding node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort MemberBind(MemberInfo member, params ReadOnlySpan<ushort> bindings) =>
-#else
-    public ushort MemberBind(MemberInfo member, params ushort[] bindings) =>
-#endif
-        WithChildren(default, GetMemberType(member), member, default, ExprNodeKind.MemberMemberBinding, bindings);
+        WithChildren(default, null, member, default, ExprNodeKind.MemberMemberBinding, bindings);
 
     /// <summary>Adds an element-initializer node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort ElementInit(MethodInfo addMethod, params ReadOnlySpan<ushort> args) =>
-#else
-    public ushort ElementInit(MethodInfo addMethod, params ushort[] args) =>
-#endif
-        WithChildren(default, addMethod.DeclaringType, addMethod, default, ExprNodeKind.ElementInit, args);
+        WithChildren(default, null, addMethod, default, ExprNodeKind.ElementInit, args);
 
     /// <summary>Adds a list-binding node.</summary>
-#if NET10_0_OR_GREATER
     public ushort ListBind(MemberInfo member, params ReadOnlySpan<ushort> initializers) =>
-#else
-    public ushort ListBind(MemberInfo member, params ushort[] initializers) =>
-#endif
-        WithChildren(default, GetMemberType(member), member, default, ExprNodeKind.MemberListBinding, initializers);
+        WithChildren(default, null, member, default, ExprNodeKind.MemberListBinding, initializers);
+
+    /// <summary>Adds a member-init node with 1 binding.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MemberInit(ushort expr, ushort b0) =>
+        WithTwoNonZeroChildren(ExpressionType.MemberInit, Nodes.GetSurePresentRef(expr).Type, null, default, default, expr, b0);
+
+    /// <summary>Adds a member-init node with 2 bindings.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MemberInit(ushort expr, ushort b0, ushort b1) =>
+        WithThreeNonZeroChildren(ExpressionType.MemberInit, Nodes.GetSurePresentRef(expr).Type, null, default, default, expr, b0, b1);
 
     /// <summary>Adds a member-init node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort MemberInit(ushort expr, params ReadOnlySpan<ushort> bindings) =>
-#else
-    public ushort MemberInit(ushort expr, params ushort[] bindings) =>
-#endif
-        WithOneOrMoreChildren(ExpressionType.MemberInit, Nodes[expr].Type, null, default, default, expr, bindings);
+        WithOneOrMoreChildren(ExpressionType.MemberInit, Nodes.GetSurePresentRef(expr).Type, null, default, default, expr, bindings);
 
     /// <summary>Adds a list-init node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#if NET10_0_OR_GREATER
     public ushort ListInit(ushort @new, params ReadOnlySpan<ushort> initializers) =>
-#else
-    public ushort ListInit(ushort @new, params ushort[] initializers) =>
-#endif
-        WithOneOrMoreChildren(ExpressionType.ListInit, Nodes[@new].Type, null, default, default, @new, initializers);
+        WithOneOrMoreChildren(ExpressionType.ListInit, Nodes.GetSurePresentRef(@new).Type, null, default, default, @new, initializers);
 
     /// <summary>Adds a label-target node with its own declaration index as stable identity in <see cref="ExprNode.ChildIdx"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1234,9 +1194,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort Label(ushort target, ushort defaultValue = 0)
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        return defaultValue == 0
-            ? WithOneChild(ExpressionType.Label, Nodes[target].Type, null, default, default, target)
-            : WithTwoChildren(ExpressionType.Label, Nodes[target].Type, null, default, default, target, defaultValue);
+        return WithTwoChildren(ExpressionType.Label, Nodes.GetSurePresentRef(target).Type, null, default, default, target, defaultValue);
     }
 
     /// <summary>Adds a goto-family node. Kind is stored in flags.</summary>
@@ -1244,7 +1202,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort MakeGoto(GotoExpressionKind gotoKind, ushort target, ushort value = 0, Type type = null)
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        var resultType = type ?? (value != 0 ? Nodes[value].Type : typeof(void));
+        var resultType = type ?? (value != 0 ? Nodes.GetSurePresentRef(value).Type : typeof(void));
         return WithTwoChildren(ExpressionType.Goto, resultType, null, (byte)gotoKind, default, target, value);
     }
 
@@ -1272,29 +1230,21 @@ public partial struct ExprTree : IEquatable<ExprTree>
         byte flags = 0;
         if (@break != 0) flags |= LoopHasBreakFlag;
         if (@continue != 0) flags |= LoopHasContinueFlag;
-        return WithThreeChildren(ExpressionType.Loop, @break != 0 ? Nodes[@break].Type : typeof(void), null, flags, default, body, @break, @continue);
+        return WithThreeChildren(ExpressionType.Loop, @break != 0 ? Nodes.GetSurePresentRef(@break).Type : typeof(void), null, flags, default, body, @break, @continue);
     }
 
     /// <summary>Adds a switch-case node. Layout: test values then body (zero temp-array allocation).</summary>
-#if NET10_0_OR_GREATER
     public ushort SwitchCase(ushort body, params ReadOnlySpan<ushort> testValues)
     {
-#else
-    public ushort SwitchCase(ushort body, params ushort[] testValues)
-    {
-        testValues ??= Array.Empty<ushort>();
-#endif
         var ownerIdx = AddNode(default, null, null, default, ExprNodeKind.SwitchCase);
-        ushort first = 0, prev = 0, count = 0;
-        for (var i = 0; i < testValues.Length; ++i)
-            AppendPreparedChild(MayBeCloneChildForOwner(testValues[i], ownerIdx), ref first, ref prev, ref count);
-        AppendPreparedChild(MayBeCloneChildForOwner(body, ownerIdx), ref first, ref prev, ref count);
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        var next = MayBeCloneChildForOwner(body, ownerIdx);
+        for (var i = testValues.Length - 1; i >= 0; --i)
+            next = MayBeCloneChildForOwner(testValues[i], next);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(checked((ushort)(testValues.Length + 1)), next);
         return ownerIdx;
     }
 
     /// <summary>Adds a switch node. Layout: switchValue, optional defaultBody, optional SwitchCases group.</summary>
-#if NET10_0_OR_GREATER
     public ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ReadOnlySpan<ushort> cases)
     {
         _treeFlags |= TreeFlagHasControlFlow;
@@ -1305,44 +1255,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     /// <summary>Adds a switch node without an explicit default case or comparer.</summary>
-    public ushort Switch(ushort switchValue, params ReadOnlySpan<ushort> cases)
-    {
-        _treeFlags |= TreeFlagHasControlFlow;
-        var type = Nodes[switchValue].Type;
-        var casesIdx = cases.Length == 0
-            ? (ushort)0
-            : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
-        return casesIdx == 0
-            ? WithOneChild(ExpressionType.Switch, type, null, default, default, switchValue)
-            : WithTwoChildren(ExpressionType.Switch, type, null, default, default, switchValue, casesIdx);
-    }
-#else
-    public ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ushort[] cases)
-    {
-        _treeFlags |= TreeFlagHasControlFlow;
-        var casesIdx = cases == null || cases.Length == 0
-            ? (ushort)0
-            : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
-        return WithThreeChildren(ExpressionType.Switch, type, comparison, defaultBody != 0 ? SwitchHasDefaultFlag : (byte)0, default, switchValue, defaultBody, casesIdx);
-    }
-
-    /// <summary>Adds a switch node without an explicit default case or comparer.</summary>
-    public ushort Switch(ushort switchValue, params ushort[] cases)
-    {
-        _treeFlags |= TreeFlagHasControlFlow;
-        var type = Nodes[switchValue].Type;
-        var casesIdx = cases == null || cases.Length == 0
-            ? (ushort)0
-            : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
-        return casesIdx == 0
-            ? WithOneChild(ExpressionType.Switch, type, null, default, default, switchValue)
-            : WithTwoChildren(ExpressionType.Switch, type, null, default, default, switchValue, casesIdx);
-    }
-#endif
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Switch(ushort switchValue, params ReadOnlySpan<ushort> cases) =>
+        Switch(Nodes.GetSurePresentRef(switchValue).Type, switchValue, 0, null, cases);
 
     /// <summary>Adds a catch block with an exception variable. Layout: variable, body [, filter].</summary>
     public ushort Catch(ushort variable, ushort body) =>
-        WithTwoChildren(default, Nodes[variable].Type, null, CatchHasVariableFlag, ExprNodeKind.CatchBlock, variable, body);
+        WithTwoNonZeroChildren(default, Nodes.GetSurePresentRef(variable).Type, null, CatchHasVariableFlag, ExprNodeKind.CatchBlock, variable, body);
 
     /// <summary>Adds a catch block without an exception variable.</summary>
     public ushort Catch(Type test, ushort body) =>
@@ -1354,59 +1273,41 @@ public partial struct ExprTree : IEquatable<ExprTree>
         byte flags = 0;
         if (variable != 0) flags |= CatchHasVariableFlag;
         if (filter != 0) flags |= CatchHasFilterFlag;
-        if (variable != 0)
-            return filter != 0
-                ? WithThreeChildren(default, test, null, flags, ExprNodeKind.CatchBlock, variable, body, filter)
-                : WithTwoChildren(default, test, null, flags, ExprNodeKind.CatchBlock, variable, body);
-        return filter != 0
-            ? WithTwoChildren(default, test, null, flags, ExprNodeKind.CatchBlock, body, filter)
-            : WithOneChild(default, test, null, flags, ExprNodeKind.CatchBlock, body);
+        return WithThreeChildren(default, test, null, flags, ExprNodeKind.CatchBlock, variable, body, filter);
     }
 
     /// <summary>Adds a try/catch node. Layout: body, handlers…</summary>
-#if NET10_0_OR_GREATER
     public ushort TryCatch(ushort body, params ReadOnlySpan<ushort> handlers)
-#else
-    public ushort TryCatch(ushort body, params ushort[] handlers)
-#endif
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        return WithOneOrMoreChildren(ExpressionType.Try, Nodes[body].Type, null, default, default, body, handlers);
+        return WithOneOrMoreChildren(ExpressionType.Try, Nodes.GetSurePresentRef(body).Type, null, default, default, body, handlers);
     }
 
     /// <summary>Adds a try/finally node.</summary>
     public ushort TryFinally(ushort body, ushort @finally)
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        return WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryHasFinallyFlag, default, body, @finally);
+        return WithTwoNonZeroChildren(ExpressionType.Try, Nodes.GetSurePresentRef(body).Type, null, TryHasFinallyFlag, default, body, @finally);
     }
 
     /// <summary>Adds a try/fault node.</summary>
     public ushort TryFault(ushort body, ushort fault)
     {
         _treeFlags |= TreeFlagHasControlFlow;
-        return WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryFaultFlag, default, body, fault);
+        return WithTwoNonZeroChildren(ExpressionType.Try, Nodes.GetSurePresentRef(body).Type, null, TryFaultFlag, default, body, fault);
     }
 
     /// <summary>Adds a try node with optional finally block and catch handlers. Layout: body, finally, handlers…</summary>
-#if NET10_0_OR_GREATER
     public ushort TryCatchFinally(ushort body, ushort @finally, params ReadOnlySpan<ushort> handlers)
     {
-#else
-    public ushort TryCatchFinally(ushort body, ushort @finally, params ushort[] handlers)
-    {
-        handlers ??= Array.Empty<ushort>();
-#endif
         _treeFlags |= TreeFlagHasControlFlow;
-        var ownerIdx = AddNode(ExpressionType.Try, Nodes[body].Type, null, TryHasFinallyFlag);
-        ushort first = 0, prev = 0, count = 0;
-
-        AppendPreparedChild(MayBeCloneChildForOwner(body, ownerIdx), ref first, ref prev, ref count);
-        AppendPreparedChild(MayBeCloneChildForOwner(@finally, ownerIdx), ref first, ref prev, ref count);
-        for (var i = 0; i < handlers.Length; ++i)
-            AppendPreparedChild(MayBeCloneChildForOwner(handlers[i], ownerIdx), ref first, ref prev, ref count);
-
-        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        var ownerIdx = AddNode(ExpressionType.Try, Nodes.GetSurePresentRef(body).Type, null, TryHasFinallyFlag);
+        var next = ownerIdx;
+        for (var i = handlers.Length - 1; i >= 0; --i)
+            next = MayBeCloneChildForOwner(handlers[i], next);
+        next = MayBeCloneChildForOwner(@finally, next);
+        next = MayBeCloneChildForOwner(body, next);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(checked((ushort)(handlers.Length + 2)), next);
         return ownerIdx;
     }
 
@@ -1421,11 +1322,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
         WithOneChild(ExpressionType.TypeEqual, typeof(bool), type, default, default, expr);
 
     /// <summary>Adds a dynamic-expression node. Delegate type stored as ObjectReference first child.</summary>
-#if NET10_0_OR_GREATER
     public ushort Dynamic(Type delegateType, CallSiteBinder binder, params ReadOnlySpan<ushort> args)
-#else
-    public ushort Dynamic(Type delegateType, CallSiteBinder binder, params ushort[] args)
-#endif
     {
         _treeFlags |= TreeFlagHasUnsupported;
         var delRef = AddNode(ExpressionType.Extension, typeof(Type), delegateType, 0, ExprNodeKind.ObjectReference);
@@ -1433,11 +1330,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     /// <summary>Adds a runtime-variables node.</summary>
-#if NET10_0_OR_GREATER
     public ushort RuntimeVariables(params ReadOnlySpan<ushort> vars)
-#else
-    public ushort RuntimeVariables(params ushort[] vars)
-#endif
     {
         _treeFlags |= TreeFlagHasUnsupported;
         return WithChildren(ExpressionType.RuntimeVariables, typeof(IRuntimeVariables), null, default, default, vars);

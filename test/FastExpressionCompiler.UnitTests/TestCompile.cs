@@ -11,7 +11,7 @@ namespace FastExpressionCompiler.FlatExpression;
 public static class Expr
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Reset() => TestTools.TestTree = default;
+    public static void Reset() => TestTools.TestTree.Reset();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Parameter(Type type, string name = null) => TestTools.TestTree.Parameter(type, name);

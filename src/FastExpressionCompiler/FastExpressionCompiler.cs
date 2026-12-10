@@ -285,15 +285,7 @@ namespace FastExpressionCompiler
                 return null;
             }
             var returnType = invokeMethod.ReturnType;
-            ref var argIds = ref context.FlatArgIds;
-            var argCount = argIds.Count;
-            var paramTypes = RentFlatClosureParamTypes(argCount);
-            for (var i = 0; i < argCount; ++i)
-            {
-                ref var pn = ref tree.Nodes.GetSurePresentRef(argIds.GetSurePresentRef(i));
-                var pt = pn.Type;
-                paramTypes[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) && !pt.IsByRef ? pt.MakeByRefType() : pt;
-            }
+            var paramTypes = RentFlatClosureParamTypes(ref tree, ref context.FlatArgIds);
 
             var constants = (context.Status & ClosureStatus.HasClosure) != 0
                 ? context.GetArrayOfConstantsAndNestedLambdas()
@@ -330,14 +322,22 @@ namespace FastExpressionCompiler
             return compiled;
         }
 
-        private static Type[] RentFlatClosureParamTypes(int count)
+        private static Type[] RentFlatClosureParamTypes(ref ExprTree tree,
+            ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> argIds)
         {
+            var count = argIds.Count;
             if (count == 0)
                 return _closureAsASingleParamType;
             var pooledOrNew = count < 8
                 ? Interlocked.Exchange(ref _paramTypesPoolWithElem0OfLength1[count], null) ?? new Type[count + 1]
                 : new Type[count + 1];
             pooledOrNew[0] = typeof(ArrayClosure);
+            for (var i = 0; i < count; ++i)
+            {
+                ref var pn = ref tree.Nodes.GetSurePresentRef(argIds.GetSurePresentRef(i));
+                var pt = pn.Type;
+                pooledOrNew[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) && !pt.IsByRef ? pt.MakeByRefType() : pt;
+            }
             return pooledOrNew;
         }
 #endif
@@ -346,14 +346,14 @@ namespace FastExpressionCompiler
         /// <summary>Converts a System expression into the current thread-local Flat <see cref="TestTools.TestTree"/> and returns its <see cref="LambdaIdx{TDelegate}"/>.</summary>
         public static LambdaIdx<TDelegate> FromSysExpression<TDelegate>(this System.Linq.Expressions.Expression<TDelegate> lambdaExpr) where TDelegate : System.Delegate
         {
-            TestTools.TestTree = default;
+            TestTools.TestTree.Reset();
             return new LambdaIdx<TDelegate>(TestTools.TestTree.FromSysExpr(lambdaExpr));
         }
 
         /// <summary>Converts a System lambda expression into the current thread-local Flat <see cref="TestTools.TestTree"/> and returns its <see cref="LambdaNodeIdx"/>.</summary>
         public static LambdaNodeIdx FromSysExpression(this System.Linq.Expressions.LambdaExpression lambdaExpr)
         {
-            TestTools.TestTree = default;
+            TestTools.TestTree.Reset();
             return new LambdaNodeIdx(TestTools.TestTree.FromSysExpr(lambdaExpr));
         }
 
@@ -11454,15 +11454,7 @@ namespace FastExpressionCompiler
                 if (invokeMethod == null)
                     return false;
                 var returnType = invokeMethod.ReturnType;
-                ref var argIds = ref nestedCtx.FlatArgIds;
-                var argCount = argIds.Count;
-                var paramTypes = RentFlatClosureParamTypes(argCount);
-                for (var i = 0; i < argCount; ++i)
-                {
-                    ref var pn = ref tree.Nodes.GetSurePresentRef(argIds.GetSurePresentRef(i));
-                    var pt = pn.Type;
-                    paramTypes[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) && !pt.IsByRef ? pt.MakeByRefType() : pt;
-                }
+                var paramTypes = RentFlatClosureParamTypes(ref tree, ref nestedCtx.FlatArgIds);
 
                 var hasCapture = info.NonPassedParameters.Count != 0;
                 var constants = nestedCtx.Constants.Count != 0 || nestedCtx.NestedLambdas.Count != 0
@@ -17782,5 +17774,12 @@ namespace System.Diagnostics.CodeAnalysis
 {
     [AttributeUsage(System.AttributeTargets.Method | System.AttributeTargets.Parameter | System.AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
     public sealed class UnscopedRefAttribute : Attribute { }
+}
+#endif
+#if FLAT_EXPRESSION && !NET9_0_OR_GREATER
+namespace System.Runtime.CompilerServices
+{
+    [AttributeUsage(AttributeTargets.Parameter, Inherited = true, AllowMultiple = false)]
+    internal sealed class ParamCollectionAttribute : Attribute { }
 }
 #endif

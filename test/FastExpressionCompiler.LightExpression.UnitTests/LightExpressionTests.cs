@@ -641,7 +641,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
 #if NET8_0_OR_GREATER
         public static void CreateComplexFlatExpression(ref ExprTree fe, string parameterName = null)
         {
-            fe = default;
+            fe.Reset();
             var stateParamExpr = fe.ParameterOf<object[]>(parameterName);
             var body = fe.MemberInit(
                 fe.New(_ctorOfA,
