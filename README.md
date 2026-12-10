@@ -55,14 +55,16 @@ In addition, the memory consumption taken by the compilation will be much smalle
 
 ## Benchmarks
 
-**Updated to .NET 9.0**
+**Updated to .NET 11.0**
 
 ```ini
-BenchmarkDotNet v0.15.0, Windows 11 (10.0.26100.4061/24H2/2024Update/HudsonValley)
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.9974)
 Intel Core i9-8950HK CPU 2.90GHz (Coffee Lake), 1 CPU, 12 logical and 6 physical cores
-.NET SDK 9.0.203
-[Host]     : .NET 9.0.4 (9.0.425.16305), X64 RyuJIT AVX2
-DefaultJob : .NET 9.0.4 (9.0.425.16305), X64 RyuJIT AVX2
+.NET SDK 10.0.400
+  [Host]     : .NET 10.0.11 (10.0.11, 10.0.1126.37416), X64 RyuJIT x86-64-v3
+  Job-RMOVLD : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+
+EnvironmentVariables=DOTNET_ROLL_FORWARD=LatestMajor
 ```
 
 ### Hoisted expression with the constructor and two arguments in closure
@@ -75,18 +77,18 @@ Expression<Func<X>> e = () => new X(a, b);
 
 Compiling expression:
 
-| Method      |       Mean |     Error |    StdDev | Ratio | RatioSD | Rank |   Gen0 |   Gen1 | Allocated | Alloc Ratio |
+| Method      | Mean       | Error     | StdDev    | Ratio | RatioSD | Rank | Gen0   | Gen1   | Allocated | Alloc Ratio |
 | ----------- | ---------: | --------: | --------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
-| CompileFast |   3.183 us | 0.0459 us | 0.0407 us |  1.00 |    0.02 |    1 | 0.1984 | 0.1945 |   1.23 KB |        1.00 |
-| Compile     | 147.312 us | 1.9291 us | 1.8946 us | 46.28 |    0.81 |    2 | 0.4883 | 0.2441 |   4.48 KB |        3.65 |
+| CompileFast |   3.324 μs | 0.0663 μs | 0.1757 μs |  1.00 |    0.07 |    1 | 0.1984 | 0.1831 |   1.23 KB |        1.00 |
+| Compile     | 175.146 μs | 3.1939 μs | 2.6671 μs | 52.84 |    2.82 |    2 | 0.4883 | 0.2441 |   4.48 KB |        3.63 |
 
 Invoking the compiled delegate (comparing to the direct constructor call):
 
-| Method                |     Mean |     Error |    StdDev | Ratio | RatioSD | Rank |   Gen0 | Allocated | Alloc Ratio |
+| Method                | Mean     | Error     | StdDev    | Ratio | RatioSD | Rank | Gen0   | Allocated | Alloc Ratio |
 | --------------------- | -------: | --------: | --------: | ----: | ------: | ---: | -----: | --------: | ----------: |
-| DirectConstructorCall | 6.055 ns | 0.0632 ns | 0.0560 ns |  1.00 |    0.01 |    1 | 0.0051 |      32 B |        1.00 |
-| CompiledLambda        | 7.853 ns | 0.2013 ns | 0.1681 ns |  1.30 |    0.03 |    2 | 0.0051 |      32 B |        1.00 |
-| FastCompiledLambda    | 7.962 ns | 0.2186 ns | 0.4052 ns |  1.31 |    0.07 |    2 | 0.0051 |      32 B |        1.00 |
+| DirectConstructorCall | 7.347 ns | 0.2318 ns | 0.6798 ns |  1.01 |    0.13 |    1 | 0.0051 |      32 B |        1.00 |
+| CompiledLambda        | 8.172 ns | 0.2441 ns | 0.7199 ns |  1.12 |    0.14 |    2 | 0.0051 |      32 B |        1.00 |
+| FastCompiledLambda    | 8.510 ns | 0.2317 ns | 0.5595 ns |  1.17 |    0.13 |    2 | 0.0051 |      32 B |        1.00 |
 
 
 ### Hoisted expression with the static method and two nested lambdas and two arguments in closure
@@ -99,18 +101,18 @@ Expression<Func<X>> getXExpr = () => CreateX((aa, bb) => new X(aa, bb), new Lazy
 
 Compiling expression:
 
-| Method      |      Mean |    Error |   StdDev | Ratio | RatioSD | Rank |   Gen0 |   Gen1 | Allocated | Alloc Ratio |
-| ----------- | --------: | -------: | -------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
-| CompileFast |  11.12 us | 0.189 us | 0.158 us |  1.00 |    0.02 |    1 | 0.6104 | 0.5798 |   3.77 KB |        1.00 |
-| Compile     | 415.09 us | 4.277 us | 3.571 us | 37.34 |    0.60 |    2 | 1.9531 | 1.4648 |  12.04 KB |        3.19 |
+| Method      | Mean      | Error     | StdDev    | Ratio | RatioSD | Rank | Gen0   | Gen1   | Allocated | Alloc Ratio |
+| ----------- | --------: | --------: | --------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
+| CompileFast |  11.00 μs |  0.214 μs |  0.550 μs |  1.00 |    0.07 |    1 | 0.6104 | 0.5798 |    3.8 KB |        1.00 |
+| Compile     | 516.60 μs | 10.332 μs | 27.037 μs | 47.08 |    3.34 |    2 | 1.9531 | 0.9766 |  12.05 KB |        3.18 |
 
 Invoking compiled delegate comparing to direct method call:
 
-| Method              |        Mean |     Error |    StdDev | Ratio | RatioSD | Rank |   Gen0 | Allocated | Alloc Ratio |
-| ------------------- | ----------: | --------: | --------: | ----: | ------: | ---: | -----: | --------: | ----------: |
-| DirectMethodCall    |    40.29 ns |  0.549 ns |  0.487 ns |  1.00 |    0.02 |    1 | 0.0268 |     168 B |        1.00 |
-| Invoke_CompiledFast |    40.59 ns |  0.157 ns |  0.123 ns |  1.01 |    0.01 |    1 | 0.0166 |     104 B |        0.62 |
-| Invoke_Compiled     | 1,142.12 ns | 11.877 ns | 14.586 ns | 28.35 |    0.48 |    2 | 0.0420 |     264 B |        1.57 |
+| Method              | Mean        | Error     | StdDev    | Median      | Ratio | RatioSD | Rank | Gen0   | Allocated | Alloc Ratio |
+| ------------------- | ----------: | --------: | --------: | ----------: | ----: | ------: | ---: | -----: | --------: | ----------: |
+| Invoke_CompiledFast |    37.74 ns |  0.738 ns |  1.864 ns |    38.05 ns |  0.93 |    0.07 |    1 | 0.0166 |     104 B |        0.65 |
+| DirectMethodCall    |    40.63 ns |  0.877 ns |  2.415 ns |    40.64 ns |  1.00 |    0.09 |    2 | 0.0255 |     160 B |        1.00 |
+| Invoke_Compiled     | 1,149.84 ns | 22.820 ns | 51.040 ns | 1,128.40 ns | 28.40 |    2.14 |    3 | 0.0381 |     248 B |        1.55 |
 
 
 ### Manually composed expression with parameters and closure
@@ -126,23 +128,25 @@ var expr = Expression.Lambda(
 
 Compiling expression:
 
-| Method                       |       Mean |     Error |    StdDev | Ratio | RatioSD | Rank |   Gen0 |   Gen1 | Allocated | Alloc Ratio |
+| Method                       | Mean       | Error     | StdDev    | Ratio | RatioSD | Rank | Gen0   | Gen1   | Allocated | Alloc Ratio |
 | ---------------------------- | ---------: | --------: | --------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
-| CompileFast_LightExpression  |   3.107 us | 0.0562 us | 0.0498 us |  0.99 |    0.02 |    1 | 0.1755 | 0.1678 |   1.08 KB |        1.00 |
-| CompileFast_SystemExpression |   3.126 us | 0.0288 us | 0.0256 us |  1.00 |    0.01 |    1 | 0.1755 | 0.1678 |   1.08 KB |        1.00 |
-| Compile_SystemExpression     | 103.948 us | 1.9593 us | 2.5477 us | 33.26 |    0.84 |    2 | 0.7324 | 0.4883 |   4.74 KB |        4.40 |
+| CompileFast_FlatExpression   |   3.183 μs | 0.0682 μs | 0.1969 μs |  0.96 |    0.09 |    1 | 0.1755 | 0.1678 |   1.09 KB |        1.00 |
+| CompileFast_SystemExpression |   3.315 μs | 0.0737 μs | 0.2173 μs |  1.00 |    0.09 |    1 | 0.1755 | 0.1678 |   1.09 KB |        1.00 |
+| CompileFast_LightExpression  |   3.336 μs | 0.0750 μs | 0.2210 μs |  1.01 |    0.09 |    1 | 0.1755 | 0.1678 |   1.09 KB |        1.00 |
+| Compile_SystemExpression     | 142.585 μs | 2.8209 μs | 6.6492 μs | 43.19 |    3.41 |    2 | 0.7324 | 0.4883 |   4.74 KB |        4.37 |
 
 Invoking the compiled delegate compared to the normal delegate and the direct call:
 
-| Method                        |     Mean |    Error |   StdDev | Ratio | Rank |   Gen0 | Allocated | Alloc Ratio |
-| ----------------------------- | -------: | -------: | -------: | ----: | ---: | -----: | --------: | ----------: |
-| DirectCall                    | 10.19 ns | 0.108 ns | 0.085 ns |  1.00 |    1 | 0.0051 |      32 B |        1.00 |
-| CompiledFast_LightExpression  | 10.70 ns | 0.089 ns | 0.070 ns |  1.05 |    2 | 0.0051 |      32 B |        1.00 |
-| CompiledFast_SystemExpression | 10.91 ns | 0.071 ns | 0.066 ns |  1.07 |    2 | 0.0051 |      32 B |        1.00 |
-| Compiled_SystemExpression     | 11.59 ns | 0.098 ns | 0.081 ns |  1.14 |    3 | 0.0051 |      32 B |        1.00 |
+| Method                        | Mean     | Error    | StdDev   | Median   | Ratio | RatioSD | Rank | Gen0   | Allocated | Alloc Ratio |
+| ----------------------------- | -------: | -------: | -------: | -------: | ----: | ------: | ---: | -----: | --------: | ----------: |
+| DirectCall                    | 10.71 ns | 0.213 ns | 0.501 ns | 10.61 ns |  1.00 |    0.07 |    1 | 0.0051 |      32 B |        1.00 |
+| Compiled_SystemExpression     | 11.22 ns | 0.223 ns | 0.446 ns | 11.22 ns |  1.05 |    0.06 |    1 | 0.0051 |      32 B |        1.00 |
+| CompiledFast_LightExpression  | 11.28 ns | 0.207 ns | 0.183 ns | 11.28 ns |  1.06 |    0.05 |    1 | 0.0051 |      32 B |        1.00 |
+| CompiledFast_FlatExpression   | 11.58 ns | 0.230 ns | 0.455 ns | 11.38 ns |  1.08 |    0.06 |    1 | 0.0051 |      32 B |        1.00 |
+| CompiledFast_SystemExpression | 11.80 ns | 0.235 ns | 0.623 ns | 11.58 ns |  1.10 |    0.08 |    1 | 0.0051 |      32 B |        1.00 |
 
 
-### FastExpressionCompiler.LightExpression.Expression vs System.Linq.Expressions.Expression
+### FlatExpression vs LightExpression vs System.Linq.Expressions
 
 `FastExpressionCompiler.LightExpression.Expression` is the lightweight version of `System.Linq.Expressions.Expression`. 
 It is designed to be a __drop-in replacement__ for the System Expression - just install the __FastExpressionCompiler.LightExpression__ package instead of __FastExpressionCompiler__ and replace the usings
@@ -163,25 +167,29 @@ You may look at it as a bare-bone wrapper for the computation operation node whi
 It __won't validate operations compatibility__ for the tree the way `System.Linq.Expression` does it, and partially why it is so slow.
 Hopefully you are checking the expression arguments yourself and not waiting for the `Expression` exceptions to blow-up.
 
+`FastExpressionCompiler.FlatExpression` goes further by storing the expression tree as a flat, index-linked `ExprTree` value type (24-byte `ExprNode` entries backed by an inline buffer), avoiding per-node heap allocations and compiling directly without a tree-collection walk.
+
 [Sample expression](https://github.com/dadhi/FastExpressionCompiler/blob/6da130c62f6adaa293f34a1a0c19ea4522f9c989/test/FastExpressionCompiler.LightExpression.UnitTests/LightExpressionTests.cs#L167)
 
 Creating the expression:
 
-| Method                  |       Mean |    Error |   StdDev |     Median | Ratio | RatioSD | Rank |   Gen0 | Allocated | Alloc Ratio |
-| ----------------------- | ---------: | -------: | -------: | ---------: | ----: | ------: | ---: | -----: | --------: | ----------: |
-| Create_LightExpression  |   156.6 ns |  3.19 ns |  8.18 ns |   151.9 ns |  1.00 |    0.07 |    1 | 0.0827 |     520 B |        1.00 |
-| Create_SystemExpression | 1,065.0 ns | 14.24 ns | 11.89 ns | 1,069.3 ns |  6.82 |    0.34 |    2 | 0.2060 |    1304 B |        2.51 |
+| Method                  | Mean       | Error    | StdDev   | Ratio | RatioSD | Rank | Gen0   | Allocated | Alloc Ratio |
+| ----------------------- | ---------: | -------: | -------: | ----: | ------: | ---: | -----: | --------: | ----------: |
+| Create_FlatExpression   |   182.6 ns |  6.04 ns | 17.82 ns |  0.69 |    0.08 |    1 |      - |         - |        0.00 |
+| Create_LightExpression  |   266.1 ns |  6.81 ns | 20.09 ns |  1.01 |    0.11 |    2 | 0.0825 |     520 B |        1.00 |
+| Create_SystemExpression | 1,012.4 ns | 19.90 ns | 55.16 ns |  3.83 |    0.35 |    3 | 0.2289 |    1464 B |        2.82 |
 
 Creating and compiling:
 
-| Method                                  |       Mean |     Error |    StdDev |     Median | Ratio | RatioSD | Rank |   Gen0 |   Gen1 | Allocated | Alloc Ratio |
-| --------------------------------------- | ---------: | --------: | --------: | ---------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
-| Create_LightExpression_and_CompileFast  |   4.957 us | 0.0986 us | 0.2362 us |   4.913 us |  1.00 |    0.07 |    1 | 0.3510 | 0.3052 |   2.15 KB |        1.00 |
-| Create_SystemExpression_and_CompileFast |   6.518 us | 0.1889 us | 0.5541 us |   6.300 us |  1.32 |    0.13 |    2 | 0.4578 | 0.4272 |   2.97 KB |        1.38 |
-| Create_SystemExpression_and_Compile     | 205.000 us | 4.0938 us | 7.3819 us | 206.353 us | 41.44 |    2.45 |    3 | 0.9766 | 0.4883 |   7.15 KB |        3.33 |
+| Method                                  | Mean       | Error     | StdDev    | Ratio | RatioSD | Rank | Gen0   | Gen1   | Allocated | Alloc Ratio |
+| --------------------------------------- | ---------: | --------: | --------: | ----: | ------: | ---: | -----: | -----: | --------: | ----------: |
+| Create_FlatExpression_and_CompileFast   |   4.318 μs | 0.0859 μs | 0.1387 μs |  0.82 |    0.06 |    1 | 0.2594 | 0.2441 |   1.65 KB |        0.75 |
+| Create_LightExpression_and_CompileFast  |   5.313 μs | 0.1376 μs | 0.3925 μs |  1.01 |    0.10 |    2 | 0.3357 | 0.3052 |   2.19 KB |        1.00 |
+| Create_SystemExpression_and_CompileFast |   6.696 μs | 0.1401 μs | 0.4043 μs |  1.27 |    0.12 |    3 | 0.4578 | 0.4272 |   2.98 KB |        1.36 |
+| Create_SystemExpression_and_Compile     | 233.322 μs | 4.6349 μs | 5.8617 μs | 44.14 |    3.28 |    4 | 0.9766 | 0.4883 |   7.46 KB |        3.40 |
 
 
-## Difference between FastExpressionCompiler and FastExpressionCompiler.LightExpression
+## Difference between FastExpressionCompiler, LightExpression, and FlatExpression
 
 FastExpressionCompiler
 
@@ -194,6 +202,12 @@ FastExpressionCompiler.LightExpression
 - Includes its own `ExpressionVisitor`.
 - Supports `ToExpression` method to convert back **to the** `System.Linq.Expressions.Expression`.
 - Supports `ToLightExpression` conversion method to convert **from the** `System.Linq.Expressions.Expression` to `FastExpressionCompiler.LightExpression.Expression`.
+
+FastExpressionCompiler.FlatExpression
+
+- Stores nodes in a flat `ExprTree` value type (zero heap allocations for trees up to 32 nodes, reusable via `Reset()`).
+- Provides `CompileFast` directly over `ref ExprTree`.
+- Supports `ToCSharpString()` and `ToExpression()` directly on `ExprTree`.
 
 Both FastExpressionCompiler and FastExpressionCompiler.LightExpression
 
