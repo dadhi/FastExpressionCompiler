@@ -1039,18 +1039,11 @@ namespace FastExpressionCompiler
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
             }
-#endif
-
+#else
             /// <summary>Populates the info</summary>
             public CompilerContext(ClosureStatus status, ParamExprs paramExprs, CompilerFlags compilerFlags)
             {
-#if FLAT_EXPRESSION
-                Tree = ref Unsafe.NullRef<ExprTree>();
-                NodesBase = ref Unsafe.NullRef<ExprNode>();
-                _ = paramExprs;
-#else
                 ParamExprs = paramExprs;
-#endif
                 Status = status;
                 Constants = new SmallList<object>();
                 LastEmitIsAddress = false;
@@ -1063,13 +1056,7 @@ namespace FastExpressionCompiler
             /// <summary>Populates info directly with provided closure object and constants.</summary>
             public CompilerContext(ClosureStatus status, object[] constValues, ParamExprs paramExprs, CompilerFlags compilerFlags)
             {
-#if FLAT_EXPRESSION
-                Tree = ref Unsafe.NullRef<ExprTree>();
-                NodesBase = ref Unsafe.NullRef<ExprNode>();
-                _ = paramExprs;
-#else
                 ParamExprs = paramExprs;
-#endif
                 Status = status;
 
                 Constants = new SmallList<object>(constValues ?? Tools.Empty<object>());
@@ -1082,6 +1069,7 @@ namespace FastExpressionCompiler
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
             }
+#endif
 
 #if FLAT_EXPRESSION
             [MethodImpl((MethodImplOptions)256)]
@@ -4605,12 +4593,6 @@ namespace FastExpressionCompiler
                 context.MethodReturnTarget = context.FindLastInBlockReturnTarget(body, returnType);
                 return TryEmit(body, il, ref context, parent);
             }
-
-#if FLAT_EXPRESSION
-            [MethodImpl((MethodImplOptions)256)]
-            public static bool TryEmit(ref ExprTree tree, ushort idx, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex = -1) =>
-                TryEmit(idx, il, ref context, parent, byRefIndex);
-#endif
 
             public static bool TryEmit(Expr expr, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex = -1)
             {
@@ -11516,7 +11498,7 @@ namespace FastExpressionCompiler
                         EmitLoadConstantInt(il, (short)(ushort)data);
                         return true;
                     case TypeCode.Single:
-                        il.Demit(OpCodes.Ldc_R4, FloatBits.ToFloat(data));
+                        il.Demit(OpCodes.Ldc_R4, BitConverter.UInt32BitsToSingle(data));
                         return true;
                     default:
                         return false;

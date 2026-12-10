@@ -296,15 +296,18 @@ public struct ExprNodes
         var slot = _count;
         if ((uint)slot < InlineCapacity)
         {
-            _count = slot + 1;
-            idx = (ushort)(slot + 1);
+            var next = slot + 1;
+            _count = next;
+            idx = (ushort)next;
             return ref Unsafe.Add(ref _inline[0], slot);
         }
-        return ref AddDefaultSlow(slot, out idx);
+        ref var node = ref AddDefaultSlow(slot);
+        idx = (ushort)_count;
+        return ref node;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private ref ExprNode AddDefaultSlow(int slot, out ushort idx)
+    private ref ExprNode AddDefaultSlow(int slot)
     {
         if (slot >= ushort.MaxValue)
             throw new OverflowException($"Flat expression tree exceeded the maximum of {ushort.MaxValue} nodes.");
@@ -324,7 +327,6 @@ public struct ExprNodes
             _heap = heap;
         }
         _count = slot + 1;
-        idx = (ushort)(slot + 1);
         return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(heap), slot);
     }
 }
@@ -464,7 +466,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 TypeCode.UInt16 => (ushort)value,
                 TypeCode.Int32 => (uint)(int)value,
                 TypeCode.UInt32 => (uint)value,
-                TypeCode.Single => FloatBits.ToUInt((float)value),
+                TypeCode.Single => BitConverter.SingleToUInt32Bits((float)value),
                 _ => FlatExpressionThrow.UnsupportedInlineConstantType<uint>(value, tc)
             };
             ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
@@ -577,8 +579,21 @@ public partial struct ExprTree : IEquatable<ExprTree>
         if (ch0 == 0)
             return AddNode(nodeType, type, obj, flags, kind);
         ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
+        ref var ch0Ref = ref Nodes.GetSurePresentRef(ch0);
+        if (ch0Ref.NextIdx == 0 && ch0Ref.NodeType != ExpressionType.Parameter)
+        {
+            ch0Ref.NextIdx = ownerIdx;
+            ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind, childIdx: ch0, childCount: 1);
+            return ownerIdx;
+        }
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var child = MayBeCloneChildForOwner(ch0, ownerIdx);
+        return FinishOneChildSlow(ownerIdx, ch0);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ushort FinishOneChildSlow(ushort ownerIdx, ushort ch0)
+    {
+        var child = CloneChildForOwner(ch0, ownerIdx);
         Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(1, child);
         return ownerIdx;
     }
@@ -587,8 +602,24 @@ public partial struct ExprTree : IEquatable<ExprTree>
     private ushort WithTwoNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1)
     {
         ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
+        ref var baseRef = ref Nodes.GetBaseRef();
+        ref var ch1Ref = ref Unsafe.Add(ref baseRef, ch1 - 1);
+        ref var ch0Ref = ref Unsafe.Add(ref baseRef, ch0 - 1);
+        if (ch0 != ch1 && (ch1Ref.NextIdx | ch0Ref.NextIdx) == 0 &&
+            ch1Ref.NodeType != ExpressionType.Parameter && ch0Ref.NodeType != ExpressionType.Parameter)
+        {
+            ch1Ref.NextIdx = ownerIdx;
+            ch0Ref.NextIdx = ch1;
+            ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind, childIdx: ch0, childCount: 2);
+            return ownerIdx;
+        }
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
+        return FinishTwoChildrenSlow(ownerIdx, ch0, ch1);
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ushort FinishTwoChildrenSlow(ushort ownerIdx, ushort ch0, ushort ch1)
+    {
         var c1 = MayBeCloneChildForOwner(ch1, ownerIdx);
         var c0 = MayBeCloneChildForOwner(ch0, c1);
         Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(2, c0);
@@ -599,8 +630,29 @@ public partial struct ExprTree : IEquatable<ExprTree>
     private ushort WithThreeNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1, ushort ch2)
     {
         ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
+        ref var baseRef = ref Nodes.GetBaseRef();
+        ref var ch2Ref = ref Unsafe.Add(ref baseRef, ch2 - 1);
+        ref var ch1Ref = ref Unsafe.Add(ref baseRef, ch1 - 1);
+        ref var ch0Ref = ref Unsafe.Add(ref baseRef, ch0 - 1);
+        if (ch0 != ch1 && ch1 != ch2 && ch0 != ch2 &&
+            (ch2Ref.NextIdx | ch1Ref.NextIdx | ch0Ref.NextIdx) == 0 &&
+            ch2Ref.NodeType != ExpressionType.Parameter &&
+            ch1Ref.NodeType != ExpressionType.Parameter &&
+            ch0Ref.NodeType != ExpressionType.Parameter)
+        {
+            ch2Ref.NextIdx = ownerIdx;
+            ch1Ref.NextIdx = ch2;
+            ch0Ref.NextIdx = ch1;
+            ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind, childIdx: ch0, childCount: 3);
+            return ownerIdx;
+        }
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
+        return FinishThreeChildrenSlow(ownerIdx, ch0, ch1, ch2);
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ushort FinishThreeChildrenSlow(ushort ownerIdx, ushort ch0, ushort ch1, ushort ch2)
+    {
         var c2 = MayBeCloneChildForOwner(ch2, ownerIdx);
         var c1 = MayBeCloneChildForOwner(ch1, c2);
         var c0 = MayBeCloneChildForOwner(ch0, c1);
@@ -1814,9 +1866,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
         _ => typeof(object)
     };
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ushort ToStoredUShortIdx(int idx) => checked((ushort)idx);
-
     private struct StructuralComparer
     {
         private ChildIdxs _xParameterIds, _yParameterIds;
@@ -1877,8 +1926,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
                             ref var yv = ref yTree.Nodes.GetSurePresentRef(descendY);
                             if (!AreEquivalentParameterDeclarations(ref xv, ref yv))
                                 return false;
-                            _xParameterIds.Add(ToStoredUShortIdx(xv.ChildIdx));
-                            _yParameterIds.Add(ToStoredUShortIdx(yv.ChildIdx));
+                            _xParameterIds.Add(xv.ChildIdx);
+                            _yParameterIds.Add(yv.ChildIdx);
                             descendX = xv.NextIdx;
                             descendY = yv.NextIdx;
                         }
@@ -1914,8 +1963,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
                                     ref var yp = ref yTree.Nodes.GetSurePresentRef(yParameterIdx);
                                     if (!AreEquivalentParameterDeclarations(ref xp, ref yp))
                                         return false;
-                                    _xParameterIds.Add(ToStoredUShortIdx(xp.ChildIdx));
-                                    _yParameterIds.Add(ToStoredUShortIdx(yp.ChildIdx));
+                                    _xParameterIds.Add(xp.ChildIdx);
+                                    _yParameterIds.Add(yp.ChildIdx);
                                     xParameterIdx = xp.NextIdx;
                                     yParameterIdx = yp.NextIdx;
                                 }
@@ -1946,8 +1995,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
                                     ref var yv = ref yTree.Nodes.GetSurePresentRef(yVariableIdx);
                                     if (!AreEquivalentParameterDeclarations(ref xv, ref yv))
                                         return false;
-                                    _xParameterIds.Add(ToStoredUShortIdx(xv.ChildIdx));
-                                    _yParameterIds.Add(ToStoredUShortIdx(yv.ChildIdx));
+                                    _xParameterIds.Add(xv.ChildIdx);
+                                    _yParameterIds.Add(yv.ChildIdx);
                                     xVariableIdx = xv.NextIdx;
                                     yVariableIdx = yv.NextIdx;
                                 }
@@ -2021,10 +2070,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
         private bool EqParameter(ref ExprNode x, ref ExprNode y)
         {
-            var xId = ToStoredUShortIdx(x.ChildIdx);
+            var xId = x.ChildIdx;
             for (var i = 0; i < _xParameterIds.Count; ++i)
                 if (_xParameterIds.GetSurePresentRef(i) == xId)
-                    return _yParameterIds.GetSurePresentRef(i) == ToStoredUShortIdx(y.ChildIdx);
+                    return _yParameterIds.GetSurePresentRef(i) == y.ChildIdx;
 
             return x.HasFlag(ParameterByRefFlag) == y.HasFlag(ParameterByRefFlag) &&
                 Equals(x.Obj, y.Obj);
@@ -2032,13 +2081,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
         private bool EqLabelTarget(ref ExprNode x, ref ExprNode y)
         {
-            var xId = ToStoredUShortIdx(x.ChildIdx);
+            var xId = x.ChildIdx;
             for (var i = 0; i < _xLabelIds.Count; ++i)
                 if (_xLabelIds.GetSurePresentRef(i) == xId)
-                    return _yLabelIds.GetSurePresentRef(i) == ToStoredUShortIdx(y.ChildIdx);
+                    return _yLabelIds.GetSurePresentRef(i) == y.ChildIdx;
 
             _xLabelIds.Add(xId);
-            _yLabelIds.Add(ToStoredUShortIdx(y.ChildIdx));
+            _yLabelIds.Add(y.ChildIdx);
             return Equals(x.Obj, y.Obj);
         }
 
@@ -2062,7 +2111,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 if (node.HasFlag(CatchHasVariableFlag))
                 {
                     ref var variable = ref tree.Nodes.GetSurePresentRef(catchChildIdx);
-                    _xParameterIds.Add(ToStoredUShortIdx(variable.ChildIdx));
+                    _xParameterIds.Add(variable.ChildIdx);
                     catchHash = Combine(catchHash, Combine(variable.Type?.GetHashCode() ?? 0, variable.HasFlag(ParameterByRefFlag) ? 1 : 0));
                     catchChildIdx = variable.NextIdx;
                 }
@@ -2087,7 +2136,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             {
                 case ExpressionType.Parameter:
                     {
-                        var id = ToStoredUShortIdx(node.ChildIdx);
+                        var id = node.ChildIdx;
                         for (var i = 0; i < _xParameterIds.Count; ++i)
                             if (_xParameterIds.GetSurePresentRef(i) == id)
                                 return Combine(h, i);
@@ -2102,7 +2151,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                             var typeCode = Type.GetTypeCode(node.Type);
                             Debug.Assert(ExprNode.IsSmallPrimitive(typeCode));
                             if (typeCode == TypeCode.Single)
-                                return Combine(h, FloatBits.ToFloat(node.InlineValue).GetHashCode());
+                                return Combine(h, BitConverter.UInt32BitsToSingle(node.InlineValue).GetHashCode());
                         }
                         return Combine(h, node.InlineValue.GetHashCode());
                     }
@@ -2118,7 +2167,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         for (var i = 1; i < node.ChildCount; ++i)
                         {
                             ref var parameter = ref tree.Nodes.GetSurePresentRef(parameterIdx);
-                            _xParameterIds.Add(ToStoredUShortIdx(parameter.ChildIdx));
+                            _xParameterIds.Add(parameter.ChildIdx);
                             h = Combine(h, Combine(parameter.Type?.GetHashCode() ?? 0, parameter.HasFlag(ParameterByRefFlag) ? 1 : 0));
                             parameterIdx = parameter.NextIdx;
                         }
@@ -2137,7 +2186,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         for (var i = 1; i < node.ChildCount; ++i)
                         {
                             ref var variable = ref tree.Nodes.GetSurePresentRef(variableIdx);
-                            _xParameterIds.Add(ToStoredUShortIdx(variable.ChildIdx));
+                            _xParameterIds.Add(variable.ChildIdx);
                             h = Combine(h, Combine(variable.Type?.GetHashCode() ?? 0, variable.HasFlag(ParameterByRefFlag) ? 1 : 0));
                             variableIdx = variable.NextIdx;
                         }
@@ -2181,7 +2230,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             Debug.Assert(ExprNode.IsSmallPrimitive(typeCode));
             return typeCode != TypeCode.Single
                 ? x.InlineValue == y.InlineValue
-                : FloatBits.ToFloat(x.InlineValue).Equals(FloatBits.ToFloat(y.InlineValue));
+                : BitConverter.UInt32BitsToSingle(x.InlineValue).Equals(BitConverter.UInt32BitsToSingle(y.InlineValue));
         }
 
         private static object GetStoredConstantValue(ref ExprTree tree, ref ExprNode node) =>
@@ -2263,9 +2312,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     }
                 case ExpressionType.Block:
                     {
-                        // With variables: children[0] is the variable list and children[1] is the expression list.
-                        // Without variables: children[0] is the expression list.
-                        // children.Count == 2 means the block has explicit variables.
                         // Layout: children[0] = BlockExprs; children[1..] = variable decls.
                         // Register variables first so body refs resolve to the same parameter objects.
                         var children = GetChildren(idx);
@@ -2536,7 +2582,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     }
 
-    // Shared by the System and the Light builders.
     private static ChildIdxs GetChildren(ref ExprTree tree, int idx)
     {
         ref var node = ref tree.Nodes.GetSurePresentRef(idx);
@@ -2580,24 +2625,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
             TypeCode.UInt16 => (object)(ushort)data,
             TypeCode.Int32 => (object)(int)data,
             TypeCode.UInt32 => (object)data,
-            TypeCode.Single => (object)FloatBits.ToFloat(data),
+            TypeCode.Single => (object)BitConverter.UInt32BitsToSingle(data),
             _ => FlatExpressionThrow.UnsupportedInlineConstantType<object>(type)
         };
     }
-}
-
-/// <summary>Union struct for reinterpreting float bits as uint without unsafe code.</summary>
-[StructLayout(LayoutKind.Explicit)]
-internal struct FloatBits
-{
-    [FieldOffset(0)] private float _floatValue;
-    [FieldOffset(0)] private uint _uintValue;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static uint ToUInt(float value) => new FloatBits { _floatValue = value }._uintValue;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static float ToFloat(uint value) => new FloatBits { _uintValue = value }._floatValue;
 }
 
 /// <summary>Throw helpers that prevent bare <c>throw</c> from blocking inlining of hot-path callers.</summary>
