@@ -171,6 +171,19 @@ public readonly struct LambdaIdx<TDelegate> where TDelegate : Delegate
     public LambdaIdx(ushort idx) => Idx = idx;
     /// <summary>The index, for a factory that takes <see cref="ushort"/>.</summary>
     public static implicit operator ushort(LambdaIdx<TDelegate> idx) => idx.Idx;
+    /// <summary>Implicitly converts to untyped <see cref="LambdaNodeIdx"/>.</summary>
+    public static implicit operator LambdaNodeIdx(LambdaIdx<TDelegate> idx) => new(idx.Idx);
+}
+
+/// <summary>Untyped lambda node index.</summary>
+public readonly struct LambdaNodeIdx
+{
+    /// <summary>The lambda node index.</summary>
+    public readonly ushort Idx;
+    /// <summary>Creates the index.</summary>
+    public LambdaNodeIdx(ushort idx) => Idx = idx;
+    /// <summary>The index, for a factory that takes <see cref="ushort"/>.</summary>
+    public static implicit operator ushort(LambdaNodeIdx idx) => idx.Idx;
 }
 
 /// <summary>Stores an expression tree as flat nodes plus separate closure constants.</summary>
@@ -719,26 +732,11 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds an array access node.</summary>
 #if NET10_0_OR_GREATER
-    public ushort ArrayAccess(ushort array, params ReadOnlySpan<ushort> idxs)
-    {
-        if (idxs.Length == 1)
-            return ArrayIndex(array, idxs[0]);
-        var elementType = Nodes[array].Type;
-        for (var i = 0; i < idxs.Length; ++i)
-            elementType = elementType.GetElementType();
-        return WithOneOrMoreChildren(ExpressionType.Index, elementType ?? typeof(object), null, default, default, array, idxs);
-    }
+    public ushort ArrayAccess(ushort array, params ReadOnlySpan<ushort> idxs) =>
+        WithOneOrMoreChildren(ExpressionType.Index, Nodes[array].Type.GetElementType() ?? typeof(object), null, default, default, array, idxs);
 #else
-    public ushort ArrayAccess(ushort array, params ushort[] idxs)
-    {
-        if (idxs != null && idxs.Length == 1)
-            return ArrayIndex(array, idxs[0]);
-        var elementType = Nodes[array].Type;
-        var depth = idxs?.Length ?? 0;
-        for (var i = 0; i < depth; ++i)
-            elementType = elementType.GetElementType();
-        return WithOneOrMoreChildren(ExpressionType.Index, elementType ?? typeof(object), null, default, default, array, idxs);
-    }
+    public ushort ArrayAccess(ushort array, params ushort[] idxs) =>
+        WithOneOrMoreChildren(ExpressionType.Index, Nodes[array].Type.GetElementType() ?? typeof(object), null, default, default, array, idxs);
 #endif
 
     /// <summary>Adds an array-length node.</summary>
@@ -1151,6 +1149,25 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx, params ushort[] parameters) where TDelegate : Delegate =>
 #endif
         new(Lambda(typeof(TDelegate), bodyIdx, parameters));
+
+    /// <summary>Adds a lambda node inferring its Func/Action delegate type from body and parameters.</summary>
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026", Justification = Trimming.Message)]
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050", Justification = Trimming.Message)]
+#if NET10_0_OR_GREATER
+    public ushort Lambda(ushort bodyIdx, params ReadOnlySpan<ushort> parameters)
+#else
+    public ushort Lambda(ushort bodyIdx, params ushort[] parameters)
+#endif
+    {
+        var count = parameters.Length;
+        var parTypes = count == 0 ? Type.EmptyTypes : new Type[count];
+        for (var i = 0; i < count; ++i)
+        {
+            ref var pn = ref Nodes.GetSurePresentRef(parameters[i]);
+            parTypes[i] = pn.HasFlag(ParameterByRefFlag) && !pn.Type.IsByRef ? pn.Type.MakeByRefType() : pn.Type;
+        }
+        return Lambda(Tools.GetFuncOrActionType(parTypes, Nodes.GetSurePresentRef(bodyIdx).Type), bodyIdx, parameters);
+    }
 
     /// <summary>Adds a member-assignment binding node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

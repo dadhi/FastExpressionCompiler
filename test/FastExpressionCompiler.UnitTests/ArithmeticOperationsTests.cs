@@ -4,62 +4,58 @@ using System.Reflection.Emit;
 
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
-using Expr = FastExpressionCompiler.LightExpression.Expression;
-using ExpressionType = System.Linq.Expressions.ExpressionType;
 namespace FastExpressionCompiler.LightExpression.UnitTests
-#elif !FLAT_EXPRESSION
-using System.Linq.Expressions; // todo: @remove later
-using static System.Linq.Expressions.Expression;
-using Expr = System.Linq.Expressions.Expression;
-namespace FastExpressionCompiler.UnitTests
-#else
-using System.Linq.Expressions;
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
 namespace FastExpressionCompiler.FlatExpression.UnitTests
+#else
+using static System.Linq.Expressions.Expression;
+namespace FastExpressionCompiler.UnitTests
 #endif
 {
-#if !FLAT_EXPRESSION
-    public class ArithmeticOperationsTests : ITest
+    public struct ArithmeticOperationsTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Can_modulus_custom_in_Action_block();
-            Can_modulus_custom_in_Action();
-            Can_add_string_and_not_string();
-            Can_modulus_custom();
-            Can_modulus_with_unsigned_block_local_variable();
-            Can_sum_bytes_converted_to_ints();
-            Can_sum_signed_bytes_converted_to_ints();
-            Can_sum_all_primitive_numeric_types_that_define_binary_operator_add();
-            Can_not_sum_with_checked_overflow();
-            Can_subtract_all_primitive_numeric_types_that_define_binary_operator_subtract();
-            Can_subtract_with_unchecked_overflow();
-            Can_not_subtract_with_checked_overflow();
-            Can_modulus();
-            Can_bit_or_1();
-            Can_bit_and_1();
-            Can_bit_xor_1();
-            Can_shift_left_1();
-            Can_shift_right_1();
-            Can_multiply_all_primitive_numeric_types_that_define_binary_operator_multiply();
-            Can_multiply_with_unchecked_overflow();
-            Can_not_multiply_with_checked_overflow();
-            Can_divide_bytes();
-            Can_divide_signed_bytes();
-            Can_sum_decimal_numbers();
-            Can_subtract_decimal_numbers();
-            Can_multiply_decimal_numbers();
-            Can_divide_decimal_numbers();
-            Can_divide_all_primitive_numeric_types_that_define_binary_operator_divide();
-            Can_calculate_arithmetic_operation_on_non_primitive_class();
-            Can_calculate_arithmetic_operation_on_non_primitive_value_type();
-
-            Can_calculate_arithmetic_operation_with_vectors();
-            Can_add_strings();
-
-            return 30;
+            Can_modulus_custom_in_Action_block(t);
+            Can_modulus_custom_in_Action(t);
+            Can_add_string_and_not_string(t);
+            Can_modulus_custom(t);
+            Can_modulus_with_unsigned_block_local_variable(t);
+            Can_sum_bytes_converted_to_ints(t);
+            Can_sum_signed_bytes_converted_to_ints(t);
+            Can_sum_all_primitive_numeric_types_that_define_binary_operator_add(t);
+            Can_sum_with_unchecked_overflow(t);
+            Can_not_sum_with_checked_overflow(t);
+            Can_subtract_all_primitive_numeric_types_that_define_binary_operator_subtract(t);
+            Can_subtract_with_unchecked_overflow(t);
+            Can_not_subtract_with_checked_overflow(t);
+            Can_modulus(t);
+            Can_bit_or_1(t);
+            Can_bit_and_1(t);
+            Can_bit_xor_1(t);
+            Can_shift_left_1(t);
+            Can_shift_right_1(t);
+            Can_shift_right_unsigned(t);
+            Can_power(t);
+            Can_multiply_all_primitive_numeric_types_that_define_binary_operator_multiply(t);
+            Can_multiply_with_unchecked_overflow(t);
+            Can_not_multiply_with_checked_overflow(t);
+            Can_divide_bytes(t);
+            Can_divide_signed_bytes(t);
+            Can_sum_decimal_numbers(t);
+            Can_subtract_decimal_numbers(t);
+            Can_multiply_decimal_numbers(t);
+            Can_divide_decimal_numbers(t);
+            Can_divide_all_primitive_numeric_types_that_define_binary_operator_divide(t);
+            Can_calculate_arithmetic_operation_on_non_primitive_class(t);
+            Can_calculate_arithmetic_operation_on_non_primitive_value_type(t);
+            Can_calculate_arithmetic_function_obeying_operator_precedence(t);
+            Can_calculate_arithmetic_operation_with_vectors(t);
+            Can_add_strings(t);
         }
 
-        public void Can_sum_bytes_converted_to_ints()
+        public void Can_sum_bytes_converted_to_ints(TestContext t)
         {
             var a = Parameter(typeof(byte), "a");
             var b = Parameter(typeof(byte), "b");
@@ -71,7 +67,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual(sumFunc(1, 3), 4);
         }
 
-        public void Can_sum_signed_bytes_converted_to_ints()
+        public void Can_sum_signed_bytes_converted_to_ints(TestContext t)
         {
             var a = Parameter(typeof(sbyte), "a");
             var b = Parameter(typeof(sbyte), "b");
@@ -85,6 +81,9 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
 
         void AssertAdd<T, R>(T x, T y, R expected, bool convertArgsToResult = false)
         {
+#if FLAT_EXPRESSION
+            Reset();
+#endif
             var a = Parameter(typeof(T), "a");
             var b = Parameter(typeof(T), "b");
             var add = !convertArgsToResult ? Add(a, b) : Add(Convert(a, typeof(R)), Convert(b, typeof(R)));
@@ -97,7 +96,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_sum_all_primitive_numeric_types_that_define_binary_operator_add()
+        public void Can_sum_all_primitive_numeric_types_that_define_binary_operator_add(TestContext t)
         {
             AssertAdd<byte, int>(1, 2, 3, true);
             AssertAdd<sbyte, int>(1, 2, 3, true);
@@ -112,13 +111,13 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_sum_with_unchecked_overflow()
+        public void Can_sum_with_unchecked_overflow(TestContext t)
         {
             AssertAdd(int.MaxValue, 1, int.MinValue);
         }
 
 
-        public void Can_not_sum_with_checked_overflow()
+        public void Can_not_sum_with_checked_overflow(TestContext t)
         {
             var a = Parameter(typeof(int), "a");
             var b = Parameter(typeof(int), "b");
@@ -132,6 +131,9 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
 
         void AssertSub<T, R>(T x, T y, R expected, bool convertArgsToResult = false)
         {
+#if FLAT_EXPRESSION
+            Reset();
+#endif
             var a = Parameter(typeof(T), "a");
             var b = Parameter(typeof(T), "b");
             var sub = !convertArgsToResult ? Subtract(a, b) : Subtract(Convert(a, typeof(R)), Convert(b, typeof(R)));
@@ -144,7 +146,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_subtract_all_primitive_numeric_types_that_define_binary_operator_subtract()
+        public void Can_subtract_all_primitive_numeric_types_that_define_binary_operator_subtract(TestContext t)
         {
             AssertSub<byte, int>(5, 1, 4, true);
             AssertSub<sbyte, int>(5, 1, 4, true);
@@ -159,13 +161,13 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_subtract_with_unchecked_overflow()
+        public void Can_subtract_with_unchecked_overflow(TestContext t)
         {
             AssertSub<int, int>(int.MinValue, 1, int.MaxValue);
         }
 
 
-        public void Can_not_subtract_with_checked_overflow()
+        public void Can_not_subtract_with_checked_overflow(TestContext t)
         {
             var a = Parameter(typeof(int), "a");
             var b = Parameter(typeof(int), "b");
@@ -178,7 +180,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_modulus_custom()
+        public void Can_modulus_custom(TestContext t)
         {
             var a = Parameter(typeof(BigInteger), "a");
             var b = Parameter(typeof(BigInteger), "b");
@@ -196,7 +198,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual(new BigInteger(1), ff(7, 6));
         }
 
-        public void Can_modulus_custom_in_Action()
+        public void Can_modulus_custom_in_Action(TestContext t)
         {
             var a = Parameter(typeof(BigInteger), "a");
             var b = Parameter(typeof(BigInteger), "b");
@@ -211,7 +213,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             fx(7, 6);
         }
 
-        public void Can_modulus_custom_in_Action_block()
+        public void Can_modulus_custom_in_Action_block(TestContext t)
         {
             var a = Parameter(typeof(BigInteger), "a");
             var b = Parameter(typeof(BigInteger), "b");
@@ -226,7 +228,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             fx(7, 6);
         }
 
-        public void Can_modulus()
+        public void Can_modulus(TestContext t)
         {
             var a = Parameter(typeof(short), "a");
             var b = Parameter(typeof(short), "b");
@@ -238,7 +240,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual(1, f(7, 6));
         }
 
-        public void Can_modulus_with_unsigned_block_local_variable()
+        public void Can_modulus_with_unsigned_block_local_variable(TestContext t)
         {
             var b = Parameter(typeof(uint), "b");
             var a = Variable(typeof(uint), "a");
@@ -264,7 +266,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_bit_or_1()
+        public void Can_bit_or_1(TestContext t)
         {
             // Expression<Func<int, int, int>> expr = (arg1, arg2) => arg1 | arg2;
             var a = Parameter(typeof(int), "a");
@@ -279,7 +281,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_bit_and_1()
+        public void Can_bit_and_1(TestContext t)
         {
             // Expression<Func<int, int, int>> expr = (arg1, arg2) => arg1 & arg2;
             var a = Parameter(typeof(int), "a");
@@ -294,7 +296,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_bit_xor_1()
+        public void Can_bit_xor_1(TestContext t)
         {
             // Expression<Func<int, int, int>> expr = (arg1, arg2) => arg1 ^ arg2;
             var a = Parameter(typeof(int), "a");
@@ -309,7 +311,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_shift_right_1()
+        public void Can_shift_right_1(TestContext t)
         {
             // Expression<Func<int, int, int>> expr = (arg1, arg2) => arg1 >> arg2;
             var a = Parameter(typeof(int), "a");
@@ -324,7 +326,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_shift_left_1()
+        public void Can_shift_left_1(TestContext t)
         {
             // Expression<Func<int, int, int>> expr = (arg1, arg2) => arg1 << arg2;
             var a = Parameter(typeof(int), "a");
@@ -338,8 +340,31 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual(fs(231, 785), f(231, 785));
         }
 
+        public void Can_shift_right_unsigned(TestContext t)
+        {
+            var a = Parameter(typeof(uint), "a");
+            var b = Parameter(typeof(int), "b");
+            var expr = Lambda<Func<uint, int, uint>>(RightShift(a, b), a, b);
+            var f = expr.CompileFast(true);
+            if (!t.IsNotNull(f)) return;
+            t.AreEqual(0x40000000u, f(0x80000000, 1));
+        }
+
+        public void Can_power(TestContext t)
+        {
+            var a = Parameter(typeof(double), "a");
+            var b = Parameter(typeof(double), "b");
+            var expr = Lambda<Func<double, double, double>>(Power(a, b), a, b);
+            var f = expr.CompileFast(true);
+            if (!t.IsNotNull(f)) return;
+            t.AreEqual(8.0, f(2, 3));
+        }
+
         void AssertMultiple<T, R>(T x, T y, R expected, Type convertTo = null)
         {
+#if FLAT_EXPRESSION
+            Reset();
+#endif
             var a = Parameter(typeof(T), "a");
             var b = Parameter(typeof(T), "b");
 
@@ -353,7 +378,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_multiply_all_primitive_numeric_types_that_define_binary_operator_multiply()
+        public void Can_multiply_all_primitive_numeric_types_that_define_binary_operator_multiply(TestContext t)
         {
             AssertMultiple<sbyte, short>(3, 2, 6, typeof(short));
             AssertMultiple<byte, ushort>(3, 2, 6, typeof(ushort));
@@ -368,13 +393,13 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_multiply_with_unchecked_overflow()
+        public void Can_multiply_with_unchecked_overflow(TestContext t)
         {
             AssertMultiple<int, int>(int.MaxValue, int.MaxValue, 1);
         }
 
 
-        public void Can_not_multiply_with_checked_overflow()
+        public void Can_not_multiply_with_checked_overflow(TestContext t)
         {
             var a = Parameter(typeof(int), "a");
             var b = Parameter(typeof(int), "b");
@@ -388,6 +413,9 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
 
         void AssertDivide<T, R>(T x, T y, R expected, bool convertArgsToResult = false)
         {
+#if FLAT_EXPRESSION
+            Reset();
+#endif
             var a = Parameter(typeof(T), "a");
             var b = Parameter(typeof(T), "b");
 
@@ -401,43 +429,43 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_divide_bytes()
+        public void Can_divide_bytes(TestContext t)
         {
             AssertDivide<byte, int>(7, 3, 2, true);
         }
 
 
-        public void Can_divide_signed_bytes()
+        public void Can_divide_signed_bytes(TestContext t)
         {
             AssertDivide<sbyte, int>(7, 3, 2, true);
         }
 
 
-        public void Can_sum_decimal_numbers()
+        public void Can_sum_decimal_numbers(TestContext t)
         {
             AssertAdd(1.0m, 2.1m, 1.0m + 2.1m);
         }
 
 
-        public void Can_subtract_decimal_numbers()
+        public void Can_subtract_decimal_numbers(TestContext t)
         {
             AssertSub(2.0m, 1.0m, 2.0m - 1.0m);
         }
 
 
-        public void Can_multiply_decimal_numbers()
+        public void Can_multiply_decimal_numbers(TestContext t)
         {
             AssertMultiple(2.0m, 1.0m, 2.0m * 1.0m);
         }
 
 
-        public void Can_divide_decimal_numbers()
+        public void Can_divide_decimal_numbers(TestContext t)
         {
             AssertDivide(2.0m, 1.0m, 2.0m * 1.0m);
         }
 
 
-        public void Can_divide_all_primitive_numeric_types_that_define_binary_operator_divide()
+        public void Can_divide_all_primitive_numeric_types_that_define_binary_operator_divide(TestContext t)
         {
             AssertDivide<short, short>(6, 3, 2);
             AssertDivide<ushort, ushort>(6, 3, 2);
@@ -450,19 +478,19 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_calculate_arithmetic_operation_on_non_primitive_class()
+        public void Can_calculate_arithmetic_operation_on_non_primitive_class(TestContext t)
         {
             AssertAdd(new NonPrimitiveInt32Class(1), new NonPrimitiveInt32Class(2), new NonPrimitiveInt32Class(3));
         }
 
 
-        public void Can_calculate_arithmetic_operation_on_non_primitive_value_type()
+        public void Can_calculate_arithmetic_operation_on_non_primitive_value_type(TestContext t)
         {
             AssertAdd(new NonPrimitiveInt32ValueType(1), new NonPrimitiveInt32ValueType(2), new NonPrimitiveInt32ValueType(3));
         }
 
 
-        public void Can_calculate_arithmetic_function_obeying_operator_precedence()
+        public void Can_calculate_arithmetic_function_obeying_operator_precedence(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int, int, int, int, int>> sExpr = (arg1, arg2, arg3, arg4) => arg1 + arg2 * arg3 / arg4;
             var expr = sExpr.FromSysExpression();
@@ -473,7 +501,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual(arithmeticFunc(1, 2, 3, 4), 2);
         }
 
-        public void Can_calculate_arithmetic_operation_with_vectors()
+        public void Can_calculate_arithmetic_operation_with_vectors(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<Vector2>> sExpr = () => Vector2.One - new Vector2(2.0f, 2.0f);
             var expr = sExpr.FromSysExpression();
@@ -486,7 +514,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
         }
 
 
-        public void Can_add_strings()
+        public void Can_add_strings(TestContext t)
         {
             // AssertAdd("a", "b", "ab");
 
@@ -499,7 +527,7 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             Asserts.AreEqual("ab", f());
         }
 
-        public void Can_add_string_and_not_string()
+        public void Can_add_string_and_not_string(TestContext t)
         {
             var s1 = "a";
             var s2 = 1;
@@ -514,21 +542,6 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
             var ff = expr.CompileFast(true);
             ff.PrintIL();
             Asserts.AreEqual("a1", ff());
-        }
-
-        public override bool Equals(object obj)
-        {
-            return base.Equals(obj);
-        }
-
-        public override int GetHashCode()
-        {
-            return base.GetHashCode();
-        }
-
-        public override string ToString()
-        {
-            return base.ToString();
         }
 
         private sealed class NonPrimitiveInt32Class
@@ -551,139 +564,6 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests
 
             public static NonPrimitiveInt32ValueType operator +(NonPrimitiveInt32ValueType left, NonPrimitiveInt32ValueType right) =>
                 new NonPrimitiveInt32ValueType(left._value + right._value);
-        }
-    }
-#endif
-
-    public struct ArithmeticPrimitiveTests : ITestX
-    {
-        public void Run(TestRun t)
-        {
-            DivideBytes(t);
-            DivideSignedBytes(t);
-            DividePrimitives(t);
-            Modulo(t);
-            BitOr(t);
-            BitAnd(t);
-            BitXor(t);
-            ShiftLeft(t);
-            ShiftRight(t);
-            ShiftRightUnsigned(t);
-            CheckedAdd(t);
-            CheckedSubtract(t);
-            CheckedMultiply(t);
-            Power(t);
-        }
-
-#if FLAT_EXPRESSION
-        ExprTree Expr;
-        public ExprTree ExprTree => Expr;
-        public void ResetExpr() => Expr = default;
-#else
-        public void ResetExpr() { }
-#endif
-
-        public void DivideBytes(TestContext t) =>
-            Bin<byte, int>(t, ExpressionType.Divide, 7, 3, 2, convert: true);
-
-        public void DivideSignedBytes(TestContext t) =>
-            Bin<sbyte, int>(t, ExpressionType.Divide, 7, 3, 2, convert: true);
-
-        public void DividePrimitives(TestContext t)
-        {
-            Bin<short, short>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<ushort, ushort>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<int, int>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<uint, uint>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<long, long>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<ulong, ulong>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<float, float>(t, ExpressionType.Divide, 6, 3, 2);
-            Bin<double, double>(t, ExpressionType.Divide, 6, 3, 2);
-        }
-
-        public void Modulo(TestContext t) =>
-            Bin<short, long>(t, ExpressionType.Modulo, 7, 6, 1, convert: true);
-
-        public void BitOr(TestContext t)
-        {
-            Bin<int, int>(t, ExpressionType.Or, 1, 0, 1);
-            Bin<int, int>(t, ExpressionType.Or, 1, 1, 1);
-        }
-
-        public void BitAnd(TestContext t)
-        {
-            Bin<int, int>(t, ExpressionType.And, 1, 1, 1);
-            Bin<int, int>(t, ExpressionType.And, 1, 0, 0);
-        }
-
-        public void BitXor(TestContext t) => MatchSys<int, int>(t, ExpressionType.ExclusiveOr, 231, 785);
-
-        public void ShiftLeft(TestContext t) => MatchSys<int, int>(t, ExpressionType.LeftShift, 231, 785);
-
-        public void ShiftRight(TestContext t) => MatchSys<int, int>(t, ExpressionType.RightShift, 231, 785);
-
-        public void ShiftRightUnsigned(TestContext t)
-        {
-            ResetExpr();
-            var a = Expr.Parameter(typeof(uint), "a");
-            var b = Expr.Parameter(typeof(int), "b");
-            var expression = Expr.Lambda<Func<uint, int, uint>>(Expr.MakeBinary(ExpressionType.RightShift, a, b), a, b);
-            var fast = expression.CompileFast(true, in this);
-            if (!t.IsNotNull(fast)) return;
-            t.AreEqual(0x40000000u, fast(0x80000000, 1));
-        }
-
-        public void CheckedAdd(TestContext t) =>
-            Throws<int>(t, ExpressionType.AddChecked, int.MaxValue, 1);
-
-        public void CheckedSubtract(TestContext t) =>
-            Throws<int>(t, ExpressionType.SubtractChecked, int.MinValue, 1);
-
-        public void CheckedMultiply(TestContext t) =>
-            Throws<int>(t, ExpressionType.MultiplyChecked, int.MaxValue, int.MaxValue);
-
-        public void Power(TestContext t) =>
-            Bin<double, double>(t, ExpressionType.Power, 2, 3, 8);
-
-        void Bin<T, R>(TestContext t, ExpressionType op, T x, T y, R expected, bool convert = false)
-        {
-            ResetExpr();
-            var a = Expr.Parameter(typeof(T), "a");
-            var b = Expr.Parameter(typeof(T), "b");
-#if FLAT_EXPRESSION
-            var left = convert ? Expr.Convert(a, typeof(R)) : a;
-            var right = convert ? Expr.Convert(b, typeof(R)) : b;
-#else
-            Expression left = convert ? Expr.Convert(a, typeof(R)) : a;
-            Expression right = convert ? Expr.Convert(b, typeof(R)) : b;
-#endif
-            var expression = Expr.Lambda<Func<T, T, R>>(Expr.MakeBinary(op, left, right), a, b);
-            var fast = expression.CompileFast(true, in this);
-            if (!t.IsNotNull(fast)) return;
-            t.AreEqual(expected, fast(x, y));
-        }
-
-        void MatchSys<T, R>(TestContext t, ExpressionType op, T x, T y)
-        {
-            ResetExpr();
-            var a = Expr.Parameter(typeof(T), "a");
-            var b = Expr.Parameter(typeof(T), "b");
-            var expression = Expr.Lambda<Func<T, T, R>>(Expr.MakeBinary(op, a, b), a, b);
-            var sys = expression.CompileSys(in this);
-            var fast = expression.CompileFast(true, in this);
-            if (!t.IsNotNull(fast)) return;
-            t.AreEqual(sys(x, y), fast(x, y));
-        }
-
-        void Throws<T>(TestContext t, ExpressionType op, T x, T y)
-        {
-            ResetExpr();
-            var a = Expr.Parameter(typeof(T), "a");
-            var b = Expr.Parameter(typeof(T), "b");
-            var expression = Expr.Lambda<Func<T, T, T>>(Expr.MakeBinary(op, a, b), a, b);
-            var fast = expression.CompileFast(true, in this);
-            if (!t.IsNotNull(fast)) return;
-            t.Throws<OverflowException>(() => fast(x, y));
         }
     }
 }

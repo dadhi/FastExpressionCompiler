@@ -27,6 +27,34 @@ public static partial class ToCSharpPrinter
         return FlatToCSharpString(ref tree, exprIdx, sb, enclosedIn, ref ctx, 0, stripNamespace: true).ToString();
     }
 
+    /// <summary>Converts a <see cref="LambdaIdx{TDelegate}"/> in <see cref="TestTools.TestTree"/> directly to C# code.</summary>
+    public static string ToCSharpString<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx,
+        EnclosedIn enclosedIn = EnclosedIn.AvoidParens) where TDelegate : Delegate =>
+        TestTools.TestTree.ToCSharpString(lambdaIdx.Idx, enclosedIn);
+
+    /// <summary>Converts a <see cref="LambdaNodeIdx"/> in <see cref="TestTools.TestTree"/> directly to C# code.</summary>
+    public static string ToCSharpString(this LambdaNodeIdx lambdaIdx,
+        EnclosedIn enclosedIn = EnclosedIn.AvoidParens) =>
+        TestTools.TestTree.ToCSharpString(lambdaIdx.Idx, enclosedIn);
+
+    /// <summary>Converts a <see cref="LambdaIdx{TDelegate}"/> in <see cref="TestTools.TestTree"/> to a System expression.</summary>
+    public static System.Linq.Expressions.Expression ToExpression<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx) where TDelegate : Delegate
+    {
+        ref var tree = ref TestTools.TestTree;
+        tree.RootIdx = lambdaIdx.Idx;
+        return tree.ToExpression();
+    }
+
+    /// <summary>Prints a <see cref="LambdaIdx{TDelegate}"/> in <see cref="TestTools.TestTree"/> as C# code.</summary>
+    public static void PrintCSharp<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, bool completeTypeNames = false,
+        bool stripNamespace = true, string assignToVar = "_",
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "") where TDelegate : Delegate
+    {
+        ref var tree = ref TestTools.TestTree;
+        tree.RootIdx = lambdaIdx.Idx;
+        tree.PrintCSharp(completeTypeNames, stripNamespace, assignToVar, caller, filePath);
+    }
+
     /// <summary>Appends the C# code representation of the flat expression tree directly into <paramref name="sb"/>.</summary>
     public static StringBuilder ToCSharpString(ref this ExprTree tree, StringBuilder sb,
         EnclosedIn enclosedIn = EnclosedIn.ParensByDefault, int lineIndent = 0, bool stripNamespace = false,

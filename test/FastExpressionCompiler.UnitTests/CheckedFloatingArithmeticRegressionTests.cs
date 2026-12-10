@@ -5,6 +5,8 @@ using SysExpr = System.Linq.Expressions.Expression;
 using Node = System.Linq.Expressions.ExpressionType;
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif

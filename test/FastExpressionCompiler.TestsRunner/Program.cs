@@ -58,10 +58,70 @@ namespace FastExpressionCompiler.UnitTests
             var st = new TestRun(TestFlags.RethrowException);
             var lt = new LightExpression.TestRun(LightExpression.TestFlags.RethrowException);
             var ft = new FlatExpression.TestRun(FlatExpression.TestFlags.RethrowException);
-            ft.Run(new FlatExpression.UnitTests.IntAddCompileTests());
-            ft.Run(new FlatExpression.UnitTests.CallTests());
-            ft.Run(new FlatExpression.UnitTests.ArithmeticPrimitiveTests());
-            ft.Run(new FlatExpression.UnitTests.UnaryExpressionTests());
+            var ftTime = 0L;
+            var ftTask = Task.Run(() =>
+            {
+                var ftStopwatch = Stopwatch.StartNew();
+                ft.Run(new FlatExpression.UnitTests.IntAddCompileTests());
+                ft.Run(new FlatExpression.UnitTests.CallTests());
+                ft.Run(new FlatExpression.UnitTests.ArithmeticOperationsTests());
+                ft.Run(new FlatExpression.UnitTests.UnaryExpressionTests());
+                ft.Run(new FlatExpression.UnitTests.DefaultTests());
+                ft.Run(new FlatExpression.UnitTests.CoalesceTests());
+                ft.Run(new FlatExpression.UnitTests.TypeBinaryExpressionTests());
+                ft.Run(new FlatExpression.UnitTests.EqualityOperatorsTests());
+                ft.Run(new FlatExpression.UnitTests.ConditionalOperatorsTests());
+                ft.Run(new FlatExpression.UnitTests.GotoTests());
+                ft.Run(new FlatExpression.UnitTests.LoopTests());
+                ft.Run(new FlatExpression.UnitTests.ArithmeticExceptionOperandsTests());
+                ft.Run(new FlatExpression.UnitTests.ArrayBoundsExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ArrayIndexExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ArrayInitializerExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.AssignmentNullCheckTests());
+                ft.Run(new FlatExpression.UnitTests.BlockVariableBindingRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.BoxedCaptureRefTests());
+                ft.Run(new FlatExpression.UnitTests.CatchEntryStackTests());
+                ft.Run(new FlatExpression.UnitTests.CheckedFloatingArithmeticRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.CompoundAssignmentExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.CompoundIndexExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.DelegateExceptionArgumentsTests());
+                ft.Run(new FlatExpression.UnitTests.ExceptionRegionValidationRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ExcessiveArityRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.FrameworkFilterRejectionTests());
+                ft.Run(new FlatExpression.UnitTests.IndexerExceptionSpillRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.IndexerReadExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.InlinedRethrowBoundaryRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.IntegerSwitchDispatchRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.LiftedOperandEvaluationRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.LocalReturnTargetTests());
+                ft.Run(new FlatExpression.UnitTests.MethodBasedNotRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.MultidimensionalGetStorageRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.MultiRankArrayReceiverRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.NestedCompoundExceptionRegressionTests());
+#if NET8_0_OR_GREATER
+                ft.Run(new FlatExpression.UnitTests.NestedStructFieldAddressRegressionTests());
+#endif
+                ft.Run(new FlatExpression.UnitTests.NonVectorArrayRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.NullableCompoundWritebackTests());
+                ft.Run(new FlatExpression.UnitTests.OperandValueContextRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ReadonlyRefFieldRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ReadonlyValueReceiverRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.RefAssignmentExceptionTests());
+                ft.Run(new FlatExpression.UnitTests.RefCopybackReceiverReviewTests());
+                ft.Run(new FlatExpression.UnitTests.RefCopybackRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ReferenceInstanceCallRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.ReturnPatternScopeTests());
+                ft.Run(new FlatExpression.UnitTests.RuntimeExpressionInvokeTests());
+                ft.Run(new FlatExpression.UnitTests.RuntimeSwitchCaseRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.RuntimeSwitchExceptionRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.StaticFieldAddressRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.TryResultValueRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.UnaryParameterAssignmentTests());
+                ft.Run(new FlatExpression.UnitTests.UnboxStorageRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.UserDefinedLogicalRegressionTests());
+                ft.Run(new FlatExpression.UnitTests.VoidLabelValueRegressionTests());
+                ftTime = ftStopwatch.ElapsedMilliseconds;
+            });
 
             // the Light tests run on the thread pool in parallel with the System ones
             var ltTime = 0L;
@@ -70,8 +130,15 @@ namespace FastExpressionCompiler.UnitTests
                 var ltStopwatch = Stopwatch.StartNew();
                 lt.Run(new LightExpression.UnitTests.IntAddCompileTests());
                 lt.Run(new LightExpression.UnitTests.CallTests());
-                lt.Run(new LightExpression.UnitTests.ArithmeticPrimitiveTests());
+                lt.Run(new LightExpression.UnitTests.ArithmeticOperationsTests());
                 lt.Run(new LightExpression.UnitTests.UnaryExpressionTests());
+                lt.Run(new LightExpression.UnitTests.DefaultTests());
+                lt.Run(new LightExpression.UnitTests.CoalesceTests());
+                lt.Run(new LightExpression.UnitTests.TypeBinaryExpressionTests());
+                lt.Run(new LightExpression.UnitTests.EqualityOperatorsTests());
+                lt.Run(new LightExpression.UnitTests.ConditionalOperatorsTests());
+                lt.Run(new LightExpression.UnitTests.GotoTests());
+                lt.Run(new LightExpression.UnitTests.LoopTests());
                 lt.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 lt.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 lt.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
@@ -172,8 +239,15 @@ namespace FastExpressionCompiler.UnitTests
             var stStopwatch = Stopwatch.StartNew();
             st.Run(new IntAddCompileTests());
             st.Run(new CallTests());
-            st.Run(new ArithmeticPrimitiveTests());
+            st.Run(new ArithmeticOperationsTests());
             st.Run(new UnaryExpressionTests());
+            st.Run(new DefaultTests());
+            st.Run(new CoalesceTests());
+            st.Run(new TypeBinaryExpressionTests());
+            st.Run(new EqualityOperatorsTests());
+            st.Run(new ConditionalOperatorsTests());
+            st.Run(new GotoTests());
+            st.Run(new LoopTests());
             st.Run(new InvokeRefArgumentRegressionTests());
             st.Run(new StructInterfaceSettersTests());
             st.Run(new NullableBoxingRegressionTests());
@@ -273,13 +347,14 @@ namespace FastExpressionCompiler.UnitTests
 
             var stTime = stStopwatch.ElapsedMilliseconds;
             ltTask.Wait();
+            ftTask.Wait();
 
             if (st.FailedTestCount > 0 || lt.FailedTestCount > 0 || ft.FailedTestCount > 0)
             {
                 Console.WriteLine("ERROR: Some TestX tests are FAILED!");
                 Environment.Exit(1);
             }
-            Console.WriteLine($"//TestX: {st.TotalTestCount + lt.TotalTestCount + ft.TotalTestCount} tests are passing in {testXStopwatch.ElapsedMilliseconds} ms (System: {st.TotalTestCount} in {stTime} ms, Light: {lt.TotalTestCount} in {ltTime} ms, in parallel, Flat: {ft.TotalTestCount}).");
+            Console.WriteLine($"//TestX: {st.TotalTestCount + lt.TotalTestCount + ft.TotalTestCount} tests are passing in {testXStopwatch.ElapsedMilliseconds} ms (System: {st.TotalTestCount} in {stTime} ms, Light: {lt.TotalTestCount} in {ltTime} ms, Flat: {ft.TotalTestCount} in {ftTime} ms, in parallel).");
 
             RunAllTests();
         }
@@ -333,8 +408,6 @@ namespace FastExpressionCompiler.UnitTests
 
             var unitTests = Task.Run(() =>
             {
-                Run(new ArithmeticOperationsTests().Run);
-                Run(new LightExpression.UnitTests.ArithmeticOperationsTests().Run);
                 Run(new AssignTests().Run);
                 Run(new LightExpression.UnitTests.AssignTests().Run);
                 Run(new BinaryExpressionTests().Run);
@@ -343,26 +416,14 @@ namespace FastExpressionCompiler.UnitTests
                 Run(new LightExpression.UnitTests.BlockTests().Run);
                 Run(new ClosureConstantTests().Run);
                 Run(new LightExpression.UnitTests.ClosureConstantTests().Run);
-                Run(new CoalesceTests().Run);
-                Run(new LightExpression.UnitTests.CoalesceTests().Run);
-                Run(new ConditionalOperatorsTests().Run);
-                Run(new LightExpression.UnitTests.ConditionalOperatorsTests().Run);
                 Run(new ConstantAndConversionTests().Run);
                 Run(new LightExpression.UnitTests.ConstantAndConversionTests().Run);
                 Run(new ConvertOperatorsTests().Run);
                 Run(new LightExpression.UnitTests.ConvertOperatorsTests().Run);
-                Run(new DefaultTests().Run);
-                Run(new LightExpression.UnitTests.DefaultTests().Run);
                 Run(new ConstructorCallTests().Run);
                 Run(new LightExpression.UnitTests.ConstructorCallTests().Run);
-                Run(new EqualityOperatorsTests().Run);
-                Run(new LightExpression.UnitTests.EqualityOperatorsTests().Run);
-                Run(new GotoTests().Run);
-                Run(new LightExpression.UnitTests.GotoTests().Run);
                 Run(new HoistedLambdaExprTests().Run);
                 Run(new LightExpression.UnitTests.HoistedLambdaExprTests().Run);
-                Run(new LoopTests().Run);
-                Run(new LightExpression.UnitTests.LoopTests().Run);
                 Run(new ListInitTests().Run);
                 Run(new LightExpression.UnitTests.ListInitTests().Run);
                 Run(new ManuallyComposedExprTests().Run);
@@ -373,8 +434,6 @@ namespace FastExpressionCompiler.UnitTests
                 Run(new LightExpression.UnitTests.PreConstructedClosureTests().Run);
                 Run(new TryCatchTests().Run);
                 Run(new LightExpression.UnitTests.TryCatchTests().Run);
-                Run(new TypeBinaryExpressionTests().Run);
-                Run(new LightExpression.UnitTests.TypeBinaryExpressionTests().Run);
                 Run(new ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.NestedLambdasSharedToExpressionCodeStringTest().Run);

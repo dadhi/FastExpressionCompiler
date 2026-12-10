@@ -263,7 +263,7 @@ namespace FastExpressionCompiler
             }
 
             ref var rootNode = ref tree.Nodes.GetSurePresentRef(root);
-            if (rootNode.NodeType != ExpressionType.Lambda || (flags & CompilerFlags.EnableDelegateDebugInfo) != 0)
+            if (rootNode.NodeType != ExpressionType.Lambda)
             {
                 failReason = Result.NotSupported_UnknownExpression;
                 return null;
@@ -291,13 +291,17 @@ namespace FastExpressionCompiler
             for (var i = 0; i < argCount; ++i)
             {
                 ref var pn = ref tree.Nodes.GetSurePresentRef(argIds.GetSurePresentRef(i));
-                paramTypes[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) ? pn.Type.MakeByRefType() : pn.Type;
+                var pt = pn.Type;
+                paramTypes[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) && !pt.IsByRef ? pt.MakeByRefType() : pt;
             }
 
             var constants = (context.Status & ClosureStatus.HasClosure) != 0
                 ? context.GetArrayOfConstantsAndNestedLambdas()
                 : null;
-            var closure = constants == null ? EmptyArrayClosure : new ArrayClosure(constants);
+            var hasDebugInfo = (flags & CompilerFlags.EnableDelegateDebugInfo) != 0;
+            ArrayClosure closure = !hasDebugInfo
+                ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
+                : new DebugArrayClosure(null, constants, tree.ToExpression() as LambdaExpression);
             var dynMethod = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), true);
             var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes);
             Delegate compiled = null;
@@ -311,15 +315,12 @@ namespace FastExpressionCompiler
             if (EmittingVisitor.TryFindLastInBlockReturnTargetAndEmitBody(bodyIdx, returnType, il, ref context, parent))
             {
                 var bodyType = tree.Nodes.GetSurePresentRef(bodyIdx).Type;
-                if (returnType != typeof(void))
-                {
-                    if (bodyType.IsByRef && !returnType.IsByRef)
-                        EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
-                    else if (!returnType.IsByRef && context.LastEmitIsAddress)
-                        EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
-                }
+                if (bodyType.IsByRef && !returnType.IsByRef)
+                    EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
                 il.Demit(OpCodes.Ret);
                 compiled = dynMethod.CreateDelegate(delegateType, closure);
+                if (closure is DebugArrayClosure diagClosure)
+                    diagClosure.ILInstructions = compiled.Method.ReadAllInstructions();
             }
             else
                 failReason = Result.NotSupported_UnknownExpression;
@@ -341,6 +342,74 @@ namespace FastExpressionCompiler
         }
 #endif
 
+#if FLAT_EXPRESSION
+        /// <summary>Converts a System expression into the current thread-local Flat <see cref="TestTools.TestTree"/> and returns its <see cref="LambdaIdx{TDelegate}"/>.</summary>
+        public static LambdaIdx<TDelegate> FromSysExpression<TDelegate>(this System.Linq.Expressions.Expression<TDelegate> lambdaExpr) where TDelegate : System.Delegate
+        {
+            TestTools.TestTree = default;
+            return new LambdaIdx<TDelegate>(TestTools.TestTree.FromSysExpr(lambdaExpr));
+        }
+
+        /// <summary>Converts a System lambda expression into the current thread-local Flat <see cref="TestTools.TestTree"/> and returns its <see cref="LambdaNodeIdx"/>.</summary>
+        public static LambdaNodeIdx FromSysExpression(this System.Linq.Expressions.LambdaExpression lambdaExpr)
+        {
+            TestTools.TestTree = default;
+            return new LambdaNodeIdx(TestTools.TestTree.FromSysExpr(lambdaExpr));
+        }
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/>.</summary>
+        public static TDelegate CompileFast<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, bool ifFastFailedReturnNull = false,
+            CompilerFlags flags = CompilerFlags.Default) where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileFast<TDelegate>(ifFastFailedReturnNull, flags);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/>, returning null on failure.</summary>
+        public static TDelegate TryCompile<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, CompilerFlags flags = CompilerFlags.Default)
+            where TDelegate : System.Delegate =>
+            lambdaIdx.CompileFast(true, flags);
+
+        /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/>.</summary>
+        public static Delegate CompileFast(this LambdaNodeIdx lambdaIdx, bool ifFastFailedReturnNull = false,
+            CompilerFlags flags = CompilerFlags.Default)
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileFast(ifFastFailedReturnNull, flags);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/> to <typeparamref name="TDelegate"/>.</summary>
+        public static TDelegate CompileFast<TDelegate>(this LambdaNodeIdx lambdaIdx, bool ifFastFailedReturnNull = false,
+            CompilerFlags flags = CompilerFlags.Default) where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileFast<TDelegate>(ifFastFailedReturnNull, flags);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/>, returning null on failure.</summary>
+        public static TDelegate TryCompile<TDelegate>(this LambdaNodeIdx lambdaIdx, CompilerFlags flags = CompilerFlags.Default)
+            where TDelegate : System.Delegate =>
+            lambdaIdx.CompileFast<TDelegate>(true, flags);
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/> via System.Linq.Expressions.Compile.</summary>
+        public static TDelegate CompileSys<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx) where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileSys<TDelegate>();
+        }
+
+        /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/> via System.Linq.Expressions.Compile.</summary>
+        public static Delegate CompileSys(this LambdaNodeIdx lambdaIdx)
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileSys();
+        }
+#else
         /// <summary>Returns the System expression itself or convert the System expression into Light Expression</summary>
         public static Expression<TDelegate> FromSysExpression<TDelegate>(this System.Linq.Expressions.Expression<TDelegate> lambdaExpr) where TDelegate : System.Delegate =>
 #if LIGHT_EXPRESSION
@@ -355,6 +424,7 @@ namespace FastExpressionCompiler
             lambdaExpr.ToLightExpression();
 #else
             lambdaExpr;
+#endif
 #endif
 
         /// <summary>Unifies Compile for System.Linq.Expressions and FEC.LightExpression</summary>
@@ -4048,7 +4118,7 @@ namespace FastExpressionCompiler
                     case ExpressionType.Try:
                         {
                             if (context.InExceptionFilter)
-                                return Result.NotSupported_ExceptionCatchFilter;
+                                throw new InvalidOperationException("Exception blocks are not allowed inside an exception filter.");
                             ++context.TryExpressionCount;
                             context.HasComplexExpression = false;
                             var tryScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
@@ -4165,14 +4235,21 @@ namespace FastExpressionCompiler
                         {
                             var child = n.ChildIdx;
                             var childCount = n.ChildCount;
+                            var nt = n.NodeType;
+                            var isCompoundMemberOrIndex = nt != ExpressionType.Assign && nt.IsAssignNodeType() &&
+                                tree.Nodes.GetSurePresentRef(child).NodeType is ExpressionType.MemberAccess or ExpressionType.Index;
                             // For Coalesce or compound Assign with conversion lambda (3rd child), inline-collect conversion body with its parameter
                             if (childCount == 3)
                             {
                                 var second = FlatNext(ref tree, child, idx);
                                 var convIdx = FlatNext(ref tree, second, idx);
-                                if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK ||
-                                    (r = TryCollectFlat(ref context, ref tree, second, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
+                                if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
+                                var compoundRightTryCount = context.TryExpressionCount;
+                                if ((r = TryCollectFlat(ref context, ref tree, second, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
+                                    return r;
+                                if (isCompoundMemberOrIndex && compoundRightTryCount != context.TryExpressionCount)
+                                    FlatMarkComplex(ref context, second);
                                 if (convIdx != 0 && tree.Nodes.GetSurePresentRef(convIdx).NodeType == ExpressionType.Lambda)
                                 {
                                     ref var convLam = ref tree.Nodes.GetSurePresentRef(convIdx);
@@ -4183,6 +4260,17 @@ namespace FastExpressionCompiler
                                     locals.Count = saved;
                                     return r;
                                 }
+                                return r;
+                            }
+                            if (isCompoundMemberOrIndex && childCount == 2)
+                            {
+                                var second = FlatNext(ref tree, child, idx);
+                                if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
+                                    return r;
+                                var compoundRightTryCount = context.TryExpressionCount;
+                                r = TryCollectFlat(ref context, ref tree, second, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
+                                if (compoundRightTryCount != context.TryExpressionCount)
+                                    FlatMarkComplex(ref context, second);
                                 return r;
                             }
                             for (var i = 0; i < childCount - 1 && child != 0; ++i)
@@ -4278,6 +4366,8 @@ namespace FastExpressionCompiler
                 context.InExceptionFilter = true;
                 var rFilter = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, filterScope);
                 context.InExceptionFilter = false;
+                if (rFilter == Result.ParameterIsNotVariableNorInPassedParameters)
+                    throw new InvalidOperationException("An exception filter references an undefined variable.");
                 if (rFilter != Result.OK) return rFilter;
             }
             var catchScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Catch });
@@ -11403,17 +11493,34 @@ namespace FastExpressionCompiler
                 var ok = TryFindLastInBlockReturnTargetAndEmitBody(lam.ChildIdx, returnType, il, ref nestedCtx, parent);
                 if (ok)
                 {
-                    if (nestedCtx.LastEmitIsAddress && !returnType.IsByRef && returnType != typeof(void))
-                        EmitLoadIndirectlyByRef(il, returnType);
+                    var bodyType = tree.Nodes.GetSurePresentRef(lam.ChildIdx).Type;
+                    if (bodyType.IsByRef && !returnType.IsByRef)
+                        EmitLoadIndirectlyByRef(il, bodyType);
                     il.Demit(OpCodes.Ret);
+                    var hasDebugInfo = (nestedCtx.CompilerFlags & CompilerFlags.EnableDelegateDebugInfo) != 0;
                     if (!hasCapture)
-                        info.Lambda = method.CreateDelegate(delegateType, constants == null ? EmptyArrayClosure : new ArrayClosure(constants));
+                    {
+                        ArrayClosure nestedClosure = !hasDebugInfo
+                            ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
+                            : new DebugArrayClosure(null, constants, null);
+                        var dlg = method.CreateDelegate(delegateType, nestedClosure);
+                        if (nestedClosure is DebugArrayClosure dbg)
+                            dbg.ILInstructions = dlg.Method.ReadAllInstructions();
+                        info.Lambda = dlg;
+                    }
                     else
                     {
                         var open = method.CreateDelegate(Tools.GetFuncOrActionType(paramTypes, returnType), null);
-                        info.Lambda = constants == null
-                            ? new NestedLambdaForNonPassedParams(open)
-                            : new NestedLambdaForNonPassedParamsWithConstants(open, constants);
+                        if (!hasDebugInfo)
+                            info.Lambda = constants == null
+                                ? new NestedLambdaForNonPassedParams(open)
+                                : new NestedLambdaForNonPassedParamsWithConstants(open, constants);
+                        else
+                        {
+                            var dbg = new NestedLambdaForNonPassedParamsWithConstantsWithDebugInfo(open, constants, null);
+                            dbg.ILInstructions = open.Method.ReadAllInstructions();
+                            info.Lambda = dbg;
+                        }
                     }
                 }
                 DynamicMethodHacks.FreePooledILGenerator(method, il);
