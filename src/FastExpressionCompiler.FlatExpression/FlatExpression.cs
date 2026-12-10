@@ -2532,7 +2532,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static object ReadInlineValue(Type type, uint data)
+    internal static object ReadInlineValue(Type type, uint data)
     {
         if (type.IsEnum)
             return Enum.ToObject(type, Type.GetTypeCode(Enum.GetUnderlyingType(type)) switch

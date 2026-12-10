@@ -162,6 +162,9 @@ public partial class LightExpressionTests
                 var fast = FlatCompiler.CompileFast<Func<int, Func<int>>>(ref fe, true);
                 var slow = light.CompileFast<Func<int, Func<int>>>(true);
                 Ensure(fast != null && slow != null, testCase.Seed + " nested compile");
+                var flatCs = FastExpressionCompiler.FlatExpression.ToCSharpPrinter.ToCSharpString(ref fe);
+                var lightCs = light.ToCSharpString();
+                Ensure(flatCs == lightCs, $"{testCase.Seed} nested ToCSharpString:\nFLAT:\n{flatCs}\nLIGHT:\n{lightCs}");
                 foreach (var arg in new[] { -2, 0, 1, 5 })
                     Ensure(fast(arg)() == slow(arg)(), $"{testCase.Seed} nested {arg}");
             },
@@ -180,6 +183,9 @@ public partial class LightExpressionTests
                 var fast = FlatCompiler.CompileFast<Func<int, int>>(ref fe, true);
                 var slow = lightExpr.CompileFast<Func<int, int>>(true);
                 Ensure(fast != null && slow != null, testCase.Seed + " compile");
+                var flatCs = FastExpressionCompiler.FlatExpression.ToCSharpPrinter.ToCSharpString(ref fe);
+                var lightCs = lightExpr.ToCSharpString();
+                Ensure(flatCs == lightCs, $"{testCase.Seed} ToCSharpString:\nFLAT:\n{flatCs}\nLIGHT:\n{lightCs}");
                 foreach (var arg in new[] { -2, 0, 1, 5 })
                     Ensure(fast(arg) == slow(arg), $"{testCase.Seed} arg {arg}");
             },
@@ -282,7 +288,12 @@ public partial class LightExpressionTests
         Ensure(Count(n => Is(n, ExpressionType.Label, 2)) == (labelDefault ? 1 : 0), "label default");
 
         if (light is FastExpressionCompiler.LightExpression.LambdaExpression lightLambda)
+        {
             AssertCollectMatch(lightLambda, ref fe, "optional-child");
+            var flatCs = FastExpressionCompiler.FlatExpression.ToCSharpPrinter.ToCSharpString(ref fe);
+            var lightCs = lightLambda.ToCSharpString();
+            Ensure(flatCs == lightCs, $"optional-child ToCSharpString:\nFLAT:\n{flatCs}\nLIGHT:\n{lightCs}");
+        }
 
         if (catchFilter) return true; // FEC does not support catch filters, the structure is checked above
 

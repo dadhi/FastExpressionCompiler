@@ -14436,7 +14436,7 @@ namespace FastExpressionCompiler
             return sb.Append(")");
         }
 
-        private const string NotSupportedExpression = "// NOT_SUPPORTED_EXPRESSION: ";
+        internal const string NotSupportedExpression = "// NOT_SUPPORTED_EXPRESSION: ";
 
         internal static StringBuilder CreateExpressionString(this Expression e, StringBuilder sb,
             List<ParameterExpression> paramsExprs, List<Expression> uniqueExprs, List<LabelTarget> lts,
@@ -15472,7 +15472,7 @@ namespace FastExpressionCompiler
 
     /// <summary>Converts the expression into the valid C# code representation</summary>
     [RequiresUnreferencedCode(Trimming.Message)]
-    public static class ToCSharpPrinter
+    public static partial class ToCSharpPrinter
     {
         /// <summary>Tries hard to convert the expression into the valid C# code. Avoids parens by default for the root expr.</summary>
         public static string ToCSharpString(this Expression expr, EnclosedIn enclosedIn = EnclosedIn.AvoidParens) =>
@@ -15509,7 +15509,7 @@ namespace FastExpressionCompiler
             Instance,
         }
 
-        private static StringBuilder NullConstantOrDefaultToCSharpString(Type exprType, StringBuilder sb, EnclosedIn encloseIn,
+        internal static StringBuilder NullConstantOrDefaultToCSharpString(Type exprType, StringBuilder sb, EnclosedIn encloseIn,
             bool stripNamespace, Func<Type, string, string> printType) =>
             exprType == typeof(object)
                 ? sb.Append("null")
@@ -15519,7 +15519,7 @@ namespace FastExpressionCompiler
                     .Append(exprType.ToCode(stripNamespace, printType)).Append(")null")
                     .Append(encloseIn == EnclosedIn.Instance ? ")" : "");
 
-        private static StringBuilder InsertTopFFuncDefinitionOnce(StringBuilder sb) =>
+        internal static StringBuilder InsertTopFFuncDefinitionOnce(StringBuilder sb) =>
             sb[0] != 'T' || sb[2] != '_' || sb[3] != '_' || sb[4] != 'f' || sb[5] != '<'
                 ? sb.Insert(0, "T __f<T>(System.Func<T> f) => f();\n")
                 : sb;
@@ -16386,14 +16386,14 @@ namespace FastExpressionCompiler
             }
         }
 
-        private static bool AvoidParens(EnclosedIn enclosedIn) =>
+        internal static bool AvoidParens(EnclosedIn enclosedIn) =>
             enclosedIn == EnclosedIn.AvoidParens |
             enclosedIn == EnclosedIn.LambdaBody |
             enclosedIn == EnclosedIn.Block | // statement in a block don't need the parens as well
             enclosedIn == EnclosedIn.Return |
             enclosedIn == EnclosedIn.IfTest;
 
-        private static StringBuilder AddParenIfNeeded(this StringBuilder sb, char paren, bool avoidParen = false) =>
+        internal static StringBuilder AddParenIfNeeded(this StringBuilder sb, char paren, bool avoidParen = false) =>
             avoidParen ? sb : sb.Append(paren);
 
         private static StringBuilder ToCSharpBlock(this Expression expr, StringBuilder sb, ref PrintContext ctx,
@@ -16494,7 +16494,7 @@ namespace FastExpressionCompiler
             return defaultIndent;
         }
 
-        private const string NotSupportedExpression = "// NOT_SUPPORTED_EXPRESSION: ";
+        internal const string NotSupportedExpression = "// NOT_SUPPORTED_EXPRESSION: ";
 
         private static StringBuilder ToCSharpString(this IReadOnlyList<MemberBinding> bindings,
             StringBuilder sb, EnclosedIn enclosedIn, ref PrintContext ctx,
@@ -16729,7 +16729,7 @@ namespace FastExpressionCompiler
             return sb;
         }
 
-        private static string OperatorToCSharpString(ExpressionType nodeType) =>
+        internal static string OperatorToCSharpString(ExpressionType nodeType) =>
             nodeType switch
             {
                 ExpressionType.And => " & ",
@@ -16971,7 +16971,7 @@ namespace FastExpressionCompiler
             return sb.Append(validCsIdentFromTypeName).Append('_').Append(customIndex);
         }
 
-        private static bool IsCSharpKeyword(string name) => name switch
+        internal static bool IsCSharpKeyword(string name) => name switch
         {
             // Reserved keywords
             "abstract" or "as" or "base" or "bool" or "break" or "byte" or "case" or "catch" or "char" or
