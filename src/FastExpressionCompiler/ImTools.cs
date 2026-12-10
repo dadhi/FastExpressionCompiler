@@ -161,7 +161,7 @@ public static class SmallList
         Debug.Assert(index <= items.Length);
         if (index == items.Length)
         {
-            var newCount = (items.Length << 1) | 1; // 1 is to account for the empty array, have fun to guess the new length, ha-ha ;-P
+            var newCount = items.Length == 0 ? initialCapacity : items.Length << 1;
             Expand(ref items, new T[newCount]);
         }
         return ref items.GetSurePresentRef(index);
@@ -182,7 +182,7 @@ public static class SmallList
         Debug.Assert(index <= items.Length);
         if (index == items.Length)
         {
-            var newCount = (items.Length << 1) | 1; // 1 is to account for the empty array, have fun to guess the new length, ha-ha ;-P
+            var newCount = items.Length == 0 ? initialCapacity : items.Length << 1;
             var newItems = pool.RentMinOrNew(newCount);
             Debug.Assert(newItems != null);
             var oldItems = items;
@@ -956,7 +956,8 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         var stackCap = Stack.Capacity;
         if (index < stackCap)
             return ref Stack.GetSurePresentRef(index);
-        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap);
+        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+            stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity);
     }
 
     // todo: @wip add to interface
@@ -966,9 +967,11 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     public ref T AddDefaultAndGetRef(out int index)
     {
         index = _count++;
-        if (index < Stack.Capacity)
+        var stackCap = Stack.Capacity;
+        if (index < stackCap)
             return ref Stack.GetSurePresentRef(index);
-        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - Stack.Capacity);
+        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+            stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity);
     }
 
     /// <summary>Appends the item to the end of the list aka the Stack.Push. Returns the ref to the added item.</summary>
@@ -990,7 +993,8 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         if (index < stackCap)
             Stack.GetSurePresentRef(index) = item;
         else
-            SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap) = item;
+            SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+                stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity) = item;
         return index;
     }
 
@@ -998,14 +1002,21 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     [MethodImpl((MethodImplOptions)256)]
     public int TryGetIndex<TEq>(in T item, TEq eq = default) where TEq : struct, IEq<T>
     {
-        if (_count != 0)
+        var count = _count;
+        if (count != 0)
         {
-            var index = 0;
-            foreach (var it in this)
+            var stackCap = Stack.Capacity;
+            var stackLimit = count < stackCap ? count : stackCap;
+            for (var i = 0; i < stackLimit; ++i)
+                if (eq.Equals(item, Stack.GetSurePresentRef(i)))
+                    return i;
+            if (count > stackCap)
             {
-                if (eq.Equals(item, it))
-                    return index;
-                ++index;
+                var rest = Rest;
+                var restCount = count - stackCap;
+                for (var i = 0; i < restCount; ++i)
+                    if (eq.Equals(item, rest.GetSurePresentRef(i)))
+                        return stackCap + i;
             }
         }
         return -1;
