@@ -225,29 +225,66 @@ namespace FastExpressionCompiler
 #endif
 
 #if FLAT_EXPRESSION
-        /// <summary>Compiles a flat tree by walking node indexes. An unhandled node returns null, or throws when <see cref="CompilerFlags.ThrowOnNotSupportedExpression"/> is set.</summary>
+        /// <summary>Compiles a flat tree by walking node indexes. Falls back to System.Compile unless <paramref name="ifFastFailedReturnNull"/> is true or <see cref="CompilerFlags.ThrowOnNotSupportedExpression"/> is set.</summary>
         public static TDelegate CompileFast<TDelegate>(ref this ExprTree tree,
             bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) where TDelegate : class
         {
-            _ = ifFastFailedReturnNull;
-            TDelegate Fail(Result why) =>
-                (flags & CompilerFlags.ThrowOnNotSupportedExpression) == 0 ? null : NotSupportedCase<TDelegate>(why);
+            var compiled = TryCompileFlatDelegate(ref tree, typeof(TDelegate), flags, out var failReason);
+            if (compiled != null)
+                return (TDelegate)(object)compiled;
+            if ((flags & CompilerFlags.ThrowOnNotSupportedExpression) != 0)
+                return NotSupportedCase<TDelegate>(failReason);
+            if (ifFastFailedReturnNull)
+                return null;
+            return tree.RootIdx != 0 ? (TDelegate)(object)((System.Linq.Expressions.LambdaExpression)tree.ToExpression()).Compile() : null;
+        }
 
+        /// <summary>Compiles a flat tree to a delegate using the root lambda's delegate type.</summary>
+        public static Delegate CompileFast(ref this ExprTree tree,
+            bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) =>
+            CompileFast<Delegate>(ref tree, ifFastFailedReturnNull, flags);
+
+        /// <summary>Compiles a flat tree via System.Linq.Expressions.Expression.Compile.</summary>
+        public static TDelegate CompileSys<TDelegate>(ref this ExprTree tree) where TDelegate : Delegate =>
+            (TDelegate)((System.Linq.Expressions.LambdaExpression)tree.ToExpression()).Compile();
+
+        /// <summary>Compiles a flat tree via System.Linq.Expressions.Expression.Compile.</summary>
+        public static Delegate CompileSys(ref this ExprTree tree) =>
+            ((System.Linq.Expressions.LambdaExpression)tree.ToExpression()).Compile();
+
+        private static Delegate TryCompileFlatDelegate(ref ExprTree tree, Type requestedDelegateType, CompilerFlags flags, out Result failReason)
+        {
+            failReason = Result.OK;
             var root = (ushort)tree.RootIdx;
             if (root == 0)
+            {
+                failReason = Result.ExpressionIsNull;
                 return null;
+            }
 
             ref var rootNode = ref tree.Nodes.GetSurePresentRef(root);
             if (rootNode.NodeType != ExpressionType.Lambda || (flags & CompilerFlags.EnableDelegateDebugInfo) != 0)
-                return Fail(Result.NotSupported_UnknownExpression);
+            {
+                failReason = Result.NotSupported_UnknownExpression;
+                return null;
+            }
 
             var context = new CompilerContext(ref tree, ClosureStatus.ToBeCollected, flags);
             var collectResult = TryCollectInfo(ref context, ref tree);
             if (collectResult != Result.OK)
-                return Fail(collectResult);
+            {
+                failReason = collectResult;
+                return null;
+            }
 
-            var delegateType = typeof(TDelegate) == typeof(Delegate) ? rootNode.Type : typeof(TDelegate);
-            var returnType = delegateType.FindDelegateInvokeMethod().ReturnType;
+            var delegateType = requestedDelegateType == typeof(Delegate) ? rootNode.Type : requestedDelegateType;
+            var invokeMethod = delegateType.FindDelegateInvokeMethod();
+            if (invokeMethod == null)
+            {
+                failReason = Result.NotSupported_UnknownExpression;
+                return null;
+            }
+            var returnType = invokeMethod.ReturnType;
             ref var argIds = ref context.FlatArgIds;
             var argCount = argIds.Count;
             var paramTypes = RentFlatClosureParamTypes(argCount);
@@ -284,9 +321,12 @@ namespace FastExpressionCompiler
                 il.Demit(OpCodes.Ret);
                 compiled = dynMethod.CreateDelegate(delegateType, closure);
             }
+            else
+                failReason = Result.NotSupported_UnknownExpression;
+
             DynamicMethodHacks.FreePooledILGenerator(dynMethod, il);
             FreePooledClosureTypeAndParamTypes(paramTypes);
-            return compiled != null ? (TDelegate)(object)compiled : Fail(Result.NotSupported_UnknownExpression);
+            return compiled;
         }
 
         private static Type[] RentFlatClosureParamTypes(int count)
@@ -1137,24 +1177,12 @@ namespace FastExpressionCompiler
 
             [MethodImpl((MethodImplOptions)256)]
             [RequiresUnreferencedCode(Trimming.Message)]
-            internal bool BinaryIsLifted(Expr e)
-            {
+            internal bool BinaryIsLifted(Expr e) =>
 #if FLAT_EXPRESSION
-                ref var n = ref Node(e);
-                if (n.HasFlag(ExprTree.BinaryLiftedToNullFlag))
-                    return true;
-                var method = n.Obj as MethodInfo;
-                if (method == null)
-                    return false;
-                var left = n.ChildIdx;
-                var leftType = Node(left).Type;
-                var pars = method.GetParameters();
-                return pars.Length == 2 && (leftType.IsNullable() && leftType != pars[0].ParameterType ||
-                    Node(Next(left, e)).Type is var rt && rt.IsNullable() && rt != pars[1].ParameterType);
+                Node(e).HasFlag(ExprTree.BinaryLiftedFlag | ExprTree.BinaryLiftedToNullFlag);
 #else
-                return ((BinaryExpression)e).IsLifted;
+                ((BinaryExpression)e).IsLifted;
 #endif
-            }
 
             [MethodImpl((MethodImplOptions)256)]
             internal bool IsReferenceComparison(Expr e) =>
@@ -3606,28 +3634,52 @@ namespace FastExpressionCompiler
 #endif
 
 #if FLAT_EXPRESSION
-        /// <summary>Collects closure constants, nested lambdas, labels, scopes, and unbound parameters from a Flat tree.</summary>
+        /// <summary>Collects closure constants, nested lambdas, labels, scopes, and unbound parameters from a Flat tree.
+        /// Uses an O(1) fast path when construction flags guarantee no nested lambdas, control flow, unsupported nodes, or unbound parameters.</summary>
         public static Result TryCollectInfo(ref CompilerContext context, ref ExprTree tree)
         {
             var root = (ushort)tree.RootIdx;
             if (root == 0)
                 return Result.ExpressionIsNull;
-            SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals = default;
             ref var n = ref tree.Nodes.GetSurePresentRef(root);
-            Result r;
             if (n.NodeType == ExpressionType.Lambda)
             {
                 FlatFillArgIds(ref tree, root, ref context);
-                r = TryCollectFlat(ref context, ref tree, n.ChildIdx, root, ref locals, null, ref context.NestedLambdas, 0, true);
+
+                // Right-by-construction O(1) fast path: skip full tree walk completely!
+                if ((tree._treeFlags & ExprTree.TreeFlagNeedsFullCollect) == 0 &&
+                    tree._paramDeclCount == context.FlatArgIds.Count)
+                {
+                    var ccCount = tree.ClosureConstants.Count;
+                    if (ccCount == 0)
+                        return Result.OK;
+                    if ((tree._treeFlags & (ExprTree.TreeFlagHasStringLengthFold | ExprTree.TreeFlagHasDupClosureConst)) == 0)
+                    {
+                        context.Status |= ClosureStatus.HasClosure;
+                        for (var i = 0; i < ccCount; ++i)
+                        {
+                            context.Constants.Add(tree.ClosureConstants.GetSurePresentRef(i));
+                            context.ConstantUsageThenVarIndex.Add(1);
+                        }
+                        return Result.OK;
+                    }
+                }
+
+                SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals = default;
+                var r = TryCollectFlat(ref context, ref tree, n.ChildIdx, root, ref locals, null, ref context.NestedLambdas, 0, true);
+                if (r == Result.OK)
+                    ValidateLabels(ref context);
+                return r;
             }
             else
             {
                 context.FlatArgIds.Count = 0;
-                r = TryCollectFlat(ref context, ref tree, root, 0, ref locals, null, ref context.NestedLambdas, 0, true);
+                SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals = default;
+                var r = TryCollectFlat(ref context, ref tree, root, 0, ref locals, null, ref context.NestedLambdas, 0, true);
+                if (r == Result.OK)
+                    ValidateLabels(ref context);
+                return r;
             }
-            if (r == Result.OK)
-                ValidateLabels(ref context);
-            return r;
         }
 
         static void FlatFillArgIds(ref ExprTree tree, ushort lambdaIdx, ref CompilerContext context)

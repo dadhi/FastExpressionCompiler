@@ -179,6 +179,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     internal static readonly object ClosureConstantMarker = new();
     internal const byte ParameterByRefFlag = 1;
     internal const byte BinaryLiftedToNullFlag = 1;
+    internal const byte BinaryLiftedFlag = 2;
     internal const byte LoopHasBreakFlag = 1;
     internal const byte LoopHasContinueFlag = 2;
     internal const byte CatchHasVariableFlag = 1;
@@ -187,8 +188,22 @@ public partial struct ExprTree : IEquatable<ExprTree>
     internal const byte TryHasFinallyFlag = 2;
     internal const byte SwitchHasDefaultFlag = 1;
 
+    // Right-by-construction tree summary flags packed in the 4 bytes after RootIdx (zero ExprTree growth).
+    internal const ushort TreeFlagHasLambda = 1 << 0;
+    internal const ushort TreeFlagHasNestedLambda = 1 << 1;
+    internal const ushort TreeFlagHasControlFlow = 1 << 2; // Block, Try, Loop, Goto, Label, Invoke, Switch
+    internal const ushort TreeFlagHasUnsupported = 1 << 3; // Dynamic, RuntimeVariables, Extension, Quote
+    internal const ushort TreeFlagHasStringLengthFold = 1 << 4; // string.Length member access may fold a closure string constant
+    internal const ushort TreeFlagHasDupClosureConst = 1 << 5; // duplicate closure constant or cloned subtree
+    internal const ushort TreeFlagNeedsFullCollect = TreeFlagHasNestedLambda | TreeFlagHasControlFlow | TreeFlagHasUnsupported;
+
+    private static readonly PropertyInfo _stringLengthProperty = typeof(string).GetProperty(nameof(string.Length));
+
     /// <summary>Gets or sets the root node idx.</summary>
     public int RootIdx;
+
+    internal ushort _treeFlags;
+    internal ushort _paramDeclCount;
 
     /// <summary>Gets or sets the flat node storage.</summary>
     public SmallList<ExprNode, Stack32<ExprNode>, NoArrayPool<ExprNode>> Nodes;
@@ -196,10 +211,6 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Unique closure-bound constants, classified at Constant() (deduped by ref).
     /// Collect copies hits into the current lambda; do not dump this list into the root (nested would over-close).</summary>
     public SmallList<object, Stack16<object>, NoArrayPool<object>> ClosureConstants;
-
-    // Import-only identity maps (valid during FromSysExpr).
-    private SmallMap16<object, int, RefEq<object>> _parameterIds;
-    private SmallMap16<object, int, RefEq<object>> _labelIds;
 
     // todo: @perf how can we initialize Count to 1 to avoid the call?
     /// <summary>Index 0 is reserved as the absent-child sentinel used by <c>With*</c> helpers.</summary>
@@ -232,6 +243,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         // The id is the declaration index. The sentinel occupies 0, so count the node before AddNode claims it.
         EnsureIndexZeroSentinel();
+        ++_paramDeclCount;
         return ParameterWithId(type, name, checked((ushort)Nodes.Count));
     }
 
@@ -300,10 +312,15 @@ public partial struct ExprTree : IEquatable<ExprTree>
             return (ushort)idx;
         }
 
+        // Nullable value-type constant (e.g., Constant(42, typeof(int?))) can be emitted inline without closure.
+        var valueType = value.GetType();
+        if (type.IsValueType && (valueType.IsPrimitive || valueType.IsEnum || value is decimal))
+            return AddNode(ExpressionType.Constant, type, value);
+
         // ldstr / ldtoken / decimal — not closure. Non-interned strings, TypeDelegator, boxed identity go to ClosureConstants.
-        if (value is decimal ||
+        if (value is decimal && type.IsValueType ||
             value is string text && ReferenceEquals(string.IsInterned(text), text) ||
-            value is Type && value.GetType() == typeof(object).GetType())
+            value is Type && valueType == typeof(object).GetType())
             return AddNode(ExpressionType.Constant, type, value);
 
         return AddClosureConstant(value, type);
@@ -314,7 +331,14 @@ public partial struct ExprTree : IEquatable<ExprTree>
         var i = ClosureConstants.Count - 1;
         while (i != -1 && !ReferenceEquals(ClosureConstants.GetSurePresentRef(i), value))
             --i;
-        var cidx = i == -1 ? ClosureConstants.Add(value) : i;
+        int cidx;
+        if (i == -1)
+            cidx = ClosureConstants.Add(value);
+        else
+        {
+            cidx = i;
+            _treeFlags |= TreeFlagHasDupClosureConst;
+        }
         return AddNode(ExpressionType.Constant, type, ClosureConstantMarker, childIdx: checked((ushort)cidx));
     }
 
@@ -376,6 +400,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
         // Clone the child node that is already in some child chain (NextIdx != 0) or is parameter (we always split parameter definition - original and usage - clone).
         if (childRef.NextIdx != 0 || childRef.NodeType == ExpressionType.Parameter)
         {
+            if (childRef.NextIdx != 0 && ClosureConstants.Count != 0)
+                _treeFlags |= TreeFlagHasDupClosureConst;
             ExprNode childCopy = childRef;
             childRef = ref Nodes.AddDefaultAndGetRef(out var idx);
             childRef = childCopy;
@@ -511,22 +537,52 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds an array-bounds node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort NewArrayBounds(Type elementType, params ReadOnlySpan<ushort> bounds) =>
+#else
     public ushort NewArrayBounds(Type elementType, params ushort[] bounds) =>
-        WithChildren(ExpressionType.NewArrayBounds, elementType.MakeArrayType(), null, default, default, bounds);
+#endif
+        WithChildren(ExpressionType.NewArrayBounds, bounds.Length == 1 ? elementType.MakeArrayType() : elementType.MakeArrayType(bounds.Length), null, default, default, bounds);
 
     /// <summary>Adds an invocation node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Invoke(ushort expr, params ushort[] args) =>
-        WithOneOrMoreChildren(ExpressionType.Invoke, Nodes[expr].Type, null, default, default, expr, args);
+#if NET10_0_OR_GREATER
+    public ushort Invoke(ushort expr, params ReadOnlySpan<ushort> args)
+#else
+    public ushort Invoke(ushort expr, params ushort[] args)
+#endif
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        var targetType = Nodes[expr].Type;
+        var returnType = GetDelegateReturnType(targetType) ?? targetType;
+        return WithOneOrMoreChildren(ExpressionType.Invoke, returnType, null, default, default, expr, args);
+    }
+
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026", Justification = Trimming.Message)]
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2067", Justification = Trimming.Message)]
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2072", Justification = Trimming.Message)]
+    private static Type GetDelegateReturnType(Type targetType) =>
+        (targetType.FindDelegateInvokeMethod()
+            ?? targetType.FindExpressionCompileMethod()?.ReturnType.FindDelegateInvokeMethod())?.ReturnType;
 
     /// <summary>Adds a static-call node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort Call(MethodInfo method, params ReadOnlySpan<ushort> args) =>
+#else
     public ushort Call(MethodInfo method, params ushort[] args) =>
-        WithChildren(ExpressionType.Call, method.ReturnType, method, default, default, args);
+#endif
+        args.Length == 0
+            ? AddNode(ExpressionType.Call, method.ReturnType, method)
+            : WithChildren(ExpressionType.Call, method.ReturnType, method, default, default, args);
 
     /// <summary>Adds an instance-call node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort Call(ushort instance, MethodInfo method, params ReadOnlySpan<ushort> args) =>
+#else
     public ushort Call(ushort instance, MethodInfo method, params ushort[] args) =>
+#endif
         WithOneOrMoreChildren(ExpressionType.Call, method.ReturnType, method, default, default, instance, args);
 
     /// <summary>Adds a field or property access node.</summary>
@@ -539,8 +595,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <param name="member">The member to access.</param>
     /// <returns>The node index of the added member-access node.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort MakeMemberAccess(ushort instance, MemberInfo member) =>
-        WithOneChild(ExpressionType.MemberAccess, GetMemberType(member), member, default, default, instance);
+    public ushort MakeMemberAccess(ushort instance, MemberInfo member)
+    {
+        if (ReferenceEquals(member, _stringLengthProperty))
+            _treeFlags |= TreeFlagHasStringLengthFold;
+        return WithOneChild(ExpressionType.MemberAccess, GetMemberType(member), member, default, default, instance);
+    }
 
     /// <summary>Adds a field-access node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -550,6 +610,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Field(ushort instance, FieldInfo field) => MakeMemberAccess(instance, field);
 
+    /// <summary>Adds an instance field-access node by field name.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Field(ushort instance, string fieldName) =>
+        MakeMemberAccess(instance, Nodes[instance].Type.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new ArgumentException($"Field '{fieldName}' not found on type '{Nodes[instance].Type}'."));
+
     /// <summary>Adds a static property-access node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Property(PropertyInfo prop) => MakeMemberAccess(prop);
@@ -558,27 +624,93 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Property(ushort instance, PropertyInfo prop) => MakeMemberAccess(instance, prop);
 
+    /// <summary>Adds an instance property-access node by property name.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Property(ushort instance, string propertyName) =>
+        MakeMemberAccess(instance, Nodes[instance].Type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new ArgumentException($"Property '{propertyName}' not found on type '{Nodes[instance].Type}'."));
+
+    /// <summary>Adds an instance property or field access node by name.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort PropertyOrField(ushort instance, string name)
+    {
+        var t = Nodes[instance].Type;
+        var member = (MemberInfo)t.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? t.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new ArgumentException($"Property or field '{name}' not found on type '{t}'.");
+        return MakeMemberAccess(instance, member);
+    }
+
     /// <summary>Adds an indexed property-access node.</summary>
+#if NET10_0_OR_GREATER
+    public ushort Property(ushort instance, PropertyInfo prop, params ReadOnlySpan<ushort> args) =>
+        args.Length == 0
+            ? Property(instance, prop)
+            : WithOneOrMoreChildren(ExpressionType.Index, prop.PropertyType, prop, default, default, instance, args);
+
+    /// <summary>Adds an indexer node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MakeIndex(ushort instance, PropertyInfo indexer, params ReadOnlySpan<ushort> args) =>
+        indexer != null
+            ? WithOneOrMoreChildren(ExpressionType.Index, indexer.PropertyType, indexer, default, default, instance, args)
+            : ArrayAccess(instance, args);
+#else
     public ushort Property(ushort instance, PropertyInfo prop, params ushort[] args) =>
         args == null || args.Length == 0
             ? Property(instance, prop)
             : WithOneOrMoreChildren(ExpressionType.Index, prop.PropertyType, prop, default, default, instance, args);
 
+    /// <summary>Adds an indexer node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MakeIndex(ushort instance, PropertyInfo indexer, params ushort[] args) =>
+        indexer != null
+            ? WithOneOrMoreChildren(ExpressionType.Index, indexer.PropertyType, indexer, default, default, instance, args)
+            : ArrayAccess(instance, args);
+#endif
+
     /// <summary>Adds a binary node of the specified kind.</summary>
     public ushort MakeBinary(ExpressionType nodeType, ushort left, ushort right, bool isLiftedToNull = false,
-        MethodInfo method = null, ushort conversion = 0, Type type = null)
+        MethodInfo method = null, ushort conversion = 0, Type type = null, bool isLifted = false)
     {
         var leftType = Nodes[left].Type;
-        // Assign and the arithmetic ops both yield the left type, so they share the default arm.
-        var resultType = type ?? (method != null ? method.ReturnType : nodeType switch
+        var rightType = Nodes[right].Type;
+        byte flags = isLiftedToNull ? BinaryLiftedToNullFlag : (byte)0;
+        if (isLifted)
+            flags |= BinaryLiftedFlag;
+        else if (method != null && !isLiftedToNull && (Nullable.GetUnderlyingType(leftType) != null || Nullable.GetUnderlyingType(rightType) != null))
         {
-            ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
-                or ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.AndAlso or ExpressionType.OrElse => typeof(bool),
-            ExpressionType.ArrayIndex => leftType.GetElementType(),
-            _ => leftType
-        });
-        return WithThreeChildren(
-            nodeType, resultType, method, isLiftedToNull ? BinaryLiftedToNullFlag : (byte)0, default, left, right, conversion);
+            var pars = method.GetParameters();
+            if (pars.Length == 2 && (leftType != pars[0].ParameterType || rightType != pars[1].ParameterType))
+                flags |= BinaryLiftedFlag;
+        }
+        Type resultType = type;
+        if (resultType == null)
+        {
+            if (method != null)
+            {
+                resultType = isLiftedToNull && method.ReturnType.IsValueType && Nullable.GetUnderlyingType(method.ReturnType) == null
+                    ? typeof(Nullable<>).MakeGenericType(method.ReturnType)
+                    : method.ReturnType;
+            }
+            else if (nodeType == ExpressionType.Coalesce)
+            {
+                resultType = conversion != 0
+                    ? GetDelegateReturnType(Nodes[conversion].Type) ?? leftType
+                    : Nullable.GetUnderlyingType(leftType) == rightType ? rightType : leftType;
+            }
+            else
+            {
+                resultType = nodeType switch
+                {
+                    ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
+                        or ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.AndAlso or ExpressionType.OrElse
+                        => isLiftedToNull ? typeof(bool?) : typeof(bool),
+                    ExpressionType.ArrayIndex => leftType.GetElementType(),
+                    _ => leftType
+                };
+            }
+        }
+        return WithThreeChildren(nodeType, resultType, method, flags, default, left, right, conversion);
     }
 
     /// <summary>Adds a one-dimensional array index node.</summary>
@@ -586,6 +718,17 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort ArrayIndex(ushort array, ushort idx) => MakeBinary(ExpressionType.ArrayIndex, array, idx);
 
     /// <summary>Adds an array access node.</summary>
+#if NET10_0_OR_GREATER
+    public ushort ArrayAccess(ushort array, params ReadOnlySpan<ushort> idxs)
+    {
+        if (idxs.Length == 1)
+            return ArrayIndex(array, idxs[0]);
+        var elementType = Nodes[array].Type;
+        for (var i = 0; i < idxs.Length; ++i)
+            elementType = elementType.GetElementType();
+        return WithOneOrMoreChildren(ExpressionType.Index, elementType ?? typeof(object), null, default, default, array, idxs);
+    }
+#else
     public ushort ArrayAccess(ushort array, params ushort[] idxs)
     {
         if (idxs != null && idxs.Length == 1)
@@ -596,6 +739,47 @@ public partial struct ExprTree : IEquatable<ExprTree>
             elementType = elementType.GetElementType();
         return WithOneOrMoreChildren(ExpressionType.Index, elementType ?? typeof(object), null, default, default, array, idxs);
     }
+#endif
+
+    /// <summary>Adds an array-length node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ArrayLength(ushort array) =>
+        WithOneChild(ExpressionType.ArrayLength, typeof(int), null, default, default, array);
+
+    /// <summary>Adds a throw node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Throw(ushort value = 0, Type type = null) =>
+        value == 0
+            ? AddNode(ExpressionType.Throw, type ?? typeof(void))
+            : WithOneChild(ExpressionType.Throw, type ?? typeof(void), null, default, default, value);
+
+    /// <summary>Adds a rethrow node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Rethrow(Type type = null) => AddNode(ExpressionType.Throw, type ?? typeof(void));
+
+    /// <summary>Adds an increment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Increment(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.Increment, operand, method: method);
+
+    /// <summary>Adds a decrement node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Decrement(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.Decrement, operand, method: method);
+
+    /// <summary>Adds a pre-increment assign node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort PreIncrementAssign(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.PreIncrementAssign, operand, method: method);
+
+    /// <summary>Adds a post-increment assign node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort PostIncrementAssign(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.PostIncrementAssign, operand, method: method);
+
+    /// <summary>Adds a pre-decrement assign node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort PreDecrementAssign(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.PreDecrementAssign, operand, method: method);
+
+    /// <summary>Adds a post-decrement assign node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort PostDecrementAssign(ushort operand, MethodInfo method = null) => MakeUnary(ExpressionType.PostDecrementAssign, operand, method: method);
 
     /// <summary>Adds a conversion node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -679,38 +863,230 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Add(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Add, left, right, method: method);
 
+    /// <summary>Adds a checked addition node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort AddChecked(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.AddChecked, left, right, method: method);
+
+    /// <summary>Adds a subtraction node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Subtract(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Subtract, left, right, method: method);
+
+    /// <summary>Adds a checked subtraction node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort SubtractChecked(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.SubtractChecked, left, right, method: method);
+
+    /// <summary>Adds a multiplication node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Multiply(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Multiply, left, right, method: method);
+
+    /// <summary>Adds a checked multiplication node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MultiplyChecked(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.MultiplyChecked, left, right, method: method);
+
+    /// <summary>Adds a division node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Divide(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Divide, left, right, method: method);
+
+    /// <summary>Adds a modulo node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Modulo(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Modulo, left, right, method: method);
+
+    /// <summary>Adds a power node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Power(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Power, left, right, method: method);
+
+    /// <summary>Adds a bitwise/logical AND node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort And(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.And, left, right, method: method);
+
+    /// <summary>Adds a bitwise/logical OR node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Or(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Or, left, right, method: method);
+
+    /// <summary>Adds an XOR node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ExclusiveOr(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.ExclusiveOr, left, right, method: method);
+
+    /// <summary>Adds a left-shift node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort LeftShift(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.LeftShift, left, right, method: method);
+
+    /// <summary>Adds a right-shift node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort RightShift(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.RightShift, left, right, method: method);
+
+    /// <summary>Adds a short-circuiting AND node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort AndAlso(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.AndAlso, left, right, method: method);
+
+    /// <summary>Adds a short-circuiting OR node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort OrElse(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.OrElse, left, right, method: method);
+
+    /// <summary>Adds a null-coalescing node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Coalesce(ushort left, ushort right, ushort conversion = 0) => MakeBinary(ExpressionType.Coalesce, left, right, conversion: conversion);
+
     /// <summary>Adds an equality node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Equal(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.Equal, left, right, method: method);
+
+    /// <summary>Adds a non-equality node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort NotEqual(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.NotEqual, left, right, method: method);
+
+    /// <summary>Adds a less-than node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort LessThan(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.LessThan, left, right, method: method);
+
+    /// <summary>Adds a less-than-or-equal node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort LessThanOrEqual(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.LessThanOrEqual, left, right, method: method);
+
+    /// <summary>Adds a greater-than node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort GreaterThan(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.GreaterThan, left, right, method: method);
+
+    /// <summary>Adds a greater-than-or-equal node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort GreaterThanOrEqual(ushort left, ushort right, MethodInfo method = null) => MakeBinary(ExpressionType.GreaterThanOrEqual, left, right, method: method);
+
+    /// <summary>Adds a reference-equality node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ReferenceEqual(ushort left, ushort right) => MakeBinary(ExpressionType.Equal, left, right);
+
+    /// <summary>Adds a reference-inequality node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ReferenceNotEqual(ushort left, ushort right) => MakeBinary(ExpressionType.NotEqual, left, right);
+
+    /// <summary>Adds a compound addition-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort AddAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.AddAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a checked compound addition-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort AddAssignChecked(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.AddAssignChecked, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound subtraction-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort SubtractAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.SubtractAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a checked compound subtraction-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort SubtractAssignChecked(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.SubtractAssignChecked, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound multiplication-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MultiplyAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.MultiplyAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a checked compound multiplication-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort MultiplyAssignChecked(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.MultiplyAssignChecked, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound division-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort DivideAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.DivideAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound modulo-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ModuloAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.ModuloAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound power-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort PowerAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.PowerAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound AND-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort AndAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.AndAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound OR-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort OrAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.OrAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound XOR-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ExclusiveOrAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.ExclusiveOrAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound left-shift-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort LeftShiftAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.LeftShiftAssign, left, right, method: method, conversion: conversion);
+
+    /// <summary>Adds a compound right-shift-assignment node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort RightShiftAssign(ushort left, ushort right, MethodInfo method = null, ushort conversion = 0) => MakeBinary(ExpressionType.RightShiftAssign, left, right, method: method, conversion: conversion);
 
     /// <summary>Adds a conditional node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Condition(ushort test, ushort ifTrue, ushort ifFalse, Type type = null) =>
         WithThreeChildren(ExpressionType.Conditional, type ?? Nodes[ifTrue].Type, null, default, default, test, ifTrue, ifFalse);
 
+    /// <summary>Adds a void if-then conditional node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort IfThen(ushort test, ushort ifTrue) =>
+        Condition(test, ifTrue, Default(typeof(void)), typeof(void));
+
+    /// <summary>Adds a void if-then-else conditional node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort IfThenElse(ushort test, ushort ifTrue, ushort ifFalse) =>
+        Condition(test, ifTrue, ifFalse, typeof(void));
+
     /// <summary>Block layout: first child = BlockExprs sub-node (expression list);
     /// optional following siblings = variable declarations. </summary>
-    public ushort Block(Type type, ushort[] vars, params ushort[] exprs)
+#if NET10_0_OR_GREATER
+    public ushort Block(Type type, ReadOnlySpan<ushort> vars, params ReadOnlySpan<ushort> exprs)
     {
-        if (exprs == null || exprs.Length == 0)
+        if (exprs.Length == 0)
             throw new ArgumentException("Block should contain at least one expression.", nameof(exprs));
 
+        _treeFlags |= TreeFlagHasControlFlow;
         var exprsSubNode = WithChildren(ExpressionType.Block, null, null, default, ExprNodeKind.BlockExprs, exprs);
 
         type ??= Nodes[exprs[exprs.Length - 1]].Type;
         return WithOneOrMoreChildren(ExpressionType.Block, type, null, default, default, exprsSubNode, vars);
     }
 
-    // todo: @perf for params use Span on the supported targets here and in other places
+    /// <summary>Adds a block node without explicit variables.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Block(params ReadOnlySpan<ushort> exprs) =>
+        Block(null, ReadOnlySpan<ushort>.Empty, exprs);
+
+    /// <summary>Adds a typed block node without explicit variables.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Block(Type type, params ReadOnlySpan<ushort> exprs) =>
+        Block(type, ReadOnlySpan<ushort>.Empty, exprs);
+
+    /// <summary>Adds a block whose variables are the first argument, matching <c>Expression.Block(variables, expressions)</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Block(ReadOnlySpan<ushort> vars, params ReadOnlySpan<ushort> exprs) =>
+        Block(null, vars, exprs);
+#else
+    public ushort Block(Type type, ushort[] vars, params ushort[] exprs)
+    {
+        if (exprs == null || exprs.Length == 0)
+            throw new ArgumentException("Block should contain at least one expression.", nameof(exprs));
+
+        _treeFlags |= TreeFlagHasControlFlow;
+        var exprsSubNode = WithChildren(ExpressionType.Block, null, null, default, ExprNodeKind.BlockExprs, exprs);
+
+        type ??= Nodes[exprs[exprs.Length - 1]].Type;
+        return WithOneOrMoreChildren(ExpressionType.Block, type, null, default, default, exprsSubNode, vars);
+    }
+
     /// <summary>Adds a block node without explicit variables.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Block(params ushort[] exprs) =>
         Block(null, null, exprs);
 
+    /// <summary>Adds a typed block node without explicit variables.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Block(Type type, params ushort[] exprs) =>
+        Block(type, null, exprs);
+
     /// <summary>Adds a block whose variables are the first argument, matching <c>Expression.Block(variables, expressions)</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Block(ushort[] vars, params ushort[] exprs) =>
         Block(null, vars, exprs);
+#endif
 
     /// <summary>Adds a lambda node. Layout: body then parameters.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -722,6 +1098,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         pars ??= Array.Empty<ushort>();
 #endif
+        _treeFlags |= (_treeFlags & TreeFlagHasLambda) != 0 ? TreeFlagHasNestedLambda : TreeFlagHasLambda;
         EnsureIndexZeroSentinel();
         ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var idx);
         ExprNode.Set(ref lambdaRef, ExpressionType.Lambda, delegateType);
@@ -782,16 +1159,28 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a nested member-binding node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort MemberBind(MemberInfo member, params ReadOnlySpan<ushort> bindings) =>
+#else
     public ushort MemberBind(MemberInfo member, params ushort[] bindings) =>
+#endif
         WithChildren(default, GetMemberType(member), member, default, ExprNodeKind.MemberMemberBinding, bindings);
 
     /// <summary>Adds an element-initializer node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort ElementInit(MethodInfo addMethod, params ReadOnlySpan<ushort> args) =>
+#else
     public ushort ElementInit(MethodInfo addMethod, params ushort[] args) =>
+#endif
         WithChildren(default, addMethod.DeclaringType, addMethod, default, ExprNodeKind.ElementInit, args);
 
     /// <summary>Adds a list-binding node.</summary>
+#if NET10_0_OR_GREATER
+    public ushort ListBind(MemberInfo member, params ReadOnlySpan<ushort> initializers) =>
+#else
     public ushort ListBind(MemberInfo member, params ushort[] initializers) =>
+#endif
         WithChildren(default, GetMemberType(member), member, default, ExprNodeKind.MemberListBinding, initializers);
 
     /// <summary>Adds a member-init node.</summary>
@@ -805,7 +1194,11 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a list-init node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET10_0_OR_GREATER
+    public ushort ListInit(ushort @new, params ReadOnlySpan<ushort> initializers) =>
+#else
     public ushort ListInit(ushort @new, params ushort[] initializers) =>
+#endif
         WithOneOrMoreChildren(ExpressionType.ListInit, Nodes[@new].Type, null, default, default, @new, initializers);
 
     /// <summary>Adds a label-target node with its own declaration index as stable identity in <see cref="ExprNode.ChildIdx"/>.</summary>
@@ -822,15 +1215,19 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a label-expression node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Label(ushort target, ushort defaultValue = 0) =>
-        defaultValue == 0
+    public ushort Label(ushort target, ushort defaultValue = 0)
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        return defaultValue == 0
             ? WithOneChild(ExpressionType.Label, Nodes[target].Type, null, default, default, target)
             : WithTwoChildren(ExpressionType.Label, Nodes[target].Type, null, default, default, target, defaultValue);
+    }
 
     /// <summary>Adds a goto-family node. Kind is stored in flags.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort MakeGoto(GotoExpressionKind gotoKind, ushort target, ushort value = 0, Type type = null)
     {
+        _treeFlags |= TreeFlagHasControlFlow;
         var resultType = type ?? (value != 0 ? Nodes[value].Type : typeof(void));
         return WithTwoChildren(ExpressionType.Goto, resultType, null, (byte)gotoKind, default, target, value);
     }
@@ -841,33 +1238,72 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a return node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort Return(ushort target, ushort value) => MakeGoto(GotoExpressionKind.Return, target, value, Nodes[value].Type);
+    public ushort Return(ushort target, ushort value = 0, Type type = null) => MakeGoto(GotoExpressionKind.Return, target, value, type);
+
+    /// <summary>Adds a break node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Break(ushort target, ushort value = 0, Type type = null) => MakeGoto(GotoExpressionKind.Break, target, value, type);
+
+    /// <summary>Adds a continue node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Continue(ushort target, Type type = null) => MakeGoto(GotoExpressionKind.Continue, target, 0, type);
 
     /// <summary>Adds a loop node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Loop(ushort body, ushort @break = 0, ushort @continue = 0)
     {
+        _treeFlags |= TreeFlagHasControlFlow;
         byte flags = 0;
         if (@break != 0) flags |= LoopHasBreakFlag;
         if (@continue != 0) flags |= LoopHasContinueFlag;
-        return WithThreeChildren(ExpressionType.Loop, typeof(void), null, flags, default, body, @break, @continue);
+        return WithThreeChildren(ExpressionType.Loop, @break != 0 ? Nodes[@break].Type : typeof(void), null, flags, default, body, @break, @continue);
     }
 
-    // @perf use params ReadOnlySpan
-    /// <summary>Adds a switch-case node. Layout: test values then body.</summary>
+    /// <summary>Adds a switch-case node. Layout: test values then body (zero temp-array allocation).</summary>
+#if NET10_0_OR_GREATER
+    public ushort SwitchCase(ushort body, params ReadOnlySpan<ushort> testValues)
+    {
+#else
     public ushort SwitchCase(ushort body, params ushort[] testValues)
     {
-        if (testValues == null || testValues.Length == 0)
-            return WithChildren(default, null, null, default, ExprNodeKind.SwitchCase, body);
-        var children = new ushort[testValues.Length + 1];
-        Array.Copy(testValues, children, testValues.Length);
-        children[testValues.Length] = body;
-        return WithChildren(default, null, null, default, ExprNodeKind.SwitchCase, children);
+        testValues ??= Array.Empty<ushort>();
+#endif
+        var ownerIdx = AddNode(default, null, null, default, ExprNodeKind.SwitchCase);
+        ushort first = 0, prev = 0, count = 0;
+        for (var i = 0; i < testValues.Length; ++i)
+            AppendPreparedChild(MayBeCloneChildForOwner(testValues[i], ownerIdx), ref first, ref prev, ref count);
+        AppendPreparedChild(MayBeCloneChildForOwner(body, ownerIdx), ref first, ref prev, ref count);
+        Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
+        return ownerIdx;
     }
 
     /// <summary>Adds a switch node. Layout: switchValue, optional defaultBody, optional SwitchCases group.</summary>
+#if NET10_0_OR_GREATER
+    public ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ReadOnlySpan<ushort> cases)
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        var casesIdx = cases.Length == 0
+            ? (ushort)0
+            : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
+        return WithThreeChildren(ExpressionType.Switch, type, comparison, defaultBody != 0 ? SwitchHasDefaultFlag : (byte)0, default, switchValue, defaultBody, casesIdx);
+    }
+
+    /// <summary>Adds a switch node without an explicit default case or comparer.</summary>
+    public ushort Switch(ushort switchValue, params ReadOnlySpan<ushort> cases)
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        var type = Nodes[switchValue].Type;
+        var casesIdx = cases.Length == 0
+            ? (ushort)0
+            : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
+        return casesIdx == 0
+            ? WithOneChild(ExpressionType.Switch, type, null, default, default, switchValue)
+            : WithTwoChildren(ExpressionType.Switch, type, null, default, default, switchValue, casesIdx);
+    }
+#else
     public ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ushort[] cases)
     {
+        _treeFlags |= TreeFlagHasControlFlow;
         var casesIdx = cases == null || cases.Length == 0
             ? (ushort)0
             : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
@@ -877,6 +1313,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a switch node without an explicit default case or comparer.</summary>
     public ushort Switch(ushort switchValue, params ushort[] cases)
     {
+        _treeFlags |= TreeFlagHasControlFlow;
         var type = Nodes[switchValue].Type;
         var casesIdx = cases == null || cases.Length == 0
             ? (ushort)0
@@ -885,6 +1322,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             ? WithOneChild(ExpressionType.Switch, type, null, default, default, switchValue)
             : WithTwoChildren(ExpressionType.Switch, type, null, default, default, switchValue, casesIdx);
     }
+#endif
 
     /// <summary>Adds a catch block with an exception variable. Layout: variable, body [, filter].</summary>
     public ushort Catch(ushort variable, ushort body) =>
@@ -910,30 +1348,47 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     /// <summary>Adds a try/catch node. Layout: body, handlers…</summary>
-    public ushort TryCatch(ushort body, params ushort[] handlers) =>
-        WithOneOrMoreChildren(ExpressionType.Try, Nodes[body].Type, null, default, default, body, handlers);
+#if NET10_0_OR_GREATER
+    public ushort TryCatch(ushort body, params ReadOnlySpan<ushort> handlers)
+#else
+    public ushort TryCatch(ushort body, params ushort[] handlers)
+#endif
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        return WithOneOrMoreChildren(ExpressionType.Try, Nodes[body].Type, null, default, default, body, handlers);
+    }
 
     /// <summary>Adds a try/finally node.</summary>
-    public ushort TryFinally(ushort body, ushort @finally) =>
-        WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryHasFinallyFlag, default, body, @finally);
+    public ushort TryFinally(ushort body, ushort @finally)
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        return WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryHasFinallyFlag, default, body, @finally);
+    }
 
     /// <summary>Adds a try/fault node.</summary>
-    public ushort TryFault(ushort body, ushort fault) =>
-        WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryFaultFlag, default, body, fault);
+    public ushort TryFault(ushort body, ushort fault)
+    {
+        _treeFlags |= TreeFlagHasControlFlow;
+        return WithTwoChildren(ExpressionType.Try, Nodes[body].Type, null, TryFaultFlag, default, body, fault);
+    }
 
     /// <summary>Adds a try node with optional finally block and catch handlers. Layout: body, finally, handlers…</summary>
+#if NET10_0_OR_GREATER
+    public ushort TryCatchFinally(ushort body, ushort @finally, params ReadOnlySpan<ushort> handlers)
+    {
+#else
     public ushort TryCatchFinally(ushort body, ushort @finally, params ushort[] handlers)
     {
+        handlers ??= Array.Empty<ushort>();
+#endif
+        _treeFlags |= TreeFlagHasControlFlow;
         var ownerIdx = AddNode(ExpressionType.Try, Nodes[body].Type, null, TryHasFinallyFlag);
         ushort first = 0, prev = 0, count = 0;
 
         AppendPreparedChild(MayBeCloneChildForOwner(body, ownerIdx), ref first, ref prev, ref count);
         AppendPreparedChild(MayBeCloneChildForOwner(@finally, ownerIdx), ref first, ref prev, ref count);
-        if (handlers != null)
-        {
-            for (var i = 0; i < handlers.Length; ++i)
-                AppendPreparedChild(MayBeCloneChildForOwner(handlers[i], ownerIdx), ref first, ref prev, ref count);
-        }
+        for (var i = 0; i < handlers.Length; ++i)
+            AppendPreparedChild(MayBeCloneChildForOwner(handlers[i], ownerIdx), ref first, ref prev, ref count);
 
         Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(count, first);
         return ownerIdx;
@@ -950,15 +1405,27 @@ public partial struct ExprTree : IEquatable<ExprTree>
         WithOneChild(ExpressionType.TypeEqual, typeof(bool), type, default, default, expr);
 
     /// <summary>Adds a dynamic-expression node. Delegate type stored as ObjectReference first child.</summary>
+#if NET10_0_OR_GREATER
+    public ushort Dynamic(Type delegateType, CallSiteBinder binder, params ReadOnlySpan<ushort> args)
+#else
     public ushort Dynamic(Type delegateType, CallSiteBinder binder, params ushort[] args)
+#endif
     {
+        _treeFlags |= TreeFlagHasUnsupported;
         var delRef = AddNode(ExpressionType.Extension, typeof(Type), delegateType, 0, ExprNodeKind.ObjectReference);
         return WithOneOrMoreChildren(ExpressionType.Dynamic, typeof(object), binder, default, default, delRef, args);
     }
 
     /// <summary>Adds a runtime-variables node.</summary>
-    public ushort RuntimeVariables(params ushort[] vars) =>
-        WithChildren(ExpressionType.RuntimeVariables, typeof(IRuntimeVariables), null, default, default, vars);
+#if NET10_0_OR_GREATER
+    public ushort RuntimeVariables(params ReadOnlySpan<ushort> vars)
+#else
+    public ushort RuntimeVariables(params ushort[] vars)
+#endif
+    {
+        _treeFlags |= TreeFlagHasUnsupported;
+        return WithChildren(ExpressionType.RuntimeVariables, typeof(IRuntimeVariables), null, default, default, vars);
+    }
 
     /// <summary>Adds a debug-info node. Line/column pairs stored as UInt16Pair children.</summary>
     public ushort DebugInfo(string fileName, int startLine, int startColumn, int endLine, int endColumn)
@@ -974,295 +1441,314 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [RequiresUnreferencedCode(Trimming.Message)]
     public ushort FromSysExpr(SysExpr expr)
     {
-        _parameterIds = default;
-        _labelIds = default;
-        RootIdx = AddSysExpression(expr);
+        var importer = new SysExprImporter(ref this);
+        RootIdx = importer.Add(expr);
         return (ushort)RootIdx;
     }
 
-    [RequiresUnreferencedCode(Trimming.Message)]
-    private ushort AddSysExpression(SysExpr expr)
+    // Stack-local importer keeps parameter/label identity maps off ExprTree (~540 bytes smaller per ExprTree).
+    private ref struct SysExprImporter
     {
-        switch (expr.NodeType)
+        private ref ExprTree _tree;
+        private SmallMap16<object, int, RefEq<object>> _parameterIds;
+        private SmallMap16<object, int, RefEq<object>> _labelIds;
+
+        public SysExprImporter(ref ExprTree tree)
         {
-            case ExpressionType.Constant:
-                return Constant(((ConstantExpression)expr).Value, expr.Type);
+            _tree = ref tree;
+            _parameterIds = default;
+            _labelIds = default;
+        }
 
-            case ExpressionType.Default:
-                return Default(expr.Type);
+        [RequiresUnreferencedCode(Trimming.Message)]
+        public ushort Add(SysExpr expr)
+        {
+            switch (expr.NodeType)
+            {
+                case ExpressionType.Constant:
+                    return _tree.Constant(((ConstantExpression)expr).Value, expr.Type);
 
-            case ExpressionType.Parameter:
-                {
-                    var parameter = (SysParameterExpression)expr;
-                    ref var declId = ref _parameterIds.Map.AddOrGetValueRef(parameter, out var found);
-                    if (!found)
+                case ExpressionType.Default:
+                    return _tree.Default(expr.Type);
+
+                case ExpressionType.Parameter:
                     {
-                        EnsureIndexZeroSentinel();
-                        declId = checked((ushort)Nodes.Count);
+                        var parameter = (SysParameterExpression)expr;
+                        ref var declId = ref _parameterIds.Map.AddOrGetValueRef(parameter, out var found);
+                        if (!found)
+                        {
+                            _tree.EnsureIndexZeroSentinel();
+                            ++_tree._paramDeclCount;
+                            declId = checked((ushort)_tree.Nodes.Count);
+                        }
+                        return _tree.ParameterWithId(parameter.Type, parameter.Name, checked((ushort)declId), parameter.IsByRef);
                     }
-                    return ParameterWithId(parameter.Type, parameter.Name, checked((ushort)declId), parameter.IsByRef);
-                }
-            case ExpressionType.Lambda:
-                {
-                    var lambda = (LambdaExpression)expr;
-                    var pars = new ushort[lambda.Parameters.Count];
-                    for (var i = 0; i < pars.Length; ++i)
-                        pars[i] = AddSysExpression(lambda.Parameters[i]);
-                    return Lambda(expr.Type, AddSysExpression(lambda.Body), pars);
-                }
-            case ExpressionType.Block:
-                {
-                    var block = (BlockExpression)expr;
-                    ushort[] vars = null;
-                    if (block.Variables.Count != 0)
+                case ExpressionType.Lambda:
                     {
-                        vars = new ushort[block.Variables.Count];
+                        var lambda = (LambdaExpression)expr;
+                        var pars = new ushort[lambda.Parameters.Count];
+                        for (var i = 0; i < pars.Length; ++i)
+                            pars[i] = Add(lambda.Parameters[i]);
+                        return _tree.Lambda(expr.Type, Add(lambda.Body), pars);
+                    }
+                case ExpressionType.Block:
+                    {
+                        var block = (BlockExpression)expr;
+                        ushort[] vars = null;
+                        if (block.Variables.Count != 0)
+                        {
+                            vars = new ushort[block.Variables.Count];
+                            for (var i = 0; i < vars.Length; ++i)
+                                vars[i] = Add(block.Variables[i]);
+                        }
+                        var exprs = new ushort[block.Expressions.Count];
+                        for (var i = 0; i < exprs.Length; ++i)
+                            exprs[i] = Add(block.Expressions[i]);
+                        return _tree.Block(expr.Type, vars, exprs);
+                    }
+                case ExpressionType.MemberAccess:
+                    {
+                        var member = (MemberExpression)expr;
+                        return member.Expression != null
+                            ? _tree.MakeMemberAccess(Add(member.Expression), member.Member)
+                            : _tree.MakeMemberAccess(member.Member);
+                    }
+                case ExpressionType.Call:
+                    {
+                        var call = (MethodCallExpression)expr;
+                        var args = new ushort[call.Arguments.Count];
+                        for (var i = 0; i < args.Length; ++i)
+                            args[i] = Add(call.Arguments[i]);
+                        return call.Object != null
+                            ? _tree.Call(Add(call.Object), call.Method, args)
+                            : _tree.Call(call.Method, args);
+                    }
+                case ExpressionType.New:
+                    {
+                        var @new = (NewExpression)expr;
+                        if (@new.Constructor == null)
+                            return _tree.New(expr.Type);
+                        if (@new.Arguments.Count == 0)
+                            return _tree.New(@new.Constructor);
+                        var args = new ushort[@new.Arguments.Count];
+                        for (var i = 0; i < args.Length; ++i)
+                            args[i] = Add(@new.Arguments[i]);
+                        return _tree.New(@new.Constructor, args);
+                    }
+                case ExpressionType.NewArrayInit:
+                case ExpressionType.NewArrayBounds:
+                    {
+                        var array = (NewArrayExpression)expr;
+                        var items = new ushort[array.Expressions.Count];
+                        for (var i = 0; i < items.Length; ++i)
+                            items[i] = Add(array.Expressions[i]);
+                        return expr.NodeType == ExpressionType.NewArrayInit
+                            ? _tree.NewArrayInit(expr.Type.GetElementType(), items)
+                            : _tree.NewArrayBounds(expr.Type.GetElementType(), items);
+                    }
+                case ExpressionType.Invoke:
+                    {
+                        var invoke = (InvocationExpression)expr;
+                        var args = new ushort[invoke.Arguments.Count];
+                        for (var i = 0; i < args.Length; ++i)
+                            args[i] = Add(invoke.Arguments[i]);
+                        return _tree.Invoke(Add(invoke.Expression), args);
+                    }
+                case ExpressionType.Index:
+                    {
+                        var indexExpr = (IndexExpression)expr;
+                        var args = new ushort[indexExpr.Arguments.Count];
+                        for (var i = 0; i < args.Length; ++i)
+                            args[i] = Add(indexExpr.Arguments[i]);
+                        var instance = indexExpr.Object != null ? Add(indexExpr.Object) : (ushort)0;
+                        return indexExpr.Indexer != null
+                            ? _tree.Property(instance, indexExpr.Indexer, args)
+                            : _tree.ArrayAccess(instance, args);
+                    }
+                case ExpressionType.Conditional:
+                    {
+                        var conditional = (ConditionalExpression)expr;
+                        return _tree.Condition(
+                            Add(conditional.Test),
+                            Add(conditional.IfTrue),
+                            Add(conditional.IfFalse),
+                            expr.Type);
+                    }
+                case ExpressionType.Loop:
+                    {
+                        var loop = (LoopExpression)expr;
+                        return _tree.Loop(
+                            Add(loop.Body),
+                            loop.BreakLabel != null ? AddLabelTarget(loop.BreakLabel) : (ushort)0,
+                            loop.ContinueLabel != null ? AddLabelTarget(loop.ContinueLabel) : (ushort)0);
+                    }
+                case ExpressionType.Goto:
+                    {
+                        var @goto = (GotoExpression)expr;
+                        return _tree.MakeGoto(@goto.Kind, AddLabelTarget(@goto.Target),
+                            @goto.Value != null ? Add(@goto.Value) : (ushort)0, expr.Type);
+                    }
+                case ExpressionType.Label:
+                    {
+                        var label = (LabelExpression)expr;
+                        return _tree.Label(AddLabelTarget(label.Target),
+                            label.DefaultValue != null ? Add(label.DefaultValue) : (ushort)0);
+                    }
+                case ExpressionType.Switch:
+                    {
+                        var @switch = (SwitchExpression)expr;
+                        var cases = new ushort[@switch.Cases.Count];
+                        for (var i = 0; i < cases.Length; ++i)
+                        {
+                            var sc = @switch.Cases[i];
+                            var tests = new ushort[sc.TestValues.Count];
+                            for (var t = 0; t < tests.Length; ++t)
+                                tests[t] = Add(sc.TestValues[t]);
+                            cases[i] = _tree.SwitchCase(Add(sc.Body), tests);
+                        }
+                        return _tree.Switch(expr.Type, Add(@switch.SwitchValue),
+                            @switch.DefaultBody != null ? Add(@switch.DefaultBody) : (ushort)0,
+                            @switch.Comparison, cases);
+                    }
+                case ExpressionType.Try:
+                    {
+                        var @try = (TryExpression)expr;
+                        if (@try.Fault != null)
+                            return _tree.TryFault(Add(@try.Body), Add(@try.Fault));
+
+                        var handlers = new ushort[@try.Handlers.Count];
+                        for (var i = 0; i < handlers.Length; ++i)
+                        {
+                            var h = @try.Handlers[i];
+                            var variable = h.Variable != null ? Add(h.Variable) : (ushort)0;
+                            var filter = h.Filter != null ? Add(h.Filter) : (ushort)0;
+                            handlers[i] = _tree.MakeCatchBlock(h.Test, variable, Add(h.Body), filter);
+                        }
+
+                        if (@try.Finally != null)
+                            return handlers.Length != 0
+                                ? _tree.TryCatchFinally(Add(@try.Body), Add(@try.Finally), handlers)
+                                : _tree.TryFinally(Add(@try.Body), Add(@try.Finally));
+
+                        return _tree.TryCatch(Add(@try.Body), handlers);
+                    }
+                case ExpressionType.MemberInit:
+                    {
+                        var memberInit = (MemberInitExpression)expr;
+                        var bindings = new ushort[memberInit.Bindings.Count];
+                        for (var i = 0; i < bindings.Length; ++i)
+                            bindings[i] = AddMemberBinding(memberInit.Bindings[i]);
+                        return _tree.MemberInit(Add(memberInit.NewExpression), bindings);
+                    }
+                case ExpressionType.ListInit:
+                    {
+                        var listInit = (ListInitExpression)expr;
+                        var inits = new ushort[listInit.Initializers.Count];
+                        for (var i = 0; i < inits.Length; ++i)
+                            inits[i] = AddElementInit(listInit.Initializers[i]);
+                        return _tree.ListInit(Add(listInit.NewExpression), inits);
+                    }
+                case ExpressionType.TypeIs:
+                    {
+                        var typeBinary = (TypeBinaryExpression)expr;
+                        return _tree.TypeIs(Add(typeBinary.Expression), typeBinary.TypeOperand);
+                    }
+                case ExpressionType.TypeEqual:
+                    {
+                        var typeBinary = (TypeBinaryExpression)expr;
+                        return _tree.TypeEqual(Add(typeBinary.Expression), typeBinary.TypeOperand);
+                    }
+                case ExpressionType.Throw:
+                    {
+                        var throwUnary = (UnaryExpression)expr;
+                        return _tree.Throw(throwUnary.Operand != null ? Add(throwUnary.Operand) : (ushort)0, expr.Type);
+                    }
+                case ExpressionType.Dynamic:
+                    {
+                        var dynamic = (DynamicExpression)expr;
+                        var args = new ushort[dynamic.Arguments.Count];
+                        for (var i = 0; i < args.Length; ++i)
+                            args[i] = Add(dynamic.Arguments[i]);
+                        return _tree.Dynamic(dynamic.DelegateType, dynamic.Binder, args);
+                    }
+                case ExpressionType.RuntimeVariables:
+                    {
+                        var runtime = (RuntimeVariablesExpression)expr;
+                        var vars = new ushort[runtime.Variables.Count];
                         for (var i = 0; i < vars.Length; ++i)
-                            vars[i] = AddSysExpression(block.Variables[i]);
+                            vars[i] = Add(runtime.Variables[i]);
+                        return _tree.RuntimeVariables(vars);
                     }
-                    var exprs = new ushort[block.Expressions.Count];
-                    for (var i = 0; i < exprs.Length; ++i)
-                        exprs[i] = AddSysExpression(block.Expressions[i]);
-                    return Block(expr.Type, vars, exprs);
-                }
-            case ExpressionType.MemberAccess:
-                {
-                    var member = (MemberExpression)expr;
-                    return member.Expression != null
-                        ? MakeMemberAccess(AddSysExpression(member.Expression), member.Member)
-                        : MakeMemberAccess(member.Member);
-                }
-            case ExpressionType.Call:
-                {
-                    var call = (MethodCallExpression)expr;
-                    var args = new ushort[call.Arguments.Count];
-                    for (var i = 0; i < args.Length; ++i)
-                        args[i] = AddSysExpression(call.Arguments[i]);
-                    return call.Object != null
-                        ? Call(AddSysExpression(call.Object), call.Method, args)
-                        : Call(call.Method, args);
-                }
-            case ExpressionType.New:
-                {
-                    var @new = (NewExpression)expr;
-                    if (@new.Constructor == null)
-                        return New(expr.Type);
-                    if (@new.Arguments.Count == 0)
-                        return New(@new.Constructor);
-                    var args = new ushort[@new.Arguments.Count];
-                    for (var i = 0; i < args.Length; ++i)
-                        args[i] = AddSysExpression(@new.Arguments[i]);
-                    return New(@new.Constructor, args);
-                }
-            case ExpressionType.NewArrayInit:
-            case ExpressionType.NewArrayBounds:
-                {
-                    var array = (NewArrayExpression)expr;
-                    var items = new ushort[array.Expressions.Count];
-                    for (var i = 0; i < items.Length; ++i)
-                        items[i] = AddSysExpression(array.Expressions[i]);
-                    return expr.NodeType == ExpressionType.NewArrayInit
-                        ? NewArrayInit(expr.Type.GetElementType(), items)
-                        : NewArrayBounds(expr.Type.GetElementType(), items);
-                }
-            case ExpressionType.Invoke:
-                {
-                    var invoke = (InvocationExpression)expr;
-                    var args = new ushort[invoke.Arguments.Count];
-                    for (var i = 0; i < args.Length; ++i)
-                        args[i] = AddSysExpression(invoke.Arguments[i]);
-                    return Invoke(AddSysExpression(invoke.Expression), args);
-                }
-            case ExpressionType.Index:
-                {
-                    var indexExpr = (IndexExpression)expr;
-                    var args = new ushort[indexExpr.Arguments.Count];
-                    for (var i = 0; i < args.Length; ++i)
-                        args[i] = AddSysExpression(indexExpr.Arguments[i]);
-                    var instance = indexExpr.Object != null ? AddSysExpression(indexExpr.Object) : (ushort)0;
-                    return indexExpr.Indexer != null
-                        ? Property(instance, indexExpr.Indexer, args)
-                        : ArrayAccess(instance, args);
-                }
-            case ExpressionType.Conditional:
-                {
-                    var conditional = (ConditionalExpression)expr;
-                    return Condition(
-                        AddSysExpression(conditional.Test),
-                        AddSysExpression(conditional.IfTrue),
-                        AddSysExpression(conditional.IfFalse),
-                        expr.Type);
-                }
-            case ExpressionType.Loop:
-                {
-                    var loop = (LoopExpression)expr;
-                    return Loop(
-                        AddSysExpression(loop.Body),
-                        loop.BreakLabel != null ? AddSysLabelTarget(loop.BreakLabel) : (ushort)0,
-                        loop.ContinueLabel != null ? AddSysLabelTarget(loop.ContinueLabel) : (ushort)0);
-                }
-            case ExpressionType.Goto:
-                {
-                    var @goto = (GotoExpression)expr;
-                    return MakeGoto(@goto.Kind, AddSysLabelTarget(@goto.Target),
-                        @goto.Value != null ? AddSysExpression(@goto.Value) : (ushort)0, expr.Type);
-                }
-            case ExpressionType.Label:
-                {
-                    var label = (LabelExpression)expr;
-                    return Label(AddSysLabelTarget(label.Target),
-                        label.DefaultValue != null ? AddSysExpression(label.DefaultValue) : (ushort)0);
-                }
-            case ExpressionType.Switch:
-                {
-                    var @switch = (SwitchExpression)expr;
-                    var cases = new ushort[@switch.Cases.Count];
-                    for (var i = 0; i < cases.Length; ++i)
+                case ExpressionType.DebugInfo:
                     {
-                        var sc = @switch.Cases[i];
-                        var tests = new ushort[sc.TestValues.Count];
-                        for (var t = 0; t < tests.Length; ++t)
-                            tests[t] = AddSysExpression(sc.TestValues[t]);
-                        cases[i] = SwitchCase(AddSysExpression(sc.Body), tests);
+                        var debug = (DebugInfoExpression)expr;
+                        return _tree.DebugInfo(debug.Document.FileName, debug.StartLine, debug.StartColumn, debug.EndLine, debug.EndColumn);
                     }
-                    return Switch(expr.Type, AddSysExpression(@switch.SwitchValue),
-                        @switch.DefaultBody != null ? AddSysExpression(@switch.DefaultBody) : (ushort)0,
-                        @switch.Comparison, cases);
-                }
-            case ExpressionType.Try:
-                {
-                    var @try = (TryExpression)expr;
-                    if (@try.Fault != null)
-                        return TryFault(AddSysExpression(@try.Body), AddSysExpression(@try.Fault));
+                default:
+                    if (expr is UnaryExpression unary)
+                        return _tree.MakeUnary(expr.NodeType, Add(unary.Operand), expr.Type, unary.Method);
 
-                    var handlers = new ushort[@try.Handlers.Count];
-                    for (var i = 0; i < handlers.Length; ++i)
+                    if (expr is BinaryExpression binary)
+                        return _tree.MakeBinary(expr.NodeType,
+                            Add(binary.Left),
+                            Add(binary.Right),
+                            binary.IsLiftedToNull,
+                            binary.Method,
+                            binary.Conversion != null ? Add(binary.Conversion) : (ushort)0,
+                            expr.Type,
+                            binary.IsLifted);
+
+                    throw new NotSupportedException($"Flattening of `ExpressionType.{expr.NodeType}` is not supported yet.");
+            }
+        }
+
+        private ushort AddLabelTarget(SysLabelTarget target)
+        {
+            ref var id = ref _labelIds.Map.AddOrGetValueRef(target, out var found);
+            if (!found)
+            {
+                _tree.EnsureIndexZeroSentinel();
+                id = _tree.LabelTargetWithId(target.Type, target.Name, checked((ushort)_tree.Nodes.Count));
+            }
+            return checked((ushort)id);
+        }
+
+        [RequiresUnreferencedCode(Trimming.Message)]
+        private ushort AddMemberBinding(SysMemberBinding binding)
+        {
+            switch (binding.BindingType)
+            {
+                case MemberBindingType.Assignment:
+                    return _tree.Bind(binding.Member, Add(((MemberAssignment)binding).Expression));
+                case MemberBindingType.MemberBinding:
                     {
-                        var h = @try.Handlers[i];
-                        var variable = h.Variable != null ? AddSysExpression(h.Variable) : (ushort)0;
-                        var filter = h.Filter != null ? AddSysExpression(h.Filter) : (ushort)0;
-                        handlers[i] = MakeCatchBlock(h.Test, variable, AddSysExpression(h.Body), filter);
+                        var memberBinding = (MemberMemberBinding)binding;
+                        var bindings = new ushort[memberBinding.Bindings.Count];
+                        for (var i = 0; i < bindings.Length; ++i)
+                            bindings[i] = AddMemberBinding(memberBinding.Bindings[i]);
+                        return _tree.MemberBind(binding.Member, bindings);
                     }
-
-                    if (@try.Finally != null)
-                        return handlers.Length != 0
-                            ? TryCatchFinally(AddSysExpression(@try.Body), AddSysExpression(@try.Finally), handlers)
-                            : TryFinally(AddSysExpression(@try.Body), AddSysExpression(@try.Finally));
-
-                    return TryCatch(AddSysExpression(@try.Body), handlers);
-                }
-            case ExpressionType.MemberInit:
-                {
-                    var memberInit = (MemberInitExpression)expr;
-                    var bindings = new ushort[memberInit.Bindings.Count];
-                    for (var i = 0; i < bindings.Length; ++i)
-                        bindings[i] = AddSysMemberBinding(memberInit.Bindings[i]);
-                    return MemberInit(AddSysExpression(memberInit.NewExpression), bindings);
-                }
-            case ExpressionType.ListInit:
-                {
-                    var listInit = (ListInitExpression)expr;
-                    var inits = new ushort[listInit.Initializers.Count];
-                    for (var i = 0; i < inits.Length; ++i)
-                        inits[i] = AddSysElementInit(listInit.Initializers[i]);
-                    return ListInit(AddSysExpression(listInit.NewExpression), inits);
-                }
-            case ExpressionType.TypeIs:
-                {
-                    var typeBinary = (TypeBinaryExpression)expr;
-                    return TypeIs(AddSysExpression(typeBinary.Expression), typeBinary.TypeOperand);
-                }
-            case ExpressionType.TypeEqual:
-                {
-                    var typeBinary = (TypeBinaryExpression)expr;
-                    return TypeEqual(AddSysExpression(typeBinary.Expression), typeBinary.TypeOperand);
-                }
-            case ExpressionType.Dynamic:
-                {
-                    var dynamic = (DynamicExpression)expr;
-                    var args = new ushort[dynamic.Arguments.Count];
-                    for (var i = 0; i < args.Length; ++i)
-                        args[i] = AddSysExpression(dynamic.Arguments[i]);
-                    return Dynamic(dynamic.DelegateType, dynamic.Binder, args);
-                }
-            case ExpressionType.RuntimeVariables:
-                {
-                    var runtime = (RuntimeVariablesExpression)expr;
-                    var vars = new ushort[runtime.Variables.Count];
-                    for (var i = 0; i < vars.Length; ++i)
-                        vars[i] = AddSysExpression(runtime.Variables[i]);
-                    return RuntimeVariables(vars);
-                }
-            case ExpressionType.DebugInfo:
-                {
-                    var debug = (DebugInfoExpression)expr;
-                    return DebugInfo(debug.Document.FileName, debug.StartLine, debug.StartColumn, debug.EndLine, debug.EndColumn);
-                }
-            default:
-                if (expr is UnaryExpression unary)
-                    return MakeUnary(expr.NodeType, AddSysExpression(unary.Operand), expr.Type, unary.Method);
-
-                if (expr is BinaryExpression binary)
-                    return MakeBinary(expr.NodeType,
-                        AddSysExpression(binary.Left),
-                        AddSysExpression(binary.Right),
-                        binary.IsLiftedToNull,
-                        binary.Method,
-                        binary.Conversion != null ? AddSysExpression(binary.Conversion) : (ushort)0,
-                        expr.Type);
-
-                throw new NotSupportedException($"Flattening of `ExpressionType.{expr.NodeType}` is not supported yet.");
+                case MemberBindingType.ListBinding:
+                    {
+                        var listBinding = (MemberListBinding)binding;
+                        var inits = new ushort[listBinding.Initializers.Count];
+                        for (var i = 0; i < inits.Length; ++i)
+                            inits[i] = AddElementInit(listBinding.Initializers[i]);
+                        return _tree.ListBind(binding.Member, inits);
+                    }
+                default:
+                    throw new NotSupportedException($"Flattening of member binding `{binding.BindingType}` is not supported yet.");
+            }
         }
-    }
 
-    private ushort AddSysLabelTarget(SysLabelTarget target) => AddLabelTarget(target, target.Type, target.Name);
-
-    private ushort AddLabelTarget(object target, Type type, string name)
-    {
-        ref var id = ref _labelIds.Map.AddOrGetValueRef(target, out var found);
-        if (!found)
+        [RequiresUnreferencedCode(Trimming.Message)]
+        private ushort AddElementInit(SysElementInit init)
         {
-            EnsureIndexZeroSentinel();
-            id = LabelTargetWithId(type, name, checked((ushort)Nodes.Count));
+            var args = new ushort[init.Arguments.Count];
+            for (var i = 0; i < args.Length; ++i)
+                args[i] = Add(init.Arguments[i]);
+            return _tree.ElementInit(init.AddMethod, args);
         }
-        return checked((ushort)id);
-    }
-
-    [RequiresUnreferencedCode(Trimming.Message)]
-    private ushort AddSysMemberBinding(SysMemberBinding binding)
-    {
-        switch (binding.BindingType)
-        {
-            case MemberBindingType.Assignment:
-                return Bind(binding.Member, AddSysExpression(((MemberAssignment)binding).Expression));
-            case MemberBindingType.MemberBinding:
-                {
-                    var memberBinding = (MemberMemberBinding)binding;
-                    var bindings = new ushort[memberBinding.Bindings.Count];
-                    for (var i = 0; i < bindings.Length; ++i)
-                        bindings[i] = AddSysMemberBinding(memberBinding.Bindings[i]);
-                    return MemberBind(binding.Member, bindings);
-                }
-            case MemberBindingType.ListBinding:
-                {
-                    var listBinding = (MemberListBinding)binding;
-                    var inits = new ushort[listBinding.Initializers.Count];
-                    for (var i = 0; i < inits.Length; ++i)
-                        inits[i] = AddSysElementInit(listBinding.Initializers[i]);
-                    return ListBind(binding.Member, inits);
-                }
-            default:
-                throw new NotSupportedException($"Flattening of member binding `{binding.BindingType}` is not supported yet.");
-        }
-    }
-
-    [RequiresUnreferencedCode(Trimming.Message)]
-    private ushort AddSysElementInit(SysElementInit init)
-    {
-        var args = new ushort[init.Arguments.Count];
-        for (var i = 0; i < args.Length; ++i)
-            args[i] = AddSysExpression(init.Arguments[i]);
-        return ElementInit(init.AddMethod, args);
     }
 
     /// <summary>Reconstructs the flat tree as a System.Linq expression tree.</summary>
@@ -1907,6 +2393,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     return SysExpr.TypeIs(ReadExpression(GetChildren(idx).GetSurePresentRef0()), (Type)node.Obj);
                 case ExpressionType.TypeEqual:
                     return SysExpr.TypeEqual(ReadExpression(GetChildren(idx).GetSurePresentRef0()), (Type)node.Obj);
+                case ExpressionType.Throw:
+                    return node.ChildCount == 0
+                        ? SysExpr.Rethrow(node.Type)
+                        : SysExpr.Throw(ReadExpression(node.ChildIdx), node.Type);
                 case ExpressionType.Dynamic:
                     {
                         var children = GetChildren(idx);
