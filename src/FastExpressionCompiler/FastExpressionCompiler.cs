@@ -62,6 +62,11 @@ namespace FastExpressionCompiler.LightExpression
     using PE = FastExpressionCompiler.LightExpression.ParameterExpression;
     using ParamExprs = FastExpressionCompiler.LightExpression.IParameterProvider;
     using Bindings = FastExpressionCompiler.LightExpression.IArgumentProvider<FastExpressionCompiler.LightExpression.MemberBinding>;
+#if NET8_0_OR_GREATER
+    using ParamInfos = System.ReadOnlySpan<System.Reflection.ParameterInfo>;
+#else
+    using ParamInfos = System.Reflection.ParameterInfo[];
+#endif
     using FastExpressionCompiler.LightExpression.ImTools;
     using FastExpressionCompiler.LightExpression.ILDecoder;
     using static FastExpressionCompiler.LightExpression.ImTools.SmallMap;
@@ -85,8 +90,17 @@ namespace FastExpressionCompiler.FlatExpression
     using BindingList = Args;
     using ElemInitList = Args;
     using PE = System.Linq.Expressions.ParameterExpression;
+#if NET8_0_OR_GREATER
+    using ParamExprs = System.Linq.Expressions.LambdaExpression;
+#else
     using ParamExprs = System.Collections.Generic.IReadOnlyList<System.Linq.Expressions.ParameterExpression>;
+#endif
     using Bindings = System.Collections.Generic.IReadOnlyList<System.Linq.Expressions.MemberBinding>;
+#if NET8_0_OR_GREATER
+    using ParamInfos = System.ReadOnlySpan<System.Reflection.ParameterInfo>;
+#else
+    using ParamInfos = System.Reflection.ParameterInfo[];
+#endif
     using FastExpressionCompiler.FlatExpression.ImTools;
     using FastExpressionCompiler.FlatExpression.ILDecoder;
     using static FastExpressionCompiler.FlatExpression.ImTools.SmallMap;
@@ -110,8 +124,17 @@ namespace FastExpressionCompiler
     using BindingList = SubList<System.Linq.Expressions.MemberBinding>;
     using ElemInitList = SubList<System.Linq.Expressions.ElementInit>;
     using PE = System.Linq.Expressions.ParameterExpression;
+#if NET8_0_OR_GREATER
+    using ParamExprs = System.Linq.Expressions.LambdaExpression;
+#else
     using ParamExprs = System.Collections.Generic.IReadOnlyList<System.Linq.Expressions.ParameterExpression>;
+#endif
     using Bindings = System.Collections.Generic.IReadOnlyList<System.Linq.Expressions.MemberBinding>;
+#if NET8_0_OR_GREATER
+    using ParamInfos = System.ReadOnlySpan<System.Reflection.ParameterInfo>;
+#else
+    using ParamInfos = System.Reflection.ParameterInfo[];
+#endif
     using FastExpressionCompiler.ImTools;
     using FastExpressionCompiler.ILDecoder;
     using static FastExpressionCompiler.ImTools.SmallMap;
@@ -225,11 +248,19 @@ namespace FastExpressionCompiler
 #endif
 
 #if FLAT_EXPRESSION
+        [RequiresUnreferencedCode(Trimming.Message)]
+        private static class DelegateReturnTypeCache<TDelegate>
+        {
+            public static readonly Type ReturnType = typeof(TDelegate) == typeof(Delegate)
+                ? null
+                : typeof(TDelegate).FindDelegateInvokeMethod()?.ReturnType;
+        }
+
         /// <summary>Compiles a flat tree by walking node indexes. Falls back to System.Compile unless <paramref name="ifFastFailedReturnNull"/> is true or <see cref="CompilerFlags.ThrowOnNotSupportedExpression"/> is set.</summary>
         public static TDelegate CompileFast<TDelegate>(ref this ExprTree tree,
             bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) where TDelegate : class
         {
-            var compiled = TryCompileFlatDelegate(ref tree, typeof(TDelegate), flags, out var failReason);
+            var compiled = TryCompileFlatDelegate(ref tree, typeof(TDelegate), DelegateReturnTypeCache<TDelegate>.ReturnType, flags, out var failReason);
             if (compiled != null)
                 return (TDelegate)(object)compiled;
             if ((flags & CompilerFlags.ThrowOnNotSupportedExpression) != 0)
@@ -252,7 +283,7 @@ namespace FastExpressionCompiler
         public static Delegate CompileSys(ref this ExprTree tree) =>
             ((System.Linq.Expressions.LambdaExpression)tree.ToExpression()).Compile();
 
-        private static Delegate TryCompileFlatDelegate(ref ExprTree tree, Type requestedDelegateType, CompilerFlags flags, out Result failReason)
+        private static Delegate TryCompileFlatDelegate(ref ExprTree tree, Type requestedDelegateType, Type cachedReturnType, CompilerFlags flags, out Result failReason)
         {
             failReason = Result.OK;
             var root = (ushort)tree.RootIdx;
@@ -278,13 +309,12 @@ namespace FastExpressionCompiler
             }
 
             var delegateType = requestedDelegateType == typeof(Delegate) ? rootNode.Type : requestedDelegateType;
-            var invokeMethod = delegateType.FindDelegateInvokeMethod();
-            if (invokeMethod == null)
+            var returnType = cachedReturnType ?? delegateType.FindDelegateInvokeMethod()?.ReturnType;
+            if (returnType == null)
             {
                 failReason = Result.NotSupported_UnknownExpression;
                 return null;
             }
-            var returnType = invokeMethod.ReturnType;
             var paramTypes = RentFlatClosureParamTypes(ref tree, ref context.FlatArgIds);
 
             var constants = (context.Status & ClosureStatus.HasClosure) != 0
@@ -295,7 +325,8 @@ namespace FastExpressionCompiler
                 ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
                 : new DebugArrayClosure(null, constants, tree.ToExpression() as LambdaExpression);
             var dynMethod = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), true);
-            var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes);
+            var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes,
+                estimatedTokenCapacity: tree.Nodes.Count > 6 ? (tree.Nodes.Count <= 20 ? 16 : (tree.Nodes.Count < 64 ? tree.Nodes.Count : 64)) : 4);
             Delegate compiled = null;
             if (constants != null)
                 EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
@@ -5115,7 +5146,7 @@ namespace FastExpressionCompiler
                     throw new InvalidOperationException("Cannot construct an abstract type.");
                 if (argCount != 0)
                 {
-                    var pars = ctor.GetParameters();
+                    var pars = ctor.GetParametersNoCopy();
                     var scan = args;
                     for (var i = 0; i < argCount; ++i)
                     {
@@ -6055,15 +6086,9 @@ namespace FastExpressionCompiler
             }
 
 #if !FLAT_EXPRESSION
-#if LIGHT_EXPRESSION
-            public static bool TryEmitNonByRefNonValueTypeParameter(ParameterExpression paramExpr, IParameterProvider paramExprs, ILGenerator il, ref CompilerContext closure)
+            public static bool TryEmitNonByRefNonValueTypeParameter(ParameterExpression paramExpr, ParamExprs paramExprs, ILGenerator il, ref CompilerContext closure)
             {
-                var paramExprCount = paramExprs.ParameterCount;
-#else
-            public static bool TryEmitNonByRefNonValueTypeParameter(ParameterExpression paramExpr, IReadOnlyList<PE> paramExprs, ILGenerator il, ref CompilerContext closure)
-            {
-                var paramExprCount = paramExprs.Count;
-#endif
+                var paramExprCount = paramExprs.GetParamCount();
                 // if parameter is passed through, then just load it on stack
                 var paramType = paramExpr.Type;
                 var paramIndex = paramExprCount - 1;
@@ -7283,8 +7308,6 @@ namespace FastExpressionCompiler
                     EmitStoreLocalVariable(il, valueVarIndex);
                 var inits = context.GetListInitInits(expr);
                 var initCount = inits.Count;
-                MethodInfo lastAddMethod = null;
-                ParameterInfo[] methodParams = null;
                 for (var i = 0; i < initCount; ++i)
                 {
                     if (valueVarIndex != -1)
@@ -7292,14 +7315,7 @@ namespace FastExpressionCompiler
                     else
                         il.Demit(OpCodes.Dup); // duplicate member owner on stack
 
-                    var elemInit = inits.TakeNext(ref context);
-                    var method = context.ElemInitMethodOf(elemInit);
-                    if (!ReferenceEquals(method, lastAddMethod))
-                    {
-                        lastAddMethod = method;
-                        methodParams = method.GetParameters();
-                    }
-                    if (!EmitElementInit(elemInit, exprType, il, ref context, parent, methodParams))
+                    if (!EmitElementInit(inits.TakeNext(ref context), exprType, il, ref context, parent))
                         return false;
                 }
                 if (valueVarIndex != -1)
@@ -7308,7 +7324,7 @@ namespace FastExpressionCompiler
                 return il.EmitPopIfIgnoreResult(parent);
             }
 
-            private static bool TryEmitArguments(Args arguments, ParameterInfo[] parameters,
+            private static bool TryEmitArguments(Args arguments, ParamInfos parameters,
                 ILGenerator il, ref CompilerContext context, ParentFlags flags,
                 out SmallList<int, Stack8<int>, NoArrayPool<int>> variables)
             {
@@ -7332,13 +7348,12 @@ namespace FastExpressionCompiler
             }
 
             // The owner (the reference or the address of the value type) is on the stack and is consumed
-            private static bool EmitElementInit(ElemInitRef elemInit, Type ownerType, ILGenerator il, ref CompilerContext context, ParentFlags parent, ParameterInfo[] methodParams = null)
+            private static bool EmitElementInit(ElemInitRef elemInit, Type ownerType, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 // see the TryEmitMethodCall for the reason of the callFlags
                 var callFlags = (parent & ~CallArgumentFlagsToClear) | ParentFlags.Call | ParentFlags.AssignmentRightValue;
                 var method = context.ElemInitMethodOf(elemInit);
-                if (methodParams == null)
-                    methodParams = method.GetParameters();
+                var methodParams = method.GetParametersNoCopy();
                 var addArgs = context.GetElemInitArgs(elemInit);
                 var addArgCount = addArgs.Count;
 
@@ -8733,7 +8748,7 @@ namespace FastExpressionCompiler
                         record.Receiver = EmitStoreLocalVariable(il, receiverType);
                     }
                 }
-                var getterParameters = property.GetMethod.GetParameters();
+                var getterParameters = property.GetMethod.GetParametersNoCopy();
                 for (var i = 0; i < indexCount; ++i)
                 {
                     var parameterType = getterParameters[i].ParameterType;
@@ -8772,7 +8787,7 @@ namespace FastExpressionCompiler
                 }
                 SmallList<ByRefWriteback, Stack2<ByRefWriteback>, NoArrayPool<ByRefWriteback>> writebacks = default;
                 SmallList<int, Stack8<int>, NoArrayPool<int>> arguments = default;
-                var parameters = (method != null ? (MethodBase)method : constructor).GetParameters();
+                var parameters = (method != null ? (MethodBase)method : constructor).GetParametersNoCopy();
                 for (var i = 0; i < parameters.Length; ++i)
                 {
                     var argument = expressions.TakeNext(ref context);
@@ -8845,7 +8860,7 @@ namespace FastExpressionCompiler
                     if (method == null)
                         return false;
                 }
-                var methodParams = method.GetParameters(); // todo: @perf @mem find how to avoid the call, look at `NewNoByRefArgs` expressions as example
+                var methodParams = method.GetParametersNoCopy();
                 var wbScan = callArgs;
                 for (var i = 0; i < methodParams.Length; ++i)
                 {
@@ -9300,7 +9315,7 @@ namespace FastExpressionCompiler
                     delegateInvokeMethod = delegateType.FindDelegateInvokeMethod();
                     if (delegateInvokeMethod == null) return false;
                 }
-                var invokeParameters = delegateInvokeMethod.GetParameters();
+                var invokeParameters = delegateInvokeMethod.GetParametersNoCopy();
                 var wbScan = invokeArgs;
                 for (var i = 0; i < invokeParameters.Length; ++i)
                 {
@@ -10428,7 +10443,7 @@ namespace FastExpressionCompiler
             private static bool TryEmitOperatorMethodFromLocals(out bool canEmitOperatorMethod,
                 Type exprType, Type leftType, int leftVar, Type rightType, int rightVar, MethodInfo method, ILGenerator il)
             {
-                var pars = method.GetParameters();
+                var pars = method.GetParametersNoCopy();
                 canEmitOperatorMethod = false;
                 if (!method.IsStatic || pars.Length != 2)
                     return false;
@@ -10493,7 +10508,7 @@ namespace FastExpressionCompiler
             {
                 var leftType = context.TypeOf(left);
                 var rightType = context.TypeOf(right);
-                var pars = method.GetParameters();
+                var pars = method.GetParametersNoCopy();
 
                 // Checks the binary operator with the explicit static method, which may be lifted over the nullable operands,
                 // e.g. `decimal? + decimal?` with `decimal.op_Addition`. Otherwise, the operator is looked up by name.
@@ -13433,7 +13448,11 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, [CallerMemberName] string emitterName = "", [CallerLineNumber] int emitterLine = 0)
         {
+#if NET10_0_OR_GREATER
+            DynamicMethodHacks.EmitFast(il, opcode);
+#else
             il.Emit(opcode);
+#endif
             if (DisableDemit) return;
             Debug.WriteLine($"{opcode}  -- {emitterName}:{emitterLine}");
         }
@@ -13441,7 +13460,11 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, Type type, [CallerMemberName] string emitterName = null, [CallerLineNumber] int emitterLine = 0)
         {
+#if NET10_0_OR_GREATER
+            DynamicMethodHacks.EmitFast(il, opcode, type);
+#else
             il.Emit(opcode, type);
+#endif
             if (DisableDemit) return;
             Debug.WriteLine($"{opcode} {type.ToCode(stripNamespace: true)}  -- {emitterName}:{emitterLine}");
         }
@@ -13449,7 +13472,11 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, FieldInfo value, [CallerMemberName] string emitterName = null, [CallerLineNumber] int emitterLine = 0)
         {
+#if NET10_0_OR_GREATER
+            DynamicMethodHacks.EmitFast(il, opcode, value);
+#else
             il.Emit(opcode, value);
+#endif
             if (DisableDemit) return;
 
             var declType = value.DeclaringType?.ToCode(stripNamespace: true) ?? "";
@@ -13460,7 +13487,11 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, MethodInfo value, [CallerMemberName] string emitterName = null, [CallerLineNumber] int emitterLine = 0)
         {
+#if NET10_0_OR_GREATER
+            DynamicMethodHacks.EmitFast(il, opcode, value);
+#else
             il.Emit(opcode, value);
+#endif
             if (DisableDemit) return;
 
             var declType = value.DeclaringType?.ToCode(stripNamespace: true) ?? "";
@@ -13474,7 +13505,11 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, ConstructorInfo value, [CallerMemberName] string emitterName = null, [CallerLineNumber] int emitterLine = 0)
         {
+#if NET10_0_OR_GREATER
+            DynamicMethodHacks.EmitFast(il, opcode, value);
+#else
             il.Emit(opcode, value);
+#endif
             if (DisableDemit) return;
 
             var declType = value.DeclaringType?.ToCode(stripNamespace: true) ?? "";
@@ -13578,6 +13613,22 @@ namespace FastExpressionCompiler
 
 #else // no DEMIT! :-)
 
+#if NET10_0_OR_GREATER
+        [MethodImpl((MethodImplOptions)256)]
+        public static void Demit(this ILGenerator il, OpCode opcode) => DynamicMethodHacks.EmitFast(il, opcode);
+
+        [MethodImpl((MethodImplOptions)256)]
+        public static void Demit(this ILGenerator il, OpCode opcode, Type value) => DynamicMethodHacks.EmitFast(il, opcode, value);
+
+        [MethodImpl((MethodImplOptions)256)]
+        public static void Demit(this ILGenerator il, OpCode opcode, FieldInfo value) => DynamicMethodHacks.EmitFast(il, opcode, value);
+
+        [MethodImpl((MethodImplOptions)256)]
+        public static void Demit(this ILGenerator il, OpCode opcode, MethodInfo value) => DynamicMethodHacks.EmitFast(il, opcode, value);
+
+        [MethodImpl((MethodImplOptions)256)]
+        public static void Demit(this ILGenerator il, OpCode opcode, ConstructorInfo value) => DynamicMethodHacks.EmitFast(il, opcode, value);
+#else
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode) => il.Emit(opcode);
 
@@ -13592,6 +13643,7 @@ namespace FastExpressionCompiler
 
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, ConstructorInfo value) => il.Emit(opcode, value);
+#endif
 
         [MethodImpl((MethodImplOptions)256)]
         public static void Demit(this ILGenerator il, OpCode opcode, Label value) => il.Emit(opcode, value);
@@ -13640,8 +13692,23 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static ILGenerator RentPooledOrNewILGenerator(DynamicMethod dynMethod, Type returnType, Type[] paramTypes,
             // the default ILGenerator size is 64 in .NET 8.0+
-            int newStreamSize = 64)
+            int newStreamSize = 64, int estimatedTokenCapacity = 4)
         {
+#if NET10_0_OR_GREATER
+            if (_setScopeAndILGen != null)
+            {
+                var pooledIL = _pooledILGenerator;
+                _pooledILGenerator = null;
+                if (pooledIL != null)
+                {
+                    var tokens = ReuseILGeneratorFast(dynMethod, pooledIL, returnType, paramTypes, estimatedTokenCapacity);
+                    _activeDynamicIL = pooledIL;
+                    _activeTokens = tokens;
+                    return pooledIL;
+                }
+            }
+            return dynMethod.GetILGenerator(newStreamSize);
+#else
             var reuseILGenerator = DynamicMethodHacks.ReuseDynamicILGenerator;
             if (reuseILGenerator != null)
             {
@@ -13658,20 +13725,31 @@ namespace FastExpressionCompiler
                 }
             }
             return dynMethod.GetILGenerator(newStreamSize);
+#endif
         }
 
         /// <summary>Should be called only after call to DynamicMethod.CreateDelegate</summary>
         [MethodImpl((MethodImplOptions)256)]
         public static void FreePooledILGenerator(DynamicMethod dynMethod, ILGenerator il)
         {
+#if NET10_0_OR_GREATER
+            if (ReferenceEquals(_activeDynamicIL, il))
+            {
+                _activeDynamicIL = null;
+                _activeTokens = null;
+            }
+            if (_setScopeAndILGen != null)
+                _pooledILGenerator = il;
+#else
             if (DynamicMethodHacks.ReuseDynamicILGenerator != null)
                 _pooledILGenerator = il;
+#endif
         }
 #else
         /// <summary>Get new or pool and configure existing DynamicILGenerator</summary>
         [MethodImpl((MethodImplOptions)256)]
         public static ILGenerator RentPooledOrNewILGenerator(DynamicMethod dynMethod, Type returnType, Type[] paramTypes,
-            int newStreamSize = 64) =>
+            int newStreamSize = 64, int estimatedTokenCapacity = 4) =>
             dynMethod.GetILGenerator(newStreamSize);
 
         /// <summary>Should be called only after call to DynamicMethod.CreateDelegate</summary>
@@ -13696,9 +13774,11 @@ namespace FastExpressionCompiler
         static DynamicMethodHacks()
         {
             const BindingFlags instanceNonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
+#if !NET10_0_OR_GREATER
             const BindingFlags instancePublic = BindingFlags.Instance | BindingFlags.Public;
             const BindingFlags staticNonPublic = BindingFlags.Static | BindingFlags.NonPublic;
             const BindingFlags staticPublic = BindingFlags.Static | BindingFlags.Public;
+#endif
 
             ILGeneratorField = typeof(DynamicMethod).GetField("_ilGenerator", instanceNonPublic);
             if (ILGeneratorField == null)
@@ -13712,6 +13792,43 @@ namespace FastExpressionCompiler
 
             if (!ILGeneratorTools.DisableILGeneratorPooling)
             {
+#if NET10_0_OR_GREATER
+                var scopeField = DynamicILGeneratorType.GetField("m_scope", instanceNonPublic);
+                var exceptionsField = DynamicILGeneratorType.BaseType?.GetField("m_exceptions", instanceNonPublic);
+                var currExcStackField = DynamicILGeneratorType.BaseType?.GetField("m_currExcStack", instanceNonPublic);
+                if (scopeField != null && exceptionsField != null && currExcStackField != null)
+                {
+                    var setTypes = ExpressionCompiler.RentPooledOrNewParamTypes(typeof(DynamicMethod), typeof(ILGenerator), typeof(object));
+                    var setDm = new DynamicMethod(string.Empty, typeof(void), setTypes, typeof(DynamicMethod), true);
+                    var setIl = setDm.GetILGenerator(64);
+                    setIl.Emit(OpCodes.Ldarg_1);
+                    setIl.Emit(OpCodes.Ldarg_2);
+                    setIl.Emit(OpCodes.Stfld, scopeField);
+                    setIl.Emit(OpCodes.Ldarg_0);
+                    setIl.Emit(OpCodes.Ldarg_1);
+                    setIl.Emit(OpCodes.Stfld, ILGeneratorField);
+                    setIl.Emit(OpCodes.Ret);
+                    _setScopeAndILGen = (Action<DynamicMethod, ILGenerator, object>)
+                        setDm.CreateDelegate(typeof(Action<DynamicMethod, ILGenerator, object>));
+                    ExpressionCompiler.FreePooledParamTypes(setTypes);
+
+                    var clrTypes = ExpressionCompiler.RentPooledOrNewParamTypes(typeof(ILGenerator));
+                    var clrDm = new DynamicMethod(string.Empty, typeof(void), clrTypes, typeof(DynamicMethod), true);
+                    var clrIl = clrDm.GetILGenerator(16);
+                    clrIl.Emit(OpCodes.Ldarg_0);
+                    clrIl.Emit(OpCodes.Ldnull);
+                    clrIl.Emit(OpCodes.Stfld, exceptionsField);
+                    clrIl.Emit(OpCodes.Ldarg_0);
+                    clrIl.Emit(OpCodes.Ldnull);
+                    clrIl.Emit(OpCodes.Stfld, currExcStackField);
+                    clrIl.Emit(OpCodes.Ret);
+                    _clearExceptions = (Action<ILGenerator>)clrDm.CreateDelegate(typeof(Action<ILGenerator>));
+                    ExpressionCompiler.FreePooledParamTypes(clrTypes);
+
+                    ReuseDynamicILGenerator = static (dm, il, ret, ps) => ReuseILGeneratorFast(dm, il, ret, ps, 4);
+                    _pooledILGenerator = setIl;
+                }
+#else
                 // ## 1. Reuse the DynamicILGenerator
                 //
                 // Reference code - NET. v8, v9:
@@ -14079,6 +14196,7 @@ namespace FastExpressionCompiler
 
                 ExpressionCompiler.FreePooledParamTypes(dynMethodParamTypes);
             endOfReuse:;
+#endif
             }
             {
                 // ## 2. Get Next Local Variable Index/Location
@@ -14201,7 +14319,12 @@ namespace FastExpressionCompiler
                 Debug.WriteLine("Error tracking the local variable usage: " + ex);
             }
 #endif
-            return GetNextLocalVarLocation?.Invoke(il, t) ?? il.DeclareLocal(t).LocalIndex;
+            return
+#if NET10_0_OR_GREATER
+                GetNextLocalVarIndexFast(il, t);
+#else
+                GetNextLocalVarLocation?.Invoke(il, t) ?? il.DeclareLocal(t).LocalIndex;
+#endif
         }
 
         // todo: @perf add MultiOpCodes emit to save on the EnsureCapacity calls
@@ -14289,40 +14412,460 @@ namespace FastExpressionCompiler
         */
 
 #if NET10_0_OR_GREATER
-        // UnsafeAccessorType methods for accessing private fields of the non-public RuntimeILGenerator class.
-        // RuntimeILGenerator is the internal base class of DynamicILGenerator that holds the core IL generation state.
-        // Using UnsafeAccessorType avoids reflection at call time and is compatible with AOT compilation.
+        [ThreadStatic]
+        private static ILGenerator _activeDynamicIL;
+        [ThreadStatic]
+        private static List<object> _activeTokens;
+        [ThreadStatic]
+        private static byte[] _sigScratch;
 
-        /// <summary>Gets a ref to the <c>m_localSignature</c> field of the ILGenerator (declared in the internal RuntimeILGenerator).</summary>
+        private static readonly Action<DynamicMethod, ILGenerator, object> _setScopeAndILGen;
+        private static readonly Action<ILGenerator> _clearExceptions;
+
+        private sealed class MethodSigEntry
+        {
+            public readonly Type Ret, P0, P1, P2, P3;
+            public readonly int Count;
+            public readonly byte[] Sig;
+            public MethodSigEntry(Type ret, Type p0, Type p1, Type p2, Type p3, int count, byte[] sig)
+            { Ret = ret; P0 = p0; P1 = p1; P2 = p2; P3 = p3; Count = count; Sig = sig; }
+        }
+
+        private const int MethodSigCacheMask = 63;
+        private static readonly MethodSigEntry[] _methodSigCache = new MethodSigEntry[MethodSigCacheMask + 1];
+
+        private sealed class TokenCacheEntry
+        {
+            public readonly MemberInfo Key;
+            public readonly object TokenObject;
+            public readonly int TokenTypeMask;
+            public readonly int ParamCount;
+            public readonly byte Flags; // bit 0: IsStatic, bit 1: HasReturnValue
+            public TokenCacheEntry(MemberInfo key, object tokenObject, int tokenTypeMask, int paramCount, byte flags)
+            { Key = key; TokenObject = tokenObject; TokenTypeMask = tokenTypeMask; ParamCount = paramCount; Flags = flags; }
+        }
+
+        private const int TokenCacheMask = 511;
+        private static readonly TokenCacheEntry[] _tokenCache = new TokenCacheEntry[TokenCacheMask + 1];
+
+        [MethodImpl((MethodImplOptions)256)]
+        private static int GetNextLocalVarIndexFast(ILGenerator il, Type t)
+        {
+            if (ReferenceEquals(il, _activeDynamicIL) || il.GetType() == DynamicILGeneratorType)
+            {
+                GetMLocalSignature(il).AddArgument(t, false);
+                return GetMLocalCount(il)++;
+            }
+            return il.DeclareLocal(t).LocalIndex;
+        }
+
+        private static List<object> ReuseILGeneratorFast(DynamicMethod dynMethod, ILGenerator il,
+            Type returnType, Type[] paramTypes, int estimatedTokenCapacity)
+        {
+            GetMLength(il) = 0;
+            GetMLabelCount(il) = 0;
+            GetMFixupCount(il) = 0;
+            GetMRelocFixupCount(il) = 0;
+
+            ref var excCount = ref GetMExceptionCount(il);
+            if (excCount != 0)
+            {
+                excCount = 0;
+                GetMCurrExcStackCount(il) = 0;
+                _clearExceptions(il);
+            }
+
+            ref var localCount = ref GetMLocalCount(il);
+            if (localCount != 0)
+            {
+                localCount = 0;
+                var localSig = GetMLocalSignature(il);
+                var sigBytes = GetSigBytes(localSig);
+                sigBytes[0] = 0x07; // IMAGE_CEE_CS_CALLCONV_LOCAL_SIG
+                sigBytes[1] = 0x00;
+                GetSigCurrSig(localSig) = 2;
+                GetSigSizeLoc(localSig) = 1;
+                GetSigArgCount(localSig) = 0;
+                GetSigDone(localSig) = false;
+            }
+
+            GetMCurDepth(il) = 0;
+            GetMTargetDepth(il) = 0;
+            GetMMaxDepth(il) = 0;
+            GetMDepthAdjustment(il) = 0;
+            GetMMethodBuilder(il) = dynMethod;
+
+            var scope = NewDynamicScope();
+            var tokens = GetMTokens(scope);
+            if (estimatedTokenCapacity > 4)
+                tokens.Capacity = estimatedTokenCapacity;
+
+            var methodSig = GetOrBuildMethodSignature(returnType, paramTypes);
+            tokens.Add(methodSig);
+            GetMMethodSigToken(il) = 0x11000001; // MetadataTokenType.Signature | 1
+
+            _setScopeAndILGen(dynMethod, il, scope);
+            return tokens;
+        }
+
+        private static byte[] GetOrBuildMethodSignature(Type returnType, Type[] paramTypes)
+        {
+            var count = paramTypes?.Length ?? 0;
+            if (count <= 4)
+            {
+                var p0 = count > 0 ? paramTypes[0] : null;
+                var p1 = count > 1 ? paramTypes[1] : null;
+                var p2 = count > 2 ? paramTypes[2] : null;
+                var p3 = count > 3 ? paramTypes[3] : null;
+                var hash = RuntimeHelpers.GetHashCode(returnType) ^ (count * 397);
+                if (p0 != null) hash = (hash * 31) ^ RuntimeHelpers.GetHashCode(p0);
+                if (p1 != null) hash = (hash * 31) ^ RuntimeHelpers.GetHashCode(p1);
+                if (p2 != null) hash = (hash * 31) ^ RuntimeHelpers.GetHashCode(p2);
+                if (p3 != null) hash = (hash * 31) ^ RuntimeHelpers.GetHashCode(p3);
+                var slot = hash & MethodSigCacheMask;
+                var entry = _methodSigCache[slot];
+                if (entry != null && entry.Count == count
+                    && ReferenceEquals(entry.Ret, returnType)
+                    && ReferenceEquals(entry.P0, p0)
+                    && ReferenceEquals(entry.P1, p1)
+                    && ReferenceEquals(entry.P2, p2)
+                    && ReferenceEquals(entry.P3, p3))
+                    return entry.Sig;
+
+                var sig = BuildMethodSignatureSlow(returnType, paramTypes);
+                if (!returnType.IsCollectible
+                    && (p0 == null || !p0.IsCollectible)
+                    && (p1 == null || !p1.IsCollectible)
+                    && (p2 == null || !p2.IsCollectible)
+                    && (p3 == null || !p3.IsCollectible))
+                    _methodSigCache[slot] = new MethodSigEntry(returnType, p0, p1, p2, p3, count, sig);
+                return sig;
+            }
+            return BuildMethodSignatureSlow(returnType, paramTypes);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static byte[] BuildMethodSignatureSlow(Type returnType, Type[] paramTypes)
+        {
+            var sigHelper = _pooledSignatureHelper;
+            _pooledSignatureHelper = null;
+            byte[] sig;
+            if (sigHelper == null)
+            {
+                sigHelper = SignatureHelper.GetMethodSigHelper(null, returnType, paramTypes);
+                sig = GetSignatureInternal(sigHelper, true);
+            }
+            else
+            {
+                var scratch = _sigScratch ?? (_sigScratch = new byte[64]);
+                scratch[0] = 0; // MdSigCallingConvention.Default
+                scratch[1] = 0; // argCount placeholder at m_sizeLoc = 1
+                GetSigBytes(sigHelper) = scratch;
+                GetSigCurrSig(sigHelper) = 2;
+                GetSigArgCount(sigHelper) = 0;
+                GetSigDone(sigHelper) = false;
+                GetSigSizeLoc(sigHelper) = 1;
+                AddOneArgTypeHelper(sigHelper, returnType, null, null);
+                sigHelper.AddArguments(paramTypes, null, null);
+                sig = GetSignatureInternal(sigHelper, true);
+                if (ReferenceEquals(sig, scratch))
+                {
+                    var copy = new byte[sig.Length];
+                    Buffer.BlockCopy(sig, 0, copy, 0, sig.Length);
+                    sig = copy;
+                }
+            }
+            _pooledSignatureHelper = sigHelper;
+            return sig;
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        private static void EnsureSpace(ILGenerator il, int size)
+        {
+            if (GetMLength(il) + size >= GetMILStream(il).Length)
+                EnsureCapacity(il, size);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        private static void PutInt4(ILGenerator il, int value)
+        {
+            ref var len = ref GetMLength(il);
+            Unsafe.WriteUnaligned(ref GetMILStream(il)[len], value);
+            len += 4;
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        private static void EmitCachedSimpleToken(ILGenerator il, OpCode opcode, List<object> tokens, TokenCacheEntry entry)
+        {
+            EnsureSpace(il, 6);
+            var token = tokens.Count | entry.TokenTypeMask;
+            tokens.Add(entry.TokenObject);
+            InternalEmit(il, opcode);
+            PutInt4(il, token);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        private static void EmitCachedCallableToken(ILGenerator il, OpCode opcode, List<object> tokens, TokenCacheEntry entry)
+        {
+            EnsureSpace(il, 6);
+            var token = tokens.Count | entry.TokenTypeMask;
+            tokens.Add(entry.TokenObject);
+            InternalEmit(il, opcode);
+            var stackchange = 0;
+            if (opcode.StackBehaviourPush == StackBehaviour.Varpush && (entry.Flags & 2) != 0)
+                stackchange++;
+            if (opcode.StackBehaviourPop == StackBehaviour.Varpop)
+                stackchange -= entry.ParamCount;
+            if ((entry.Flags & 1) == 0 && opcode != OpCodes.Newobj && opcode != OpCodes.Ldtoken && opcode != OpCodes.Ldftn)
+                stackchange--;
+            if (stackchange != 0)
+                UpdateStackSize(il, opcode, stackchange);
+            PutInt4(il, token);
+        }
+
+        private static bool IsCollectibleMember(MemberInfo member)
+        {
+            if (member.Module.Assembly.IsCollectible || (member.DeclaringType?.IsCollectible ?? false))
+                return true;
+            if (member is MethodInfo mi && mi.IsGenericMethod)
+            {
+                var ga = mi.GetGenericArguments();
+                for (var i = 0; i < ga.Length; ++i)
+                    if (ga[i].IsCollectible)
+                        return true;
+            }
+            return false;
+        }
+
+        private static void StoreTokenEntry(ILGenerator il, MemberInfo key, List<object> tokens, int countBefore, int slot, int paramCount, byte flags)
+        {
+            if (tokens.Count == countBefore + 1)
+            {
+                var written = Unsafe.ReadUnaligned<int>(ref GetMILStream(il)[GetMLength(il) - 4]);
+                _tokenCache[slot] = new TokenCacheEntry(key, tokens[countBefore], written & unchecked((int)0xFF000000), paramCount, flags);
+            }
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static void EmitFast(ILGenerator il, OpCode opcode)
+        {
+            if (!ReferenceEquals(il, _activeDynamicIL))
+            {
+                il.Emit(opcode);
+                return;
+            }
+            EnsureSpace(il, 2);
+            InternalEmit(il, opcode);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static void EmitFast(ILGenerator il, OpCode opcode, Type value)
+        {
+            if (!ReferenceEquals(il, _activeDynamicIL) || value == null)
+            {
+                il.Emit(opcode, value);
+                return;
+            }
+            var slot = RuntimeHelpers.GetHashCode(value) & TokenCacheMask;
+            var entry = _tokenCache[slot];
+            var tokens = _activeTokens;
+            if (entry != null && ReferenceEquals(entry.Key, value))
+                EmitCachedSimpleToken(il, opcode, tokens, entry);
+            else
+                EmitTypeMiss(il, opcode, value, tokens, slot);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void EmitTypeMiss(ILGenerator il, OpCode opcode, Type value, List<object> tokens, int slot)
+        {
+            var countBefore = tokens.Count;
+            il.Emit(opcode, value);
+            if (!value.IsCollectible)
+                StoreTokenEntry(il, value, tokens, countBefore, slot, 0, 0);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static void EmitFast(ILGenerator il, OpCode opcode, FieldInfo value)
+        {
+            if (!ReferenceEquals(il, _activeDynamicIL) || value == null)
+            {
+                il.Emit(opcode, value);
+                return;
+            }
+            var slot = RuntimeHelpers.GetHashCode(value) & TokenCacheMask;
+            var entry = _tokenCache[slot];
+            var tokens = _activeTokens;
+            if (entry != null && ReferenceEquals(entry.Key, value))
+                EmitCachedSimpleToken(il, opcode, tokens, entry);
+            else
+                EmitFieldMiss(il, opcode, value, tokens, slot);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void EmitFieldMiss(ILGenerator il, OpCode opcode, FieldInfo value, List<object> tokens, int slot)
+        {
+            var countBefore = tokens.Count;
+            il.Emit(opcode, value);
+            if (!IsCollectibleMember(value))
+                StoreTokenEntry(il, value, tokens, countBefore, slot, 0, 0);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static void EmitFast(ILGenerator il, OpCode opcode, ConstructorInfo value)
+        {
+            if (!ReferenceEquals(il, _activeDynamicIL) || value == null)
+            {
+                il.Emit(opcode, value);
+                return;
+            }
+            var slot = RuntimeHelpers.GetHashCode(value) & TokenCacheMask;
+            var entry = _tokenCache[slot];
+            var tokens = _activeTokens;
+            if (entry != null && ReferenceEquals(entry.Key, value))
+                EmitCachedCallableToken(il, opcode, tokens, entry);
+            else
+                EmitCtorMiss(il, opcode, value, tokens, slot);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void EmitCtorMiss(ILGenerator il, OpCode opcode, ConstructorInfo value, List<object> tokens, int slot)
+        {
+            var countBefore = tokens.Count;
+            il.Emit(opcode, value);
+            if (!IsCollectibleMember(value))
+                StoreTokenEntry(il, value, tokens, countBefore, slot, value.GetParametersNoCopy().Length, value.IsStatic ? (byte)1 : (byte)0);
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static void EmitFast(ILGenerator il, OpCode opcode, MethodInfo value)
+        {
+            if (!ReferenceEquals(il, _activeDynamicIL) || value == null || value is DynamicMethod)
+            {
+                il.Emit(opcode, value);
+                return;
+            }
+            var slot = RuntimeHelpers.GetHashCode(value) & TokenCacheMask;
+            var entry = _tokenCache[slot];
+            var tokens = _activeTokens;
+            if (entry != null && ReferenceEquals(entry.Key, value))
+                EmitCachedCallableToken(il, opcode, tokens, entry);
+            else
+                EmitMethodMiss(il, opcode, value, tokens, slot);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void EmitMethodMiss(ILGenerator il, OpCode opcode, MethodInfo value, List<object> tokens, int slot)
+        {
+            var countBefore = tokens.Count;
+            il.Emit(opcode, value);
+            if (!IsCollectibleMember(value))
+                StoreTokenEntry(il, value, tokens, countBefore, slot, value.GetParametersNoCopy().Length,
+                    (byte)((value.IsStatic ? 1 : 0) | (value.ReturnType != typeof(void) ? 2 : 0)));
+        }
+
+        // UnsafeAccessorType methods for accessing private members of RuntimeILGenerator, DynamicILGenerator, DynamicScope, and SignatureHelper.
+
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_localSignature")]
         internal static extern ref SignatureHelper GetMLocalSignature(
             [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
 
-        /// <summary>Gets a ref to the <c>m_localCount</c> field of the ILGenerator (declared in the internal RuntimeILGenerator).</summary>
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_localCount")]
         internal static extern ref int GetMLocalCount(
             [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
 
-        /// <summary>Gets a ref to the <c>m_length</c> field of the ILGenerator (declared in the internal RuntimeILGenerator).</summary>
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_length")]
         internal static extern ref int GetMLength(
             [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
 
-        /// <summary>Gets a ref to the <c>m_ILStream</c> field of the ILGenerator (declared in the internal RuntimeILGenerator).</summary>
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_ILStream")]
         internal static extern ref byte[] GetMILStream(
             [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
 
-        /// <summary>Calls the internal <c>UpdateStackSize</c> method on the ILGenerator (declared in the internal RuntimeILGenerator).</summary>
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_labelCount")]
+        private static extern ref int GetMLabelCount(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_fixupCount")]
+        private static extern ref int GetMFixupCount(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_RelocFixupCount")]
+        private static extern ref int GetMRelocFixupCount(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_exceptionCount")]
+        private static extern ref int GetMExceptionCount(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_currExcStackCount")]
+        private static extern ref int GetMCurrExcStackCount(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_methodBuilder")]
+        private static extern ref MethodInfo GetMMethodBuilder(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_curDepth")]
+        private static extern ref int GetMCurDepth(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_targetDepth")]
+        private static extern ref int GetMTargetDepth(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_maxDepth")]
+        private static extern ref int GetMMaxDepth(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_depthAdjustment")]
+        private static extern ref long GetMDepthAdjustment(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "EnsureCapacity")]
+        private static extern void EnsureCapacity(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il, int size);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "InternalEmit")]
+        private static extern void InternalEmit(
+            [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il, OpCode opcode);
+
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "UpdateStackSize")]
         internal static extern void UpdateStackSize(
             [UnsafeAccessorType("System.Reflection.Emit.RuntimeILGenerator")] object il,
             OpCode opcode, int stackchange);
 
-        /// <summary>Gets a ref to the <c>m_tokens</c> field on a DynamicScope instance (internal type).</summary>
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_methodSigToken")]
+        private static extern ref int GetMMethodSigToken(
+            [UnsafeAccessorType("System.Reflection.Emit.DynamicILGenerator")] object il);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
+        [return: UnsafeAccessorType("System.Reflection.Emit.DynamicScope")]
+        private static extern object NewDynamicScope();
+
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_tokens")]
         internal static extern ref System.Collections.Generic.List<object> GetMTokens(
             [UnsafeAccessorType("System.Reflection.Emit.DynamicScope")] object scope);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_signature")]
+        private static extern ref byte[] GetSigBytes(SignatureHelper sig);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_currSig")]
+        private static extern ref int GetSigCurrSig(SignatureHelper sig);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_sizeLoc")]
+        private static extern ref int GetSigSizeLoc(SignatureHelper sig);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_argCount")]
+        private static extern ref int GetSigArgCount(SignatureHelper sig);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_sigDone")]
+        private static extern ref bool GetSigDone(SignatureHelper sig);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "AddOneArgTypeHelper")]
+        private static extern void AddOneArgTypeHelper(SignatureHelper sig, Type clsArgument, Type[] requiredCustomModifiers, Type[] optionalCustomModifiers);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetSignature")]
+        private static extern byte[] GetSignatureInternal(SignatureHelper sig, bool appendEndOfSig);
 #endif
     }
 
@@ -16973,11 +17516,7 @@ namespace FastExpressionCompiler
         public struct LambdaPars
         {
             /// <summary>The parameter expressions</summary>
-#if LIGHT_EXPRESSION
-            public IParameterProvider Exprs;
-#else
-            public IReadOnlyList<PE> Exprs;
-#endif
+            public ParamExprs Exprs;
             /// <summary>The corresponding parameter infos</summary>
             public ParameterInfo[] Infos;
         }
@@ -17608,6 +18147,14 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static ParameterExpression GetParameter(this IReadOnlyList<PE> source, int index) => source[index];
 
+#if NET8_0_OR_GREATER
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetParametersAsSpan")]
+        internal static extern ReadOnlySpan<ParameterInfo> GetParametersNoCopy(this MethodBase method);
+#else
+        [MethodImpl((MethodImplOptions)256)]
+        internal static ParameterInfo[] GetParametersNoCopy(this MethodBase method) => method.GetParameters();
+#endif
+
 #if LIGHT_EXPRESSION
         [MethodImpl((MethodImplOptions)256)]
         public static IReadOnlyList<PE> ToReadOnlyList(this IParameterProvider p)
@@ -17632,13 +18179,23 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static int GetBindingCount(this IArgumentProvider<MemberBinding> p) => p.ArgumentCount;
 #else
+#if NET8_0_OR_GREATER
+        [MethodImpl((MethodImplOptions)256)]
+        public static IReadOnlyList<PE> ToReadOnlyList(this LambdaExpression lambdaExpr) => lambdaExpr.Parameters;
+        [MethodImpl((MethodImplOptions)256)]
+        public static ParamExprs GetParamExprs(this LambdaExpression lambdaExpr) => lambdaExpr;
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_ParameterCount")]
+        public static extern int GetParamCount(this LambdaExpression lambdaExpr);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetParameter")]
+        public static extern ParameterExpression GetParameter(this LambdaExpression lambdaExpr, int index);
+#else
         [MethodImpl((MethodImplOptions)256)]
         public static IReadOnlyList<PE> ToReadOnlyList(this IReadOnlyList<ParameterExpression> p) => p;
-        // todo: @perf @feat in bcl LambdaExpression implements **internal** IParameterProvider but we can utilize it, especially with .net 10 UnsafeAccessType
         [MethodImpl((MethodImplOptions)256)]
         public static ParamExprs GetParamExprs(this LambdaExpression lambdaExpr) => lambdaExpr.Parameters;
         [MethodImpl((MethodImplOptions)256)]
         public static int GetParamCount(this IReadOnlyList<ParameterExpression> p) => p.Count;
+#endif
         [MethodImpl((MethodImplOptions)256)]
         public static Bindings GetBindings(this MemberInitExpression expr) => expr.Bindings;
         [MethodImpl((MethodImplOptions)256)]
