@@ -918,6 +918,37 @@ namespace FastExpressionCompiler
             public bool IsLoopBreakLabel;
         }
 
+        /// <summary>Lazy control-flow and local-variable state for <see cref="CompilerContext"/>.
+        /// Allocated only when an expression actually uses blocks with locals, loops, try/catch/finally, labels, gotos, switches, or inlined lambda invokes.</summary>
+        internal sealed class FlowState
+        {
+            /// <summary>Flat stack of active block/catch local variables (innermost last); popping a block resets Count in O(1).</summary>
+            internal SmallList<LocalVar, Stack4<LocalVar>, NoArrayPool<LocalVar>> Locals;
+            internal SmallList<int, Stack4<int>, NoArrayPool<int>> BlockLocalCounts;
+
+            /// New or Call expressions containing the complex expression, e.g. inlined Lambda Invoke or Try with Finally
+            internal SmallSet4<Expr, ExprEq> ArgsContainingComplexExpression;
+
+            internal SmallList<LabelScope, Stack4<LabelScope>, NoArrayPool<LabelScope>> Scopes;
+            // The label definitions and gotos are stored as separate arrays (SoA), because validation scans targets more often than positions
+            internal SmallList<LabelId, Stack2<LabelId>, NoArrayPool<LabelId>> DefTargets;
+            internal SmallList<ScopeIdx, Stack2<ScopeIdx>, NoArrayPool<ScopeIdx>> DefPositions;
+            internal SmallList<LabelId, Stack2<LabelId>, NoArrayPool<LabelId>> GotoTargets;
+            internal SmallList<short, Stack2<short>, NoArrayPool<short>> GotoScopes;
+            internal SmallList<short, Stack2<short>, NoArrayPool<short>> Rethrows; // the scopes of the rethrows
+
+            /// The stack for the lambda invocation and the labels bound to them
+            internal SmallList<LabelInfo, Stack2<LabelInfo>, NoArrayPool<LabelInfo>> LambdaInvokeStackLabels;
+
+            /// Tracks how many gotos and labels reference a specific target
+            internal SmallMap4<LabelId, (ushort, ushort), LabelIdEq> TargetToGotosAndLabels;
+
+            public FlowState()
+            {
+                _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true), ExceptionRegion = ExceptionRegion.None });
+            }
+        }
+
         /// <summary>Track the info required to build a closure object + some context information not directly related to closure.</summary>
 #if FLAT_EXPRESSION
         public ref struct CompilerContext
@@ -931,22 +962,23 @@ namespace FastExpressionCompiler
             /// <summary>Tracks that the last emit was an address</summary>
             public bool LastEmitIsAddress;
 
-            /// <summary>Flat stack of active block/catch local variables (innermost last); popping a block resets Count in O(1).</summary>
-            internal SmallList<LocalVar, Stack8<LocalVar>, NoArrayPool<LocalVar>> Locals;
-            internal SmallList<int, Stack8<int>, NoArrayPool<int>> BlockLocalCounts;
-
 #if !FLAT_EXPRESSION
             internal ExpressionReductionCache ReducedExpressions;
 #endif
 
-            /// New or Call expressions containing the complex expression, e.g. inlined Lambda Invoke or Try with Finally
-            internal SmallSet4<Expr, ExprEq> ArgsContainingComplexExpression;
+            internal FlowState _flow;
 
             [MethodImpl((MethodImplOptions)256)]
-            internal bool HasComplexArguments(Expr expr) => ArgsContainingComplexExpression.Set.ContainsKey(expr);
+            internal FlowState Flow() => _flow ?? InitFlow();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private FlowState InitFlow() => _flow = new FlowState();
 
             [MethodImpl((MethodImplOptions)256)]
-            internal void MarkComplexArguments(Expr expr) => ArgsContainingComplexExpression.Set.AddOrGetEntryRef(expr, out _);
+            internal bool HasComplexArguments(Expr expr) => _flow != null && _flow.ArgsContainingComplexExpression.Set.ContainsKey(expr);
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal void MarkComplexArguments(Expr expr) => Flow().ArgsContainingComplexExpression.Set.AddOrGetEntryRef(expr, out _);
 
             internal bool HasComplexExpression;
             internal bool InExceptionFilter;
@@ -959,20 +991,6 @@ namespace FastExpressionCompiler
 
             /// Set if the same label target is defined by the several Label expressions, so each definition needs its own IL label
             internal bool HasLabelDefinedTwice;
-            internal SmallList<LabelScope, Stack8<LabelScope>, NoArrayPool<LabelScope>> Scopes;
-            // The label definitions and gotos are stored as the separate arrays (SoA), because the validation scans the targets way more often than the positions
-            internal SmallList<LabelId, Stack2<LabelId>, NoArrayPool<LabelId>> DefTargets;
-            internal SmallList<ScopeIdx, Stack2<ScopeIdx>, NoArrayPool<ScopeIdx>> DefPositions;
-            internal SmallList<LabelId, Stack2<LabelId>, NoArrayPool<LabelId>> GotoTargets;
-            internal SmallList<short, Stack2<short>, NoArrayPool<short>> GotoScopes;
-            internal SmallList<short, Stack2<short>, NoArrayPool<short>> Rethrows; // the scopes of the rethrows
-
-            /// The stack for the lambda invocation and the labels bound to them
-            internal SmallList<LabelInfo, Stack4<LabelInfo>, NoArrayPool<LabelInfo>> LambdaInvokeStackLabels;
-
-            /// Tracks of how many gotos, labels referencing the specific target, they may be the same gotos expression,
-            /// because the gotos may be reused multiple times in the big expression
-            internal SmallMap4<LabelId, (ushort, ushort), LabelIdEq> TargetToGotosAndLabels;
 
             /// This is required because we have the return from the nested lambda expression,
             /// and when inlined in the parent lambda it is no longer the return but just a jump to the label.
@@ -1020,7 +1038,6 @@ namespace FastExpressionCompiler
                 CurrentInlinedLambdaInvokeIndex = -1;
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
-                _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true), ExceptionRegion = ExceptionRegion.None });
             }
 #endif
 
@@ -1041,7 +1058,6 @@ namespace FastExpressionCompiler
                 CurrentInlinedLambdaInvokeIndex = -1;
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
-                _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true), ExceptionRegion = ExceptionRegion.None }); // the root
             }
 
             /// <summary>Populates info directly with provided closure object and constants.</summary>
@@ -1065,7 +1081,6 @@ namespace FastExpressionCompiler
                 CurrentInlinedLambdaInvokeIndex = -1;
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
-                _ = Scopes.Add(new LabelScope { Parent = new ScopeIdx(-1, true), ExceptionRegion = ExceptionRegion.None }); // the root
             }
 
 #if FLAT_EXPRESSION
@@ -1469,8 +1484,9 @@ namespace FastExpressionCompiler
             [RequiresUnreferencedCode(Trimming.Message)]
             internal void PushBlockAndConstructLocalVars(Expr blockExpr, ILGenerator il)
             {
-                var start = Locals.Count;
-                BlockLocalCounts.Add(start);
+                var flow = Flow();
+                var start = flow.Locals.Count;
+                flow.BlockLocalCounts.Add(start);
 #if FLAT_EXPRESSION
                 ref var n = ref Node(blockExpr);
                 var count = n.ChildCount;
@@ -1479,12 +1495,12 @@ namespace FastExpressionCompiler
                 {
                     ref var vn = ref Node(v);
                     var id = vn.ChildIdx;
-                    if (!HasBlockVarInCurrentBlock(start, id))
+                    if (!HasBlockVarInCurrentBlock(flow, start, id))
                     {
                         var vt = vn.Type;
                         if (vn.HasFlag(ExprTree.ParameterByRefFlag) && !vt.IsByRef)
                             vt = vt.MakeByRefType();
-                        Locals.Add(new LocalVar { Id = id, Slot = il.GetNextLocalVarIndex(vt) });
+                        flow.Locals.Add(new LocalVar { Id = id, Slot = il.GetNextLocalVarIndex(vt) });
                     }
                     v = Next(v, blockExpr);
                 }
@@ -1493,12 +1509,12 @@ namespace FastExpressionCompiler
                 for (var i = 0; i < vars.Count; ++i)
                 {
                     var varExpr = vars[i];
-                    if (HasBlockVarInCurrentBlock(start, varExpr))
+                    if (HasBlockVarInCurrentBlock(flow, start, varExpr))
                         continue;
                     var varType = varExpr.Type;
                     if (varExpr.IsByRef && !varType.IsByRef)
                         varType = varType.MakeByRefType();
-                    Locals.Add(new LocalVar { Id = varExpr, Slot = il.GetNextLocalVarIndex(varType) });
+                    flow.Locals.Add(new LocalVar { Id = varExpr, Slot = il.GetNextLocalVarIndex(varType) });
                 }
 #endif
             }
@@ -2185,10 +2201,11 @@ namespace FastExpressionCompiler
                 // skip null labelTargets, e.g. it may be the case for LoopExpression.Continue
                 if (IsNullLabel(labelTarget))
                     return;
-                GetLabelByTarget(ref LambdaInvokeStackLabels, labelTarget, out var found);
+                var flow = Flow();
+                GetLabelByTarget(ref flow.LambdaInvokeStackLabels, labelTarget, out var found);
                 if (!found)
                 {
-                    ref var label = ref LambdaInvokeStackLabels.AddDefaultAndGetRef();
+                    ref var label = ref flow.LambdaInvokeStackLabels.AddDefaultAndGetRef();
                     label.Target = labelTarget;
                     label.InlinedLambdaInvokeIndex = inlinedLambdaInvokeIndex;
                 }
@@ -2196,12 +2213,13 @@ namespace FastExpressionCompiler
 
             public short AddInlinedLambdaInvoke(Expr e)
             {
-                var count = LambdaInvokeStackLabels.Count;
+                var flow = Flow();
+                var count = flow.LambdaInvokeStackLabels.Count;
                 for (var i = 0; i < count; ++i)
-                    if (LambdaInvokeStackLabels.GetSurePresentRef(i).InvokeTarget == e)
+                    if (flow.LambdaInvokeStackLabels.GetSurePresentRef(i).InvokeTarget == e)
                         return (short)i;
 
-                ref var label = ref LambdaInvokeStackLabels.AddDefaultAndGetRef();
+                ref var label = ref flow.LambdaInvokeStackLabels.AddDefaultAndGetRef();
                 label.InvokeTarget = e;
                 return (short)count;
             }
@@ -2239,7 +2257,7 @@ namespace FastExpressionCompiler
 
             internal LabelId FindLastInBlockReturnTarget(Expr expression, Type returnType)
             {
-                if (TargetToGotosAndLabels.Map.Count == 0)
+                if (_flow == null || _flow.TargetToGotosAndLabels.Map.Count == 0)
                     return default;
                 while (true)
                 {
@@ -2296,69 +2314,80 @@ namespace FastExpressionCompiler
             [MethodImpl((MethodImplOptions)256)]
             public void PushBlockWithVars(ParamId blockVar)
             {
-                BlockLocalCounts.Add(Locals.Count);
-                Locals.Add(new LocalVar { Id = blockVar, Slot = 0 });
+                var flow = Flow();
+                flow.BlockLocalCounts.Add(flow.Locals.Count);
+                flow.Locals.Add(new LocalVar { Id = blockVar, Slot = 0 });
             }
 
             [MethodImpl((MethodImplOptions)256)]
             public void PushBlockWithVars(ParamId blockVar, int varIndex)
             {
-                BlockLocalCounts.Add(Locals.Count);
-                Locals.Add(new LocalVar { Id = blockVar, Slot = varIndex });
+                var flow = Flow();
+                flow.BlockLocalCounts.Add(flow.Locals.Count);
+                flow.Locals.Add(new LocalVar { Id = blockVar, Slot = varIndex });
             }
 
 #if !FLAT_EXPRESSION
             [RequiresUnreferencedCode(Trimming.Message)]
             public void PushBlockWithVars(IReadOnlyList<PE> blockVarExprs)
             {
-                var start = Locals.Count;
-                BlockLocalCounts.Add(start);
+                var flow = Flow();
+                var start = flow.Locals.Count;
+                flow.BlockLocalCounts.Add(start);
                 for (var i = 0; i < blockVarExprs.Count; i++)
-                    PushBlockVarUnique(start, blockVarExprs[i], 0);
+                    PushBlockVarUnique(flow, start, blockVarExprs[i], 0);
             }
 
             [RequiresUnreferencedCode(Trimming.Message)]
             public void PushBlockAndConstructLocalVars(IReadOnlyList<PE> blockVarExprs, ILGenerator il)
             {
-                var start = Locals.Count;
-                BlockLocalCounts.Add(start);
+                var flow = Flow();
+                var start = flow.Locals.Count;
+                flow.BlockLocalCounts.Add(start);
                 for (var i = 0; i < blockVarExprs.Count; i++)
                 {
                     var varExpr = blockVarExprs[i];
-                    if (HasBlockVarInCurrentBlock(start, varExpr))
+                    if (HasBlockVarInCurrentBlock(flow, start, varExpr))
                         continue;
                     var varType = varExpr.Type;
                     if (varExpr.IsByRef && !varType.IsByRef)
                         varType = varType.MakeByRefType();
-                    Locals.Add(new LocalVar { Id = varExpr, Slot = il.GetNextLocalVarIndex(varType) });
+                    flow.Locals.Add(new LocalVar { Id = varExpr, Slot = il.GetNextLocalVarIndex(varType) });
                 }
             }
 #endif
 
             [MethodImpl((MethodImplOptions)256)]
-            internal bool HasBlockVarInCurrentBlock(int start, ParamId id)
+            internal static bool HasBlockVarInCurrentBlock(FlowState flow, int start, ParamId id)
             {
-                for (var i = Locals.Count - 1; i >= start; --i)
-                    if (Locals.GetSurePresentRef(i).Id == id)
+                for (var i = flow.Locals.Count - 1; i >= start; --i)
+                    if (flow.Locals.GetSurePresentRef(i).Id == id)
                         return true;
                 return false;
             }
 
             [MethodImpl((MethodImplOptions)256)]
-            internal void PushBlockVarUnique(int start, ParamId id, int slot)
+            internal static void PushBlockVarUnique(FlowState flow, int start, ParamId id, int slot)
             {
-                if (!HasBlockVarInCurrentBlock(start, id))
-                    Locals.Add(new LocalVar { Id = id, Slot = slot });
+                if (!HasBlockVarInCurrentBlock(flow, start, id))
+                    flow.Locals.Add(new LocalVar { Id = id, Slot = slot });
             }
 
             [MethodImpl((MethodImplOptions)256)]
-            public void PopBlock() => Locals.Count = BlockLocalCounts.PopLastNoDrop();
+            public void PopBlock()
+            {
+                var flow = _flow;
+                flow.Locals.Count = flow.BlockLocalCounts.PopLastNoDrop();
+            }
 
             [MethodImpl((MethodImplOptions)256)]
             public bool IsLocalVar(ParamId varParam)
             {
-                for (var i = Locals.Count - 1; i >= 0; --i)
-                    if (Locals.GetSurePresentRef(i).Id == varParam)
+                var flow = _flow;
+                if (flow == null)
+                    return false;
+                for (var i = flow.Locals.Count - 1; i >= 0; --i)
+                    if (flow.Locals.GetSurePresentRef(i).Id == varParam)
                         return true;
                 return false;
             }
@@ -2366,9 +2395,12 @@ namespace FastExpressionCompiler
             [MethodImpl((MethodImplOptions)256)]
             public int GetDefinedLocalVarOrDefault(ParamId varParam)
             {
-                for (var i = Locals.Count - 1; i >= 0; --i)
+                var flow = _flow;
+                if (flow == null)
+                    return -1;
+                for (var i = flow.Locals.Count - 1; i >= 0; --i)
                 {
-                    ref var lv = ref Locals.GetSurePresentRef(i);
+                    ref var lv = ref flow.Locals.GetSurePresentRef(i);
                     if (lv.Id == varParam)
                         return lv.Slot;
                 }
@@ -2747,11 +2779,12 @@ namespace FastExpressionCompiler
         /// Throws the InvalidOperationException if violated.</summary>
         private static void ValidateLabels(ref CompilerContext context)
         {
-            if (context.Rethrows.Count == 0 & context.GotoTargets.Count == 0 & context.DefTargets.Count < 2)
+            var flow = context._flow;
+            if (flow == null || (flow.Rethrows.Count == 0 & flow.GotoTargets.Count == 0 & flow.DefTargets.Count < 2))
                 return; // nothing to check, the most common case
 
-            ref var scopes = ref context.Scopes;
-            ref var rethrows = ref context.Rethrows;
+            ref var scopes = ref flow.Scopes;
+            ref var rethrows = ref flow.Rethrows;
             var rethrowCount = rethrows.Count;
             for (var i = 0; i < rethrowCount; ++i)
             {
@@ -2764,8 +2797,8 @@ namespace FastExpressionCompiler
 
             // The redefinition of the label on the same scope path - both labels share the enclosing scope, i.e., a label is defined in the scope where it is already visible.
             // Lets iterate over all pairs of the label definitions.
-            ref var defTargets = ref context.DefTargets;
-            ref var defPositions = ref context.DefPositions;
+            ref var defTargets = ref flow.DefTargets;
+            ref var defPositions = ref flow.DefPositions;
             var defCount = defTargets.Count;
             for (var i = 0; i < defCount; ++i)
             {
@@ -2788,8 +2821,8 @@ namespace FastExpressionCompiler
             }
 
             // Lets iterate over all labels for all gotos
-            ref var gotoTargets = ref context.GotoTargets;
-            ref var gotoScopes = ref context.GotoScopes;
+            ref var gotoTargets = ref flow.GotoTargets;
+            ref var gotoScopes = ref flow.GotoScopes;
             var gotoCount = gotoTargets.Count;
             for (var i = 0; i < gotoCount; ++i)
             {
@@ -3055,16 +3088,17 @@ namespace FastExpressionCompiler
 
                                 var lambdaPars = lambdaExpr.GetParamExprs();
                                 var lambdaParCount = lambdaPars.GetParamCount();
+                                var flow = context.Flow();
                                 if (lambdaParCount != 0)
                                 {
-                                    context.BlockLocalCounts.Add(context.Locals.Count);
+                                    flow.BlockLocalCounts.Add(flow.Locals.Count);
                                     for (var i = 0; i < lambdaParCount; ++i)
-                                        context.Locals.Add(new LocalVar { Id = lambdaPars.GetParameter(i), Slot = -1 });
+                                        flow.Locals.Add(new LocalVar { Id = lambdaPars.GetParameter(i), Slot = -1 });
                                 }
                                 var oldIndex = context.CurrentInlinedLambdaInvokeIndex;
                                 context.CurrentInlinedLambdaInvokeIndex = context.AddInlinedLambdaInvoke(invokeExpr);
                                 context.HasComplexExpression = false;
-                                var lamScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Lambda });
+                                var lamScope = (short)flow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Lambda });
                                 r = TryCollectInfo(ref context, lambdaExpr.Body, nestedLambda, ref rootNestedLambdas, lamScope);
                                 context.HasComplexExpression = true;
                                 context.CurrentInlinedLambdaInvokeIndex = oldIndex;
@@ -3087,9 +3121,9 @@ namespace FastExpressionCompiler
                             if (invokedExpr.Type.FindExpressionCompileMethod() != null)
                             {
                                 var tries = context.TryExpressionCount;
-                                var jumps = context.GotoTargets.Count;
+                                var jumps = context._flow?.GotoTargets.Count ?? 0;
                                 r = TryCollectArgsAsComplexOwner(ref context, invokeArgs, invokeExpr, nestedLambda, ref rootNestedLambdas, scopeIdx);
-                                if (tries != context.TryExpressionCount || jumps != context.GotoTargets.Count)
+                                if (tries != context.TryExpressionCount || jumps != (context._flow?.GotoTargets.Count ?? 0))
                                     context.MarkComplexArguments(invokeExpr);
                                 return r;
                             }
@@ -3131,7 +3165,7 @@ namespace FastExpressionCompiler
                         for (var i = 0; !needsScope & i < blockExprCount; ++i)
                             needsScope = blockExprs[i].NodeType == ExpressionType.Label;
                         if (needsScope)
-                            scopeIdx = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
+                            scopeIdx = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
 
                         var varExprs = blockExpr.Variables;
                         var varExprCount = varExprs?.Count ?? 0; // todo: @perf optimize for an empty and a single variable
@@ -3171,16 +3205,17 @@ namespace FastExpressionCompiler
                         var loopExpr = (LoopExpression)expr;
                         context.AddLabel(loopExpr.BreakLabel);
                         context.AddLabel(loopExpr.ContinueLabel);
-                        scopeIdx = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
+                        var loopFlow = context.Flow();
+                        scopeIdx = (short)loopFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
                         if (loopExpr.BreakLabel != null)
                         {
-                            _ = context.DefTargets.Add(loopExpr.BreakLabel);
-                            _ = context.DefPositions.Add(new ScopeIdx(scopeIdx, true));
+                            _ = loopFlow.DefTargets.Add(loopExpr.BreakLabel);
+                            _ = loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
                         }
                         if (loopExpr.ContinueLabel != null)
                         {
-                            _ = context.DefTargets.Add(loopExpr.ContinueLabel);
-                            _ = context.DefPositions.Add(new ScopeIdx(scopeIdx, true));
+                            _ = loopFlow.DefTargets.Add(loopExpr.ContinueLabel);
+                            _ = loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
                         }
                         expr = loopExpr.Body;
                         enterable = true;
@@ -3211,11 +3246,12 @@ namespace FastExpressionCompiler
                     case ExpressionType.Label:
                         var labelExpr = (LabelExpression)expr;
                         context.AddLabel(labelExpr.Target, context.CurrentInlinedLambdaInvokeIndex);
-                        _ = context.DefTargets.Add(labelExpr.Target);
-                        _ = context.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
+                        var lblFlow = context.Flow();
+                        _ = lblFlow.DefTargets.Add(labelExpr.Target);
+                        _ = lblFlow.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
 
                         if (labelExpr.Target != null)
-                            context.HasLabelDefinedTwice |= ++context.TargetToGotosAndLabels.Map.AddOrGetValueRef(labelExpr.Target, out _).Item2 > 1;
+                            context.HasLabelDefinedTwice |= ++lblFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(labelExpr.Target, out _).Item2 > 1;
                         if (labelExpr.DefaultValue == null)
                             return r;
                         enterable = false;
@@ -3224,11 +3260,12 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Goto:
                         var gotoExpr = (GotoExpression)expr;
-                        _ = context.GotoTargets.Add(gotoExpr.Target);
-                        _ = context.GotoScopes.Add(scopeIdx);
+                        var gotoFlow = context.Flow();
+                        _ = gotoFlow.GotoTargets.Add(gotoExpr.Target);
+                        _ = gotoFlow.GotoScopes.Add(scopeIdx);
 
                         if (gotoExpr.Target != null)
-                            context.TargetToGotosAndLabels.Map.AddOrGetValueRef(gotoExpr.Target, out _).Item1++;
+                            gotoFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(gotoExpr.Target, out _).Item1++;
                         if (gotoExpr.Value == null)
                             return r;
                         enterable = false;
@@ -3347,7 +3384,7 @@ namespace FastExpressionCompiler
                             if (unaryExpr.Operand is null)
                             {
                                 if (unaryExpr.NodeType == ExpressionType.Throw)
-                                    context.Rethrows.Add(scopeIdx);
+                                    context.Flow().Rethrows.Add(scopeIdx);
                                 return r;
                             }
                             expr = unaryExpr.Operand;
@@ -3709,7 +3746,7 @@ namespace FastExpressionCompiler
                 if (catchBlock.Filter != null)
                 {
                     var labelScope = new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Filter };
-                    var filterScopeIdx = (short)context.Scopes.Add(in labelScope);
+                    var filterScopeIdx = (short)context.Flow().Scopes.Add(in labelScope);
                     context.InExceptionFilter = true;
                     r = TryCollectInfo(ref context, catchBlock.Filter, nestedLambda, ref rootNestedLambdas, filterScopeIdx);
                     context.InExceptionFilter = false;
@@ -3719,7 +3756,7 @@ namespace FastExpressionCompiler
                         return r;
                 }
 
-                var catchScopeIdx = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Catch });
+                var catchScopeIdx = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Catch });
                 if ((r = TryCollectInfo(ref context, catchBlock.Body, nestedLambda, ref rootNestedLambdas, catchScopeIdx)) != Result.OK)
                     return r;
 
@@ -3730,7 +3767,7 @@ namespace FastExpressionCompiler
             var faultOrFinally = tryExpr.Fault ?? tryExpr.Finally;
             if (faultOrFinally != null)
             {
-                var finallyScopeIdx = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
+                var finallyScopeIdx = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
                 if ((r = TryCollectInfo(ref context, faultOrFinally, nestedLambda, ref rootNestedLambdas, finallyScopeIdx)) != Result.OK)
                     return r;
             }
@@ -3881,7 +3918,7 @@ namespace FastExpressionCompiler
                     case ExpressionType.Throw:
                         if (n.ChildCount == 0)
                         {
-                            context.Rethrows.Add(scopeIdx);
+                            context.Flow().Rethrows.Add(scopeIdx);
                             return r;
                         }
                         idx = n.ChildIdx;
@@ -4012,7 +4049,7 @@ namespace FastExpressionCompiler
                                 }
                                 var prevInlined = context.CurrentInlinedLambdaInvokeIndex;
                                 context.CurrentInlinedLambdaInvokeIndex = context.AddInlinedLambdaInvoke(idx);
-                                var lamScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Lambda });
+                                var lamScope = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Lambda });
                                 r = TryCollectFlat(ref context, ref tree, lam.ChildIdx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, lamScope);
                                 context.CurrentInlinedLambdaInvokeIndex = prevInlined;
                                 locals.Count = saved;
@@ -4040,8 +4077,9 @@ namespace FastExpressionCompiler
                             var ifTrue = context.Next(test, idx);
                             var ifFalse = context.Next(ifTrue, idx);
                             var branchEnterable = enterable && n.Type == typeof(void);
-                            var trueScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
-                            var falseScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
+                            var condFlow = context.Flow();
+                            var trueScope = (short)condFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
+                            var falseScope = (short)condFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
                             if ((r = TryCollectFlat(ref context, ref tree, test, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK ||
                                 (r = TryCollectFlat(ref context, ref tree, ifFalse, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, falseScope, branchEnterable)) != Result.OK)
                                 return r;
@@ -4063,7 +4101,7 @@ namespace FastExpressionCompiler
                                 varNode = context.Next(varNode, idx);
                             }
                             var blockEnterable = enterable && n.Type == typeof(void);
-                            var blockScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, blockEnterable) });
+                            var blockScope = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, blockEnterable) });
                             ref var exprs = ref context.Node(exprsIdx);
                             var exprCount = exprs.ChildCount;
                             if (exprCount == 0)
@@ -4102,23 +4140,24 @@ namespace FastExpressionCompiler
                             }
                             else if (n.HasFlag(ExprTree.LoopHasContinueFlag))
                                 cont = context.Node(context.Next(n.ChildIdx, idx)).ChildIdx;
+                            var loopFlow = context.Flow();
                             if (brk != 0)
                             {
                                 context.AddLabel(brk);
-                                context.DefTargets.Add(brk);
-                                context.DefPositions.Add(new ScopeIdx(scopeIdx, true));
-                                ref var gl = ref context.TargetToGotosAndLabels.Map.AddOrGetValueRef(brk, out _);
+                                loopFlow.DefTargets.Add(brk);
+                                loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
+                                ref var gl = ref loopFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(brk, out _);
                                 if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             }
                             if (cont != 0)
                             {
                                 context.AddLabel(cont);
-                                context.DefTargets.Add(cont);
-                                context.DefPositions.Add(new ScopeIdx(scopeIdx, true));
-                                ref var gl = ref context.TargetToGotosAndLabels.Map.AddOrGetValueRef(cont, out _);
+                                loopFlow.DefTargets.Add(cont);
+                                loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
+                                ref var gl = ref loopFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(cont, out _);
                                 if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             }
-                            var loopScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
+                            var loopScope = (short)loopFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
                             idx = n.ChildIdx;
                             scopeIdx = loopScope;
                             enterable = true;
@@ -4150,14 +4189,15 @@ namespace FastExpressionCompiler
                                 throw new InvalidOperationException("Exception blocks are not allowed inside an exception filter.");
                             ++context.TryExpressionCount;
                             context.HasComplexExpression = false;
-                            var tryScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
+                            var tryFlow = context.Flow();
+                            var tryScope = (short)tryFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
                             var body = n.ChildIdx;
                             if ((r = TryCollectFlat(ref context, ref tree, body, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, tryScope)) != Result.OK)
                                 return r;
                             var child = context.Next(body, idx);
                             if (n.HasFlag(ExprTree.TryFaultFlag) || n.HasFlag(ExprTree.TryHasFinallyFlag))
                             {
-                                var finallyScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
+                                var finallyScope = (short)tryFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, finallyScope)) != Result.OK)
                                     return r;
                                 if (n.HasFlag(ExprTree.TryFaultFlag))
@@ -4181,9 +4221,10 @@ namespace FastExpressionCompiler
                         {
                             var targetId = context.Node(n.ChildIdx).ChildIdx;
                             context.AddLabel(targetId, context.CurrentInlinedLambdaInvokeIndex);
-                            context.DefTargets.Add(targetId);
-                            context.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
-                            ref var gl = ref context.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _);
+                            var lblFlow = context.Flow();
+                            lblFlow.DefTargets.Add(targetId);
+                            lblFlow.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
+                            ref var gl = ref lblFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _);
                             if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             if (n.ChildCount <= 1)
                                 return r;
@@ -4195,9 +4236,10 @@ namespace FastExpressionCompiler
                     case ExpressionType.Goto:
                         {
                             var targetId = context.Node(n.ChildIdx).ChildIdx;
-                            context.GotoTargets.Add(targetId);
-                            context.GotoScopes.Add(scopeIdx);
-                            ++context.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _).Item1;
+                            var gotoFlow = context.Flow();
+                            gotoFlow.GotoTargets.Add(targetId);
+                            gotoFlow.GotoScopes.Add(scopeIdx);
+                            ++gotoFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _).Item1;
                             if (n.ChildCount <= 1)
                                 return r;
                             idx = context.Next(n.ChildIdx, idx);
@@ -4215,7 +4257,7 @@ namespace FastExpressionCompiler
                                 return r;
                             if (context.Node(child).Kind != ExprNodeKind.SwitchCases)
                             {
-                                var defScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
+                                var defScope = (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, defScope)) != Result.OK)
                                     return r;
                                 child = context.Next(child, idx);
@@ -4233,7 +4275,7 @@ namespace FastExpressionCompiler
                                 for (var j = 0; j < cnt && testOrBody != 0; ++j)
                                 {
                                     var csScope = j == cnt - 1
-                                        ? (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) })
+                                        ? (short)context.Flow().Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) })
                                         : scopeIdx;
                                     if ((r = TryCollectFlat(ref context, ref tree, testOrBody, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, csScope)) != Result.OK)
                                         return r;
@@ -4389,9 +4431,10 @@ namespace FastExpressionCompiler
             }
             var body = child;
             child = context.Next(child, idx);
+            var catchFlow = context.Flow();
             if (n.HasFlag(ExprTree.CatchHasFilterFlag))
             {
-                var filterScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Filter });
+                var filterScope = (short)catchFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Filter });
                 context.InExceptionFilter = true;
                 var rFilter = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, filterScope);
                 context.InExceptionFilter = false;
@@ -4399,7 +4442,7 @@ namespace FastExpressionCompiler
                     throw new InvalidOperationException("An exception filter references an undefined variable.");
                 if (rFilter != Result.OK) return rFilter;
             }
-            var catchScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Catch });
+            var catchScope = (short)catchFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Catch });
             var r = TryCollectFlat(ref context, ref tree, body, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, catchScope);
             locals.Count = saved;
             return r;
@@ -4979,7 +5022,11 @@ namespace FastExpressionCompiler
                                             if (labelTarget == gtTarget)
                                             {
                                                 // But we cannot use the return pattern and eliminate the target label if we have more gotos referencing it, see #430
-                                                var (gotos, labels) = context.TargetToGotosAndLabels.Map.TryGetValueRef(labelTarget, out var found);
+                                                var flow = context._flow;
+                                                var found = false;
+                                                var (gotos, labels) = flow != null
+                                                    ? flow.TargetToGotosAndLabels.Map.TryGetValueRef(labelTarget, out found)
+                                                    : default;
                                                 // An ignored block and an inlined callee still have local continuation points.
                                                 if (found && labels == 1 && gotos <= labels && context.LabelTypeOf(gtTarget) != typeof(void) &&
                                                     (parent & (ParentFlags.IgnoreResult | ParentFlags.InlinedLambdaInvoke)) == 0)
@@ -5004,10 +5051,10 @@ namespace FastExpressionCompiler
                                                         {
                                                             if (!isVoidTarget) // nothing to store for the void
                                                             {
-                                                                ref var foundLabel = ref context.LambdaInvokeStackLabels.GetLabelByTarget(gtTarget, out var labelFound);
+                                                                ref var foundLabel = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(gtTarget, out var labelFound);
                                                                 if (!labelFound || foundLabel.InlinedLambdaInvokeIndex == -1)
                                                                     return false;
-                                                                EmitGotoToReturnLabel(ref context.LambdaInvokeStackLabels.GetSurePresentRef(foundLabel.InlinedLambdaInvokeIndex), il, context.TypeOf(gtOrLabelValue), OpCodes.Br);
+                                                                EmitGotoToReturnLabel(ref flow.LambdaInvokeStackLabels.GetSurePresentRef(foundLabel.InlinedLambdaInvokeIndex), il, context.TypeOf(gtOrLabelValue), OpCodes.Br);
                                                             }
                                                         }
                                                         else
@@ -5042,6 +5089,7 @@ namespace FastExpressionCompiler
                                 // The same label may be defined in the several separate blocks, so after the block the label is done and the next definition gets a new IL label
                                 if (context.HasLabelDefinedTwice)
                                 {
+                                    var flow = context._flow;
                                     var lblScan = statementExprs;
                                     for (var i = 0; i < statementCount; ++i)
                                     {
@@ -5050,8 +5098,8 @@ namespace FastExpressionCompiler
                                         {
                                             var tgt = context.LabelTargetOf(se);
                                             if (!CompilerContext.IsNullLabel(tgt) &&
-                                                context.TargetToGotosAndLabels.Map.TryGetValueRef(tgt, out var labelFound).Item2 > 1 & labelFound)
-                                                context.LambdaInvokeStackLabels.GetLabelByTarget(tgt, out _).ReturnVariableIndexPlusOneAndIsDefined = 0;
+                                                flow.TargetToGotosAndLabels.Map.TryGetValueRef(tgt, out var labelFound).Item2 > 1 & labelFound)
+                                                flow.LambdaInvokeStackLabels.GetLabelByTarget(tgt, out _).ReturnVariableIndexPlusOneAndIsDefined = 0;
                                         }
                                     }
                                 }
@@ -5217,10 +5265,13 @@ namespace FastExpressionCompiler
                 var loopBodyLabel = il.DefineLabel();
                 il.DmarkLabel(loopBodyLabel);
 
+                var flow = context._flow;
                 var contTarget = context.LoopContinue(loopExpr);
                 if (!CompilerContext.IsNullLabel(contTarget))
                 {
-                    ref var continueLabelInfo = ref context.LambdaInvokeStackLabels.GetLabelByTarget(contTarget, out var foundLabel);
+                    if (flow == null)
+                        return false;
+                    ref var continueLabelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(contTarget, out var foundLabel);
                     if (!foundLabel)
                         return false;
                     var continueLabel = continueLabelInfo.GetOrDefineLabel(il);
@@ -5228,9 +5279,9 @@ namespace FastExpressionCompiler
                 }
 
                 var breakTarget = context.LoopBreak(loopExpr);
-                if (!CompilerContext.IsNullLabel(breakTarget))
+                if (!CompilerContext.IsNullLabel(breakTarget) && flow != null)
                 {
-                    ref var loopBreakInfo = ref context.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var loopBreakFound);
+                    ref var loopBreakInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var loopBreakFound);
                     if (loopBreakFound)
                         loopBreakInfo.IsLoopBreakLabel = true;
                 }
@@ -5243,7 +5294,9 @@ namespace FastExpressionCompiler
 
                 if (!CompilerContext.IsNullLabel(breakTarget))
                 {
-                    ref var breakLabelInfo = ref context.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var foundLabel);
+                    if (flow == null)
+                        return false;
+                    ref var breakLabelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var foundLabel);
                     if (!foundLabel)
                         return false;
                     var breakLabel = breakLabelInfo.GetOrDefineLabel(il);
@@ -5334,8 +5387,11 @@ namespace FastExpressionCompiler
 
             private static bool TryEmitLabel(Expr expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
+                var flow = context._flow;
+                if (flow == null)
+                    return false;
                 var target = context.LabelTargetOf(expr);
-                ref var labelInfo = ref context.LambdaInvokeStackLabels.GetLabelByTarget(target, out var foundLabel);
+                ref var labelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(target, out var foundLabel);
                 if (!foundLabel)
                     return false;
 
@@ -5344,7 +5400,7 @@ namespace FastExpressionCompiler
 
                 var targetType = context.LabelTypeOf(target);
                 // A backward jump must use the same result local and label as a forward jump.
-                if (context.GotoTargets.Count != 0 && targetType != typeof(void) && (labelInfo.ReturnVariableIndexPlusOneAndIsDefined >>> 1) == 0)
+                if (flow.GotoTargets.Count != 0 && targetType != typeof(void) && (labelInfo.ReturnVariableIndexPlusOneAndIsDefined >>> 1) == 0)
                 {
                     var result = il.GetNextLocalVarIndex(targetType);
                     labelInfo.ReturnVariableIndexPlusOneAndIsDefined = (short)((result + 1) << 1);
@@ -5388,7 +5444,11 @@ namespace FastExpressionCompiler
             private static bool TryEmitGoto(Expr expr, ILGenerator il, ref CompilerContext context, ParentFlags parent)
             {
                 var target = context.GotoTargetOf(expr);
-                ref var labelInfo = ref context.LambdaInvokeStackLabels.GetLabelByTarget(target, out var labelFound);
+                var flow = context._flow;
+                var labelFound = false;
+                ref var labelInfo = ref flow != null
+                    ? ref flow.LambdaInvokeStackLabels.GetLabelByTarget(target, out labelFound)
+                    : ref RefTools<LabelInfo>.GetNullRef();
                 if (!labelFound)
                 {
                     if ((context.Status & ClosureStatus.ToBeCollected) == 0)
@@ -9246,9 +9306,10 @@ namespace FastExpressionCompiler
 
                         if (paramCount != 0)
                         {
-                            context.BlockLocalCounts.Add(context.Locals.Count);
+                            var flow = context.Flow();
+                            flow.BlockLocalCounts.Add(flow.Locals.Count);
                             for (var i = 0; i < paramCount; ++i)
-                                context.Locals.Add(new LocalVar { Id = context.LambdaParamIdAt(lambdaExpr, i), Slot = argSlots.GetSurePresentRef(i) });
+                                flow.Locals.Add(new LocalVar { Id = context.LambdaParamIdAt(lambdaExpr, i), Slot = argSlots.GetSurePresentRef(i) });
                         }
 
                         var lambdaReturnType = context.LambdaReturnTypeOf(lambdaExpr);
@@ -9280,10 +9341,10 @@ namespace FastExpressionCompiler
                                 il.Demit(OpCodes.Pop);
                         }
 
-                        if ((parent & ParentFlags.IgnoreResult) == 0 && lambdaReturnType != typeof(void))
+                        if ((parent & ParentFlags.IgnoreResult) == 0 && lambdaReturnType != typeof(void) && context._flow != null)
                         {
                             // find if the variable with the result exists in the label infos
-                            ref var label = ref context.LambdaInvokeStackLabels.GetInvokeLabelByTarget(expr, out var labelFound);
+                            ref var label = ref context._flow.LambdaInvokeStackLabels.GetInvokeLabelByTarget(expr, out var labelFound);
                             if (labelFound)
                             {
                                 var returnVariableIndexPlusOne = label.ReturnVariableIndexPlusOneAndIsDefined >>> 1;
