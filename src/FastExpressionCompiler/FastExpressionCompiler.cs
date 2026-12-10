@@ -315,7 +315,7 @@ namespace FastExpressionCompiler
                 failReason = Result.NotSupported_UnknownExpression;
                 return null;
             }
-            var paramTypes = RentFlatClosureParamTypes(ref tree, ref context.FlatArgIds);
+            var paramTypes = RentFlatClosureParamTypes(ref context);
 
             var constants = (context.Status & ClosureStatus.HasClosure) != 0
                 ? context.GetArrayOfConstantsAndNestedLambdas()
@@ -337,7 +337,7 @@ namespace FastExpressionCompiler
                 : ParentFlags.LambdaCall;
             if (EmittingVisitor.TryFindLastInBlockReturnTargetAndEmitBody(bodyIdx, returnType, il, ref context, parent))
             {
-                var bodyType = tree.Nodes.GetSurePresentRef(bodyIdx).Type;
+                var bodyType = context.Node(bodyIdx).Type;
                 if (bodyType.IsByRef && !returnType.IsByRef)
                     EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
                 il.Demit(OpCodes.Ret);
@@ -353,9 +353,9 @@ namespace FastExpressionCompiler
             return compiled;
         }
 
-        private static Type[] RentFlatClosureParamTypes(ref ExprTree tree,
-            ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> argIds)
+        private static Type[] RentFlatClosureParamTypes(ref CompilerContext context)
         {
+            ref var argIds = ref context.FlatArgIds;
             var count = argIds.Count;
             if (count == 0)
                 return _closureAsASingleParamType;
@@ -365,7 +365,7 @@ namespace FastExpressionCompiler
             pooledOrNew[0] = typeof(ArrayClosure);
             for (var i = 0; i < count; ++i)
             {
-                ref var pn = ref tree.Nodes.GetSurePresentRef(argIds.GetSurePresentRef(i));
+                ref var pn = ref context.Node(argIds.GetSurePresentRef(i));
                 var pt = pn.Type;
                 pooledOrNew[i + 1] = pn.HasFlag(ExprTree.ParameterByRefFlag) && !pt.IsByRef ? pt.MakeByRefType() : pt;
             }
@@ -923,6 +923,7 @@ namespace FastExpressionCompiler
         public ref struct CompilerContext
         {
             internal ref ExprTree Tree;
+            internal ref ExprNode NodesBase;
 #else
         public struct CompilerContext
         {
@@ -1011,6 +1012,7 @@ namespace FastExpressionCompiler
             public CompilerContext(ref ExprTree tree, ClosureStatus status, CompilerFlags compilerFlags)
             {
                 Tree = ref tree;
+                NodesBase = ref tree.Nodes.GetBaseRef();
                 Status = status;
                 Constants = new SmallList<object>();
                 LastEmitIsAddress = false;
@@ -1027,6 +1029,7 @@ namespace FastExpressionCompiler
             {
 #if FLAT_EXPRESSION
                 Tree = ref Unsafe.NullRef<ExprTree>();
+                NodesBase = ref Unsafe.NullRef<ExprNode>();
                 _ = paramExprs;
 #else
                 ParamExprs = paramExprs;
@@ -1046,6 +1049,7 @@ namespace FastExpressionCompiler
             {
 #if FLAT_EXPRESSION
                 Tree = ref Unsafe.NullRef<ExprTree>();
+                NodesBase = ref Unsafe.NullRef<ExprNode>();
                 _ = paramExprs;
 #else
                 ParamExprs = paramExprs;
@@ -1066,12 +1070,12 @@ namespace FastExpressionCompiler
 
 #if FLAT_EXPRESSION
             [MethodImpl((MethodImplOptions)256)]
-            internal ref ExprNode Node(ushort idx) => ref Tree.Nodes.GetSurePresentRef(idx);
+            internal ref ExprNode Node(ushort idx) => ref Unsafe.Add(ref NodesBase, idx - 1);
 
             [MethodImpl((MethodImplOptions)256)]
             internal ushort Next(ushort child, ushort owner)
             {
-                var next = Tree.Nodes.GetSurePresentRef(child).NextIdx;
+                var next = Unsafe.Add(ref NodesBase, child - 1).NextIdx;
                 return next == 0 | next == owner ? (ushort)0 : next;
             }
 #endif
@@ -1993,7 +1997,7 @@ namespace FastExpressionCompiler
                 ref var n = ref Node(e);
                 if (n.NodeType == ExpressionType.Default)
                     return n.Type.IsClass || n.Type.IsNullable();
-                return n.NodeType == ExpressionType.Constant && n.Obj == null;
+                return n.NodeType == ExpressionType.Constant && n.Obj == null && n.Flags == 0;
 #else
                 return e is DefaultExpression ld && (ld.Type.IsClass || ld.Type.IsNullable()) ||
                     e is ConstantExpression lc && lc.Value == null;
@@ -2005,7 +2009,7 @@ namespace FastExpressionCompiler
             {
 #if FLAT_EXPRESSION
                 ref var n = ref Node(e);
-                return n.NodeType == ExpressionType.Constant && n.Obj == null;
+                return n.NodeType == ExpressionType.Constant && n.Obj == null && n.Flags == 0;
 #else
                 return e is ConstantExpression c && c.Value == null;
 #endif
@@ -2020,13 +2024,14 @@ namespace FastExpressionCompiler
                 ref var n = ref Node(e);
                 if (n.NodeType != ExpressionType.Constant)
                     return false;
-                if (n.Obj == null) { zeroOrOne = 0; isNull = true; return true; }
-                if (ReferenceEquals(n.Obj, ExprNode.InlineValueMarker))
+                if (n.IsInlineConstant)
                 {
                     var t = n.Type;
                     if (t == typeof(bool)) { zeroOrOne = n.InlineValue != 0 ? 1 : 0; return true; }
                     if ((t == typeof(int) || t == typeof(byte)) && n.InlineValue == 0) { zeroOrOne = 0; return true; }
+                    return false;
                 }
+                if (n.Obj == null && !n.IsClosureConstant) { zeroOrOne = 0; isNull = true; return true; }
                 return false;
 #else
                 if (e is not ConstantExpression c) return false;
@@ -2045,7 +2050,7 @@ namespace FastExpressionCompiler
                 ref var n = ref Node(e);
                 if (n.NodeType == ExpressionType.Default) { value = 0; return true; }
                 if (n.NodeType != ExpressionType.Constant) { value = 0; return false; }
-                if (ReferenceEquals(n.Obj, ExprNode.InlineValueMarker))
+                if (n.IsInlineConstant)
                 {
                     var t = n.Type;
                     var tc = t.IsEnum ? Type.GetTypeCode(Enum.GetUnderlyingType(t)) : Type.GetTypeCode(t);
@@ -2058,7 +2063,7 @@ namespace FastExpressionCompiler
                     };
                     return true;
                 }
-                var obj = ReferenceEquals(n.Obj, ExprTree.ClosureConstantMarker)
+                var obj = n.IsClosureConstant
                     ? Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx)
                     : n.Obj;
                 value = Interpreter.ConvertValueObjectToLong(obj);
@@ -2081,7 +2086,7 @@ namespace FastExpressionCompiler
                     {
 #if FLAT_EXPRESSION
                         ref var n = ref Node(inst);
-                        var s = ReferenceEquals(n.Obj, ExprTree.ClosureConstantMarker)
+                        var s = n.IsClosureConstant
                             ? Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx) as string
                             : n.Obj as string;
                         if (s != null) { length = s.Length; return true; }
@@ -3742,10 +3747,10 @@ namespace FastExpressionCompiler
             var root = (ushort)tree.RootIdx;
             if (root == 0)
                 return Result.ExpressionIsNull;
-            ref var n = ref tree.Nodes.GetSurePresentRef(root);
+            ref var n = ref context.Node(root);
             if (n.NodeType == ExpressionType.Lambda)
             {
-                FlatFillArgIds(ref tree, root, ref context);
+                FlatFillArgIds(ref context, root);
 
                 // Right-by-construction O(1) fast path: skip full tree walk completely!
                 if ((tree._treeFlags & ExprTree.TreeFlagNeedsFullCollect) == 0 &&
@@ -3783,39 +3788,32 @@ namespace FastExpressionCompiler
             }
         }
 
-        static void FlatFillArgIds(ref ExprTree tree, ushort lambdaIdx, ref CompilerContext context)
+        static void FlatFillArgIds(ref CompilerContext context, ushort lambdaIdx)
         {
             context.FlatArgIds.Count = 0;
-            ref var lambda = ref tree.Nodes.GetSurePresentRef(lambdaIdx);
+            ref var lambda = ref context.Node(lambdaIdx);
             if (lambda.ChildIdx == 0)
                 return;
-            var c = FlatNext(ref tree, lambda.ChildIdx, lambdaIdx);
+            var c = context.Next(lambda.ChildIdx, lambdaIdx);
             for (var i = 1; i < lambda.ChildCount && c != 0; ++i)
             {
-                context.FlatArgIds.Add(tree.Nodes.GetSurePresentRef(c).ChildIdx);
-                c = FlatNext(ref tree, c, lambdaIdx);
+                context.FlatArgIds.Add(context.Node(c).ChildIdx);
+                c = context.Next(c, lambdaIdx);
             }
         }
 
         [MethodImpl((MethodImplOptions)256)]
-        static bool FlatHasByRefParameters(ref ExprTree tree, ushort lambdaIdx)
+        static bool FlatHasByRefParameters(ref CompilerContext context, ushort lambdaIdx)
         {
-            ref var n = ref tree.Nodes.GetSurePresentRef(lambdaIdx);
-            var p = FlatNext(ref tree, n.ChildIdx, lambdaIdx);
+            ref var n = ref context.Node(lambdaIdx);
+            var p = context.Next(n.ChildIdx, lambdaIdx);
             for (var i = 1; i < n.ChildCount && p != 0; ++i)
             {
-                if (tree.Nodes.GetSurePresentRef(p).HasFlag(ExprTree.ParameterByRefFlag))
+                if (context.Node(p).HasFlag(ExprTree.ParameterByRefFlag))
                     return true;
-                p = FlatNext(ref tree, p, lambdaIdx);
+                p = context.Next(p, lambdaIdx);
             }
             return false;
-        }
-
-        [MethodImpl((MethodImplOptions)256)]
-        static ushort FlatNext(ref ExprTree tree, ushort child, ushort owner)
-        {
-            var next = tree.Nodes.GetSurePresentRef(child).NextIdx;
-            return next == 0 | next == owner ? (ushort)0 : next;
         }
 
         [MethodImpl((MethodImplOptions)256)]
@@ -3843,12 +3841,12 @@ namespace FastExpressionCompiler
             {
                 if (idx == 0)
                     return Result.ExpressionIsNull;
-                ref var n = ref tree.Nodes.GetSurePresentRef(idx);
+                ref var n = ref context.Node(idx);
                 switch (n.NodeType)
                 {
                     case ExpressionType.Constant:
-                        // construction already classified; only ClosureConstantMarker is per-lambda
-                        if (ReferenceEquals(n.Obj, ExprTree.ClosureConstantMarker))
+                        // construction already classified; only ConstClosureFlag is per-lambda
+                        if (n.IsClosureConstant)
                             context.AddConstantOrIncrementUsageCount(tree.ClosureConstants.GetSurePresentRef(n.ChildIdx));
                         return Result.OK;
 
@@ -3895,7 +3893,7 @@ namespace FastExpressionCompiler
                             return r;
                         if (n.Obj is PropertyInfo strLen && strLen.DeclaringType == typeof(string) && strLen.Name == nameof(string.Length))
                         {
-                            ref var inst = ref tree.Nodes.GetSurePresentRef(n.ChildIdx);
+                            ref var inst = ref context.Node(n.ChildIdx);
                             if (inst.NodeType == ExpressionType.Constant && inst.Obj is string)
                                 return r;
                         }
@@ -3918,7 +3916,7 @@ namespace FastExpressionCompiler
                                 }
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             else if (callChildCount == 0)
                                 return r;
@@ -3948,7 +3946,7 @@ namespace FastExpressionCompiler
                                     return r;
                                 if ((isInit || i != 0) && context.TryExpressionCount != preceding)
                                     FlatMarkComplex(ref context, idx);
-                                elem = FlatNext(ref tree, elem, idx);
+                                elem = context.Next(elem, idx);
                             }
                             return r;
                         }
@@ -3960,12 +3958,12 @@ namespace FastExpressionCompiler
                             if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
                             var preceding = context.TryExpressionCount;
-                            child = FlatNext(ref tree, child, idx);
+                            child = context.Next(child, idx);
                             while (child != 0)
                             {
                                 if ((r = TryCollectFlatBinding(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             if (context.TryExpressionCount != preceding)
                                 FlatMarkComplex(ref context, idx);
@@ -3981,7 +3979,7 @@ namespace FastExpressionCompiler
                             else
                                 rootNestedLambdas.Add(nestedInfo);
                             var nestedCtx = new CompilerContext(ref tree, ClosureStatus.ToBeCollected, context.CompilerFlags);
-                            FlatFillArgIds(ref tree, idx, ref nestedCtx);
+                            FlatFillArgIds(ref nestedCtx, idx);
                             SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> nestedLocals = default;
                             if ((r = TryCollectFlat(ref nestedCtx, ref tree, n.ChildIdx, idx, ref nestedLocals, nestedInfo, ref rootNestedLambdas, 0, true)) != Result.OK)
                                 return r;
@@ -3994,23 +3992,23 @@ namespace FastExpressionCompiler
                         {
                             var invoked = n.ChildIdx;
                             if ((context.CompilerFlags & CompilerFlags.NoInvocationLambdaInlining) == 0 &&
-                                tree.Nodes.GetSurePresentRef(invoked).NodeType == ExpressionType.Lambda &&
-                                !FlatHasByRefParameters(ref tree, invoked))
+                                context.Node(invoked).NodeType == ExpressionType.Lambda &&
+                                !FlatHasByRefParameters(ref context, invoked))
                             {
-                                var arg = FlatNext(ref tree, invoked, idx);
+                                var arg = context.Next(invoked, idx);
                                 while (arg != 0)
                                 {
                                     if ((r = TryCollectFlat(ref context, ref tree, arg, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                         return r;
-                                    arg = FlatNext(ref tree, arg, idx);
+                                    arg = context.Next(arg, idx);
                                 }
                                 var saved = locals.Count;
-                                ref var lam = ref tree.Nodes.GetSurePresentRef(invoked);
-                                var par = FlatNext(ref tree, lam.ChildIdx, invoked);
+                                ref var lam = ref context.Node(invoked);
+                                var par = context.Next(lam.ChildIdx, invoked);
                                 for (var i = 1; i < lam.ChildCount && par != 0; ++i)
                                 {
-                                    locals.Add(tree.Nodes.GetSurePresentRef(par).ChildIdx);
-                                    par = FlatNext(ref tree, par, invoked);
+                                    locals.Add(context.Node(par).ChildIdx);
+                                    par = context.Next(par, invoked);
                                 }
                                 var prevInlined = context.CurrentInlinedLambdaInvokeIndex;
                                 context.CurrentInlinedLambdaInvokeIndex = context.AddInlinedLambdaInvoke(idx);
@@ -4023,13 +4021,13 @@ namespace FastExpressionCompiler
                             }
                             if ((r = TryCollectFlat(ref context, ref tree, invoked, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
-                            var invokeArg = FlatNext(ref tree, invoked, idx);
+                            var invokeArg = context.Next(invoked, idx);
                             var precedingTry = context.TryExpressionCount;
                             while (invokeArg != 0)
                             {
                                 if ((r = TryCollectFlat(ref context, ref tree, invokeArg, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                invokeArg = FlatNext(ref tree, invokeArg, idx);
+                                invokeArg = context.Next(invokeArg, idx);
                             }
                             if (context.TryExpressionCount != precedingTry)
                                 FlatMarkComplex(ref context, idx);
@@ -4039,8 +4037,8 @@ namespace FastExpressionCompiler
                     case ExpressionType.Conditional:
                         {
                             var test = n.ChildIdx;
-                            var ifTrue = FlatNext(ref tree, test, idx);
-                            var ifFalse = FlatNext(ref tree, ifTrue, idx);
+                            var ifTrue = context.Next(test, idx);
+                            var ifFalse = context.Next(ifTrue, idx);
                             var branchEnterable = enterable && n.Type == typeof(void);
                             var trueScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
                             var falseScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, branchEnterable) });
@@ -4058,15 +4056,15 @@ namespace FastExpressionCompiler
                             var exprsIdx = n.ChildIdx;
                             var saved = locals.Count;
                             var blockChildCount = n.ChildCount;
-                            var varNode = FlatNext(ref tree, exprsIdx, idx);
+                            var varNode = context.Next(exprsIdx, idx);
                             for (var i = 1; i < blockChildCount && varNode != 0; ++i)
                             {
-                                locals.Add(tree.Nodes.GetSurePresentRef(varNode).ChildIdx);
-                                varNode = FlatNext(ref tree, varNode, idx);
+                                locals.Add(context.Node(varNode).ChildIdx);
+                                varNode = context.Next(varNode, idx);
                             }
                             var blockEnterable = enterable && n.Type == typeof(void);
                             var blockScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, blockEnterable) });
-                            ref var exprs = ref tree.Nodes.GetSurePresentRef(exprsIdx);
+                            ref var exprs = ref context.Node(exprsIdx);
                             var exprCount = exprs.ChildCount;
                             if (exprCount == 0)
                             {
@@ -4078,7 +4076,7 @@ namespace FastExpressionCompiler
                             {
                                 if ((r = TryCollectFlat(ref context, ref tree, e, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, blockScope, true)) != Result.OK)
                                     return r;
-                                e = FlatNext(ref tree, e, exprsIdx);
+                                e = context.Next(e, exprsIdx);
                             }
                             if (saved == locals.Count)
                             {
@@ -4097,13 +4095,13 @@ namespace FastExpressionCompiler
                             ushort brk = 0, cont = 0;
                             if (n.HasFlag(ExprTree.LoopHasBreakFlag))
                             {
-                                var bn = FlatNext(ref tree, n.ChildIdx, idx);
-                                brk = tree.Nodes.GetSurePresentRef(bn).ChildIdx;
+                                var bn = context.Next(n.ChildIdx, idx);
+                                brk = context.Node(bn).ChildIdx;
                                 if (n.HasFlag(ExprTree.LoopHasContinueFlag))
-                                    cont = tree.Nodes.GetSurePresentRef(FlatNext(ref tree, bn, idx)).ChildIdx;
+                                    cont = context.Node(context.Next(bn, idx)).ChildIdx;
                             }
                             else if (n.HasFlag(ExprTree.LoopHasContinueFlag))
-                                cont = tree.Nodes.GetSurePresentRef(FlatNext(ref tree, n.ChildIdx, idx)).ChildIdx;
+                                cont = context.Node(context.Next(n.ChildIdx, idx)).ChildIdx;
                             if (brk != 0)
                             {
                                 context.AddLabel(brk);
@@ -4132,12 +4130,12 @@ namespace FastExpressionCompiler
                             var child = n.ChildIdx;
                             var preceding = context.TryExpressionCount;
                             var obj = child;
-                            child = FlatNext(ref tree, child, idx);
+                            child = context.Next(child, idx);
                             while (child != 0)
                             {
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             if (context.TryExpressionCount != preceding)
                                 FlatMarkComplex(ref context, idx);
@@ -4156,7 +4154,7 @@ namespace FastExpressionCompiler
                             var body = n.ChildIdx;
                             if ((r = TryCollectFlat(ref context, ref tree, body, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, tryScope)) != Result.OK)
                                 return r;
-                            var child = FlatNext(ref tree, body, idx);
+                            var child = context.Next(body, idx);
                             if (n.HasFlag(ExprTree.TryFaultFlag) || n.HasFlag(ExprTree.TryHasFinallyFlag))
                             {
                                 var finallyScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
@@ -4167,13 +4165,13 @@ namespace FastExpressionCompiler
                                     context.HasComplexExpression = true;
                                     return r;
                                 }
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             while (child != 0)
                             {
                                 if ((r = TryCollectFlatCatch(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             context.HasComplexExpression = true;
                             return r;
@@ -4181,7 +4179,7 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Label:
                         {
-                            var targetId = tree.Nodes.GetSurePresentRef(n.ChildIdx).ChildIdx;
+                            var targetId = context.Node(n.ChildIdx).ChildIdx;
                             context.AddLabel(targetId, context.CurrentInlinedLambdaInvokeIndex);
                             context.DefTargets.Add(targetId);
                             context.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
@@ -4189,20 +4187,20 @@ namespace FastExpressionCompiler
                             if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             if (n.ChildCount <= 1)
                                 return r;
-                            idx = FlatNext(ref tree, n.ChildIdx, idx);
+                            idx = context.Next(n.ChildIdx, idx);
                             enterable = false;
                             continue;
                         }
 
                     case ExpressionType.Goto:
                         {
-                            var targetId = tree.Nodes.GetSurePresentRef(n.ChildIdx).ChildIdx;
+                            var targetId = context.Node(n.ChildIdx).ChildIdx;
                             context.GotoTargets.Add(targetId);
                             context.GotoScopes.Add(scopeIdx);
                             ++context.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _).Item1;
                             if (n.ChildCount <= 1)
                                 return r;
-                            idx = FlatNext(ref tree, n.ChildIdx, idx);
+                            idx = context.Next(n.ChildIdx, idx);
                             enterable = false;
                             continue;
                         }
@@ -4212,24 +4210,24 @@ namespace FastExpressionCompiler
                             var sw = n.ChildIdx;
                             if ((r = TryCollectFlat(ref context, ref tree, sw, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
-                            var child = FlatNext(ref tree, sw, idx);
+                            var child = context.Next(sw, idx);
                             if (child == 0)
                                 return r;
-                            if (tree.Nodes.GetSurePresentRef(child).Kind != ExprNodeKind.SwitchCases)
+                            if (context.Node(child).Kind != ExprNodeKind.SwitchCases)
                             {
                                 var defScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, defScope)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
                             if (child == 0)
                                 return r;
                             var casesIdx = child;
-                            ref var cases = ref tree.Nodes.GetSurePresentRef(casesIdx);
+                            ref var cases = ref context.Node(casesIdx);
                             var caseNode = cases.ChildIdx;
                             for (var i = 0; i < cases.ChildCount && caseNode != 0; ++i)
                             {
-                                ref var cn = ref tree.Nodes.GetSurePresentRef(caseNode);
+                                ref var cn = ref context.Node(caseNode);
                                 var testOrBody = cn.ChildIdx;
                                 var cnt = cn.ChildCount;
                                 for (var j = 0; j < cnt && testOrBody != 0; ++j)
@@ -4239,9 +4237,9 @@ namespace FastExpressionCompiler
                                         : scopeIdx;
                                     if ((r = TryCollectFlat(ref context, ref tree, testOrBody, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, csScope)) != Result.OK)
                                         return r;
-                                    testOrBody = FlatNext(ref tree, testOrBody, caseNode);
+                                    testOrBody = context.Next(testOrBody, caseNode);
                                 }
-                                caseNode = FlatNext(ref tree, caseNode, casesIdx);
+                                caseNode = context.Next(caseNode, casesIdx);
                             }
                             return r;
                         }
@@ -4268,12 +4266,12 @@ namespace FastExpressionCompiler
                             var childCount = n.ChildCount;
                             var nt = n.NodeType;
                             var isCompoundMemberOrIndex = nt != ExpressionType.Assign && nt.IsAssignNodeType() &&
-                                tree.Nodes.GetSurePresentRef(child).NodeType is ExpressionType.MemberAccess or ExpressionType.Index;
+                                context.Node(child).NodeType is ExpressionType.MemberAccess or ExpressionType.Index;
                             // For Coalesce or compound Assign with conversion lambda (3rd child), inline-collect conversion body with its parameter
                             if (childCount == 3)
                             {
-                                var second = FlatNext(ref tree, child, idx);
-                                var convIdx = FlatNext(ref tree, second, idx);
+                                var second = context.Next(child, idx);
+                                var convIdx = context.Next(second, idx);
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
                                 var compoundRightTryCount = context.TryExpressionCount;
@@ -4281,12 +4279,12 @@ namespace FastExpressionCompiler
                                     return r;
                                 if (isCompoundMemberOrIndex && compoundRightTryCount != context.TryExpressionCount)
                                     FlatMarkComplex(ref context, second);
-                                if (convIdx != 0 && tree.Nodes.GetSurePresentRef(convIdx).NodeType == ExpressionType.Lambda)
+                                if (convIdx != 0 && context.Node(convIdx).NodeType == ExpressionType.Lambda)
                                 {
-                                    ref var convLam = ref tree.Nodes.GetSurePresentRef(convIdx);
+                                    ref var convLam = ref context.Node(convIdx);
                                     var saved = locals.Count;
-                                    var par = FlatNext(ref tree, convLam.ChildIdx, convIdx);
-                                    if (par != 0) locals.Add(tree.Nodes.GetSurePresentRef(par).ChildIdx);
+                                    var par = context.Next(convLam.ChildIdx, convIdx);
+                                    if (par != 0) locals.Add(context.Node(par).ChildIdx);
                                     r = TryCollectFlat(ref context, ref tree, convLam.ChildIdx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
                                     locals.Count = saved;
                                     return r;
@@ -4295,7 +4293,7 @@ namespace FastExpressionCompiler
                             }
                             if (isCompoundMemberOrIndex && childCount == 2)
                             {
-                                var second = FlatNext(ref tree, child, idx);
+                                var second = context.Next(child, idx);
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
                                 var compoundRightTryCount = context.TryExpressionCount;
@@ -4306,13 +4304,13 @@ namespace FastExpressionCompiler
                             }
                             for (var i = 0; i < childCount - 1 && child != 0; ++i)
                             {
-                                ref var ch = ref tree.Nodes.GetSurePresentRef(child);
+                                ref var ch = ref context.Node(child);
                                 if (ch.Kind == ExprNodeKind.Expression &&
                                     (r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
-                                child = FlatNext(ref tree, child, idx);
+                                child = context.Next(child, idx);
                             }
-                            if (child == 0 || tree.Nodes.GetSurePresentRef(child).Kind != ExprNodeKind.Expression)
+                            if (child == 0 || context.Node(child).Kind != ExprNodeKind.Expression)
                                 return r;
                             idx = child;
                             enterable = false;
@@ -4334,7 +4332,7 @@ namespace FastExpressionCompiler
                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                     return r;
                 hasComplex |= context.HasComplexExpression;
-                child = FlatNext(ref tree, child, owner);
+                child = context.Next(child, owner);
             }
             if (hasComplex)
                 FlatMarkComplex(ref context, owner);
@@ -4352,7 +4350,7 @@ namespace FastExpressionCompiler
             ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals,
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas, short scopeIdx)
         {
-            ref var n = ref tree.Nodes.GetSurePresentRef(idx);
+            ref var n = ref context.Node(idx);
             if (n.Kind == ExprNodeKind.ElementInit || n.Kind == ExprNodeKind.MemberAssignment)
             {
                 var child = n.ChildIdx;
@@ -4363,7 +4361,7 @@ namespace FastExpressionCompiler
                     if (r != Result.OK) return r;
                     if (context.TryExpressionCount != preceding)
                         FlatMarkComplex(ref context, child);
-                    child = FlatNext(ref tree, child, idx);
+                    child = context.Next(child, idx);
                 }
                 return Result.OK;
             }
@@ -4372,7 +4370,7 @@ namespace FastExpressionCompiler
             {
                 var r = TryCollectFlatBinding(ref context, ref tree, sub, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
                 if (r != Result.OK) return r;
-                sub = FlatNext(ref tree, sub, idx);
+                sub = context.Next(sub, idx);
             }
             return Result.OK;
         }
@@ -4381,16 +4379,16 @@ namespace FastExpressionCompiler
             ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals,
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas, short scopeIdx)
         {
-            ref var n = ref tree.Nodes.GetSurePresentRef(idx);
+            ref var n = ref context.Node(idx);
             var child = n.ChildIdx;
             var saved = locals.Count;
             if (n.HasFlag(ExprTree.CatchHasVariableFlag))
             {
-                locals.Add(tree.Nodes.GetSurePresentRef(child).ChildIdx);
-                child = FlatNext(ref tree, child, idx);
+                locals.Add(context.Node(child).ChildIdx);
+                child = context.Next(child, idx);
             }
             var body = child;
-            child = FlatNext(ref tree, child, idx);
+            child = context.Next(child, idx);
             if (n.HasFlag(ExprTree.CatchHasFilterFlag))
             {
                 var filterScope = (short)context.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.Filter });
@@ -4524,27 +4522,30 @@ namespace FastExpressionCompiler
                     return true;
 #if FLAT_EXPRESSION
                 ref var n = ref context.Node(expr);
-                var obj = n.Obj;
                 bool ok;
-                if (ReferenceEquals(obj, ExprNode.InlineValueMarker))
+                if (n.IsInlineConstant)
                     ok = EmitFlatInline(il, exprType, n.InlineValue);
-                else if (obj == null)
-                {
-                    if (exprType.IsValueType)
-                        ok = EmitLoadLocalVariable(il, InitValueTypeVariable(il, exprType));
-                    else
-                    {
-                        il.Demit(OpCodes.Ldnull);
-                        ok = true;
-                    }
-                }
-                else if (ReferenceEquals(obj, ExprTree.ClosureConstantMarker))
+                else if (n.IsClosureConstant)
                 {
                     var value = context.Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx);
                     ok = TryEmitConstant(true, exprType, value.GetType(), value, il, ref context, byRefIndex);
                 }
                 else
-                    ok = TryEmitConstant(false, exprType, obj.GetType(), obj, il, ref context, byRefIndex);
+                {
+                    var obj = n.Obj;
+                    if (obj == null)
+                    {
+                        if (exprType.IsValueType)
+                            ok = EmitLoadLocalVariable(il, InitValueTypeVariable(il, exprType));
+                        else
+                        {
+                            il.Demit(OpCodes.Ldnull);
+                            ok = true;
+                        }
+                    }
+                    else
+                        ok = TryEmitConstant(false, exprType, obj.GetType(), obj, il, ref context, byRefIndex);
+                }
                 if (ok & byRefIndex != -1)
                     EmitStoreAndLoadLocalVariableAddress(il, exprType);
                 context.LastEmitIsAddress = ok & byRefIndex != -1;
@@ -11463,13 +11464,13 @@ namespace FastExpressionCompiler
 
             internal static bool TryCompileFlatNested(ref ExprTree tree, ushort lambdaIdx, ref CompilerContext nestedCtx, NestedLambdaInfo info)
             {
-                ref var lam = ref tree.Nodes.GetSurePresentRef(lambdaIdx);
+                ref var lam = ref nestedCtx.Node(lambdaIdx);
                 var delegateType = lam.Type;
                 var invokeMethod = delegateType.FindDelegateInvokeMethod();
                 if (invokeMethod == null)
                     return false;
                 var returnType = invokeMethod.ReturnType;
-                var paramTypes = RentFlatClosureParamTypes(ref tree, ref nestedCtx.FlatArgIds);
+                var paramTypes = RentFlatClosureParamTypes(ref nestedCtx);
 
                 var hasCapture = info.NonPassedParameters.Count != 0;
                 var constants = nestedCtx.Constants.Count != 0 || nestedCtx.NestedLambdas.Count != 0
@@ -11484,7 +11485,7 @@ namespace FastExpressionCompiler
                 var ok = TryFindLastInBlockReturnTargetAndEmitBody(lam.ChildIdx, returnType, il, ref nestedCtx, parent);
                 if (ok)
                 {
-                    var bodyType = tree.Nodes.GetSurePresentRef(lam.ChildIdx).Type;
+                    var bodyType = nestedCtx.Node(lam.ChildIdx).Type;
                     if (bodyType.IsByRef && !returnType.IsByRef)
                         EmitLoadIndirectlyByRef(il, bodyType);
                     il.Demit(OpCodes.Ret);

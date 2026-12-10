@@ -52,16 +52,15 @@ public enum ExprNodeKind : byte
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 public struct ExprNode
 {
-    // _meta layout: bits [31:24]=NodeType | [23:20]=Flags | [19:16]=Kind | [15:0]=NextIdx
-    private const int MetaTagShift = 16;
-    // _data layout: bits [31:16]=ChildCount | [15:0]=ChildIdx  (or full uint for inline constants)
+    // _meta layout (little-endian): bits [63:56]=FlagsAndKind | [55:48]=NodeType | [47:32]=NextIdx | [31:16]=ChildCount | [15:0]=ChildIdx
     private const int ChildCountShift = 16;
     private const uint ChildCountMask = 0xFFFF0000u;
     private const uint FirstChildIdxMask = 0xFFFFu;
-    private const int FlagsShift = 4;
 
-    /// <summary>Sentinel placed in <see cref="Obj"/> to indicate the node holds a small primitive constant in <see cref="InlineValue"/>.</summary>
-    internal static readonly object InlineValueMarker = new();
+    internal const byte ConstInlineFlag = 1;
+    internal const byte ConstClosureFlag = 2;
+    private const ulong InlineConstantMeta =
+        ((ulong)(byte)ExpressionType.Constant << 48) | ((ulong)(ConstInlineFlag << 4) << 56);
 
     /// <summary>Gets or sets the runtime type of the represented node.</summary>
     [FieldOffset(0)]
@@ -70,6 +69,9 @@ public struct ExprNode
     /// <summary>Gets or sets the runtime payload associated with the node.</summary>
     [FieldOffset(8)]
     public object Obj;
+
+    [FieldOffset(16)]
+    private ulong _meta;
 
     /// <summary>ChildCount(16b) | ChildIdx(16b) or raw 32-bit inline constant value.</summary>
     [FieldOffset(16)]
@@ -94,13 +96,27 @@ public struct ExprNode
 
     internal byte Flags => (byte)(FlagsAndKind >> 4);
 
+    /// <summary>True when a Constant node stores a small primitive/enum value inline in <see cref="InlineValue"/>.</summary>
+    internal bool IsInlineConstant
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (FlagsAndKind & (ConstInlineFlag << 4)) != 0;
+    }
+
+    /// <summary>True when a Constant node references an entry in <see cref="ExprTree.ClosureConstants"/> via <see cref="ChildIdx"/>.</summary>
+    internal bool IsClosureConstant
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (FlagsAndKind & (ConstClosureFlag << 4)) != 0;
+    }
+
     /// <summary>Gets the number of direct children linked from this node.</summary>
     public ushort ChildCount => (ushort)(_child >> ChildCountShift);
 
     /// <summary>Gets the first child idx or an auxiliary payload idx (parameter/label id, closure constant idx).</summary>
     public ushort ChildIdx => (ushort)(_child & FirstChildIdxMask);
 
-    /// <summary>Gets the raw 32-bit value for inline primitive constants. Only valid when <see cref="Obj"/> == <see cref="InlineValueMarker"/>.</summary>
+    /// <summary>Gets the raw 32-bit value for inline primitive constants. Only valid when <see cref="IsInlineConstant"/> is true.</summary>
     internal uint InlineValue => _child;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -108,10 +124,7 @@ public struct ExprNode
     {
         n.Type = type;
         n.Obj = obj;
-        n._child = 0;
-        n.NextIdx = 0;
-        n._nodeType = (byte)nodeType;
-        n.FlagsAndKind = 0;
+        n._meta = (ulong)(byte)nodeType << 48;
     }
 
     /// <summary>Sets the child-link metadata for the node.</summary>
@@ -123,23 +136,21 @@ public struct ExprNode
         ushort childIdx = 0, ushort childCount = 0, ushort nextIdx = 0)
     {
         n.Type = type;
-        n._nodeType = (byte)nodeType;
         n.Obj = obj;
-        n._child = ((uint)childCount << ChildCountShift) | childIdx;
-        n.FlagsAndKind = (byte)((flags << 4) | ((byte)kind & 0b1111));
-        n.NextIdx = nextIdx;
+        n._meta = childIdx
+            | ((ulong)childCount << 16)
+            | ((ulong)nextIdx << 32)
+            | ((ulong)(byte)nodeType << 48)
+            | ((ulong)(byte)((flags << 4) | ((byte)kind & 0b1111)) << 56);
     }
 
-    /// <summary>Constructs an inline primitive constant node, <see cref="Obj"/> is set to <see cref="InlineValueMarker"/>.</summary>
+    /// <summary>Constructs an inline primitive constant node (<see cref="Obj"/> is null, <see cref="ConstInlineFlag"/> is set).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void Set(ref ExprNode n, Type type, uint inlineValue)
     {
         n.Type = type;
-        n.Obj = InlineValueMarker;
-        n._child = inlineValue;
-        n.NextIdx = 0;
-        n._nodeType = (byte)ExpressionType.Constant;
-        n.FlagsAndKind = 0;
+        n.Obj = null;
+        n._meta = inlineValue | InlineConstantMeta;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -147,7 +158,7 @@ public struct ExprNode
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool RequiresInlineConstantStorage(Type type, object obj, ExpressionType nodeType) =>
-        nodeType == ExpressionType.Constant && obj != null && !ReferenceEquals(obj, InlineValueMarker) &&
+        nodeType == ExpressionType.Constant && obj != null &&
         (type.IsEnum
             ? IsSmallPrimitive(Type.GetTypeCode(Enum.GetUnderlyingType(type)))
             : type.IsPrimitive && IsSmallPrimitive(Type.GetTypeCode(type)));
@@ -191,10 +202,136 @@ public readonly struct LambdaNodeIdx
     public static implicit operator ushort(LambdaNodeIdx idx) => idx.Idx;
 }
 
+/// <summary>Contiguous 1-based flat node storage: 32 inline nodes, spilling to a single contiguous array.</summary>
+public struct ExprNodes
+{
+    internal const int InlineCapacity = 32;
+
+    [InlineArray(InlineCapacity)]
+    private struct Inline32
+    {
+        private ExprNode _0;
+    }
+
+    private Inline32 _inline;
+    private ExprNode[] _heap;
+    private int _count;
+
+    /// <summary>Gets the number of stored nodes (valid handles are <c>1..Count</c>; <c>0</c> means absent).</summary>
+    public readonly int Count => _count;
+
+    /// <summary>Resets node storage for reuse without clearing the inline buffer.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset()
+    {
+        _count = 0;
+        _heap = null;
+    }
+
+    /// <summary>Gets a reference to slot 0 (handle 1) of the active contiguous backing store.</summary>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref ExprNode GetBaseRef()
+    {
+        var heap = _heap;
+        return ref heap == null
+            ? ref _inline[0]
+            : ref MemoryMarshal.GetArrayDataReference(heap);
+    }
+
+    /// <summary>Returns a contiguous read-only span of all live nodes (index <c>i</c> corresponds to handle <c>i + 1</c>).</summary>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<ExprNode> AsSpan()
+    {
+        var heap = _heap;
+        return heap == null
+            ? ((ReadOnlySpan<ExprNode>)_inline).Slice(0, _count)
+            : new ReadOnlySpan<ExprNode>(heap, 0, _count);
+    }
+
+    /// <summary>Gets a reference to the node for a valid 1-based handle (<c>1..Count</c>).</summary>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref ExprNode GetSurePresentRef(int idx)
+    {
+        Debug.Assert((uint)(idx - 1) < (uint)_count);
+        var heap = _heap;
+        if (heap == null)
+            return ref Unsafe.Add(ref _inline[0], idx - 1);
+        return ref GetHeapRef(heap, idx);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref ExprNode GetHeapRef(ExprNode[] heap, int idx) =>
+        ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(heap), idx - 1);
+
+    /// <summary>Gets or sets the node for a valid 1-based handle (<c>1..Count</c>).</summary>
+    public ExprNode this[int idx]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        readonly get
+        {
+            if ((uint)(idx - 1) >= (uint)_count)
+                throw new ArgumentOutOfRangeException(nameof(idx));
+            var heap = _heap;
+            return heap == null
+                ? _inline[idx - 1]
+                : heap[idx - 1];
+        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set
+        {
+            if ((uint)(idx - 1) >= (uint)_count)
+                throw new ArgumentOutOfRangeException(nameof(idx));
+            GetSurePresentRef(idx) = value;
+        }
+    }
+
+    /// <summary>Appends a node slot and returns a reference to it along with its 1-based handle (<c>1..ushort.MaxValue</c>).</summary>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref ExprNode AddDefaultAndGetRef(out ushort idx)
+    {
+        var slot = _count;
+        if ((uint)slot < InlineCapacity)
+        {
+            _count = slot + 1;
+            idx = (ushort)(slot + 1);
+            return ref Unsafe.Add(ref _inline[0], slot);
+        }
+        return ref AddDefaultSlow(slot, out idx);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ref ExprNode AddDefaultSlow(int slot, out ushort idx)
+    {
+        if (slot >= ushort.MaxValue)
+            throw new OverflowException($"Flat expression tree exceeded the maximum of {ushort.MaxValue} nodes.");
+        var heap = _heap;
+        if (heap == null)
+        {
+            heap = new ExprNode[InlineCapacity * 2];
+            ((ReadOnlySpan<ExprNode>)_inline).CopyTo(heap);
+            _heap = heap;
+        }
+        else if (slot == heap.Length)
+        {
+            var nextCap = heap.Length << 1;
+            if (nextCap > ushort.MaxValue)
+                nextCap = ushort.MaxValue;
+            Array.Resize(ref heap, nextCap);
+            _heap = heap;
+        }
+        _count = slot + 1;
+        idx = (ushort)(slot + 1);
+        return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(heap), slot);
+    }
+}
+
 /// <summary>Stores an expression tree as flat nodes plus separate closure constants.</summary>
 public partial struct ExprTree : IEquatable<ExprTree>
 {
-    internal static readonly object ClosureConstantMarker = new();
     internal const byte ParameterByRefFlag = 1;
     internal const byte BinaryLiftedToNullFlag = 1;
     internal const byte BinaryLiftedFlag = 2;
@@ -223,8 +360,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     internal ushort _treeFlags;
     internal ushort _paramDeclCount;
 
-    /// <summary>Gets or sets the flat node storage.</summary>
-    public SmallList<ExprNode, Stack32<ExprNode>, NoArrayPool<ExprNode>> Nodes;
+    /// <summary>Gets or sets the flat node storage (1-based handles: <c>1..Nodes.Count</c>, <c>0</c> = absent).</summary>
+    public ExprNodes Nodes;
 
     /// <summary>Unique closure-bound constants, classified at Constant() (deduped by ref).
     /// Collect copies hits into the current lambda; do not dump this list into the root (nested would over-close).</summary>
@@ -234,48 +371,37 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Reset()
     {
-        Nodes.Count = 1;
+        Nodes.Reset();
         ClosureConstants.Count = 0;
         RootIdx = 0;
         _treeFlags = 0;
         _paramDeclCount = 0;
     }
 
-    /// <summary>Index 0 is reserved as the absent-child sentinel used by <c>With*</c> helpers.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EnsureIndexZeroSentinel()
-    {
-        if (Nodes.Count == 0) Nodes.Count = 1;
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort AddNode(ExpressionType nodeType, Type type, object obj = null)
     {
-        EnsureIndexZeroSentinel();
         ExprNode.Set(ref Nodes.AddDefaultAndGetRef(out var idx), nodeType, type, obj);
-        return checked((ushort)idx);
+        return idx;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort AddNode(ExpressionType nodeType, Type type, object obj, byte flags = 0, ExprNodeKind kind = default,
         ushort childIdx = 0, ushort childCount = 0)
     {
-        EnsureIndexZeroSentinel();
         ExprNode.Set(ref Nodes.AddDefaultAndGetRef(out var idx), nodeType, type, obj, flags, kind, childIdx, childCount);
-        return checked((ushort)idx);
+        return idx;
     }
 
     /// <summary>Adds a parameter node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Parameter(Type type, string name = null)
     {
-        // The id is the declaration index. The sentinel occupies 0, so count the node before AddNode claims it.
-        EnsureIndexZeroSentinel();
         ++_paramDeclCount;
-        return ParameterWithId(type, name, checked((ushort)Nodes.Count));
+        return ParameterWithId(type, name, 0);
     }
 
-    /// <summary>id is the index of the parameter declaration node set as its child index.
+    /// <summary>id is the index of the parameter declaration node set as its child index (0 assigns this node's own idx).
     /// Stores the non-ByRef element type in Type and sets ParameterByRefFlag when by-ref, matching System/Light.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ParameterWithId(Type type, string name, ushort id, bool isByRef = false)
@@ -285,17 +411,17 @@ public partial struct ExprTree : IEquatable<ExprTree>
             isByRef = true;
             type = type.GetElementType();
         }
-        return AddNode(ExpressionType.Parameter, type, name, isByRef ? ParameterByRefFlag : (byte)0, childIdx: id);
+        ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ExprNode.Set(ref n, ExpressionType.Parameter, type, name, isByRef ? ParameterByRefFlag : (byte)0, default, childIdx: id != 0 ? id : idx);
+        return idx;
     }
 
     /// <summary>Adds a typed parameter node and returns its idx.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort ParameterOf<T>(string name = null)
     {
-        EnsureIndexZeroSentinel();
         ++_paramDeclCount;
-        ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
-        var id = checked((ushort)idx);
+        ref var n = ref Nodes.AddDefaultAndGetRef(out var id);
         ExprNode.Set(ref n, ExpressionType.Parameter, typeof(T), name, 0, default, childIdx: id);
         return id;
     }
@@ -318,10 +444,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
         {
             if (!ExprNode.IsSmallPrimitive(Type.GetTypeCode(Enum.GetUnderlyingType(type))))
                 return AddNode(ExpressionType.Constant, type, value);
-            EnsureIndexZeroSentinel();
             ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
             ExprNode.Set(ref n, type, unchecked((uint)System.Convert.ToInt64(value)));
-            return (ushort)idx;
+            return idx;
         }
 
         if (type.IsPrimitive)
@@ -342,10 +467,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 TypeCode.Single => FloatBits.ToUInt((float)value),
                 _ => FlatExpressionThrow.UnsupportedInlineConstantType<uint>(value, tc)
             };
-            EnsureIndexZeroSentinel();
             ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
             ExprNode.Set(ref n, type, inline);
-            return (ushort)idx;
+            return idx;
         }
 
         // Nullable value-type constant (e.g., Constant(42, typeof(int?))) can be emitted inline without closure.
@@ -375,7 +499,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             cidx = i;
             _treeFlags |= TreeFlagHasDupClosureConst;
         }
-        return AddNode(ExpressionType.Constant, type, ClosureConstantMarker, childIdx: checked((ushort)cidx));
+        return AddNode(ExpressionType.Constant, type, null, ExprNode.ConstClosureFlag, childIdx: checked((ushort)cidx));
     }
 
     /// <summary>Adds a constant node using the runtime type of the supplied value.</summary>
@@ -390,10 +514,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort ConstantInt(int value)
     {
-        EnsureIndexZeroSentinel();
         ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
         ExprNode.Set(ref n, typeof(int), unchecked((uint)value));
-        return (ushort)idx;
+        return idx;
     }
 
     /// <summary>Adds a typed constant node.</summary>
@@ -445,7 +568,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
         ref var dst = ref Nodes.AddDefaultAndGetRef(out var idx);
         dst = childCopy;
         dst.NextIdx = nextIdx;
-        return checked((ushort)idx);
+        return idx;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -453,9 +576,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         if (ch0 == 0)
             return AddNode(nodeType, type, obj, flags, kind);
-        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var ownerIdx = checked((ushort)idx);
         var child = MayBeCloneChildForOwner(ch0, ownerIdx);
         Nodes.GetSurePresentRef(ownerIdx).SetChildrenInfo(1, child);
         return ownerIdx;
@@ -464,9 +586,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort WithTwoNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1)
     {
-        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var ownerIdx = checked((ushort)idx);
 
         var c1 = MayBeCloneChildForOwner(ch1, ownerIdx);
         var c0 = MayBeCloneChildForOwner(ch0, c1);
@@ -477,9 +598,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort WithThreeNonZeroChildren(ExpressionType nodeType, Type type, object obj, byte flags, ExprNodeKind kind, ushort ch0, ushort ch1, ushort ch2)
     {
-        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ref var ownerRef = ref Nodes.AddDefaultAndGetRef(out var ownerIdx);
         ExprNode.Set(ref ownerRef, nodeType, type, obj, flags, kind);
-        var ownerIdx = checked((ushort)idx);
 
         var c2 = MayBeCloneChildForOwner(ch2, ownerIdx);
         var c1 = MayBeCloneChildForOwner(ch1, c2);
@@ -1097,9 +1217,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public LambdaIdx<TDelegate> Lambda<TDelegate>(ushort bodyIdx, ushort par0) where TDelegate : Delegate
     {
         _treeFlags |= (_treeFlags & TreeFlagHasLambda) != 0 ? TreeFlagHasNestedLambda : TreeFlagHasLambda;
-        ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var lambdaIdx);
         ExprNode.Set(ref lambdaRef, ExpressionType.Lambda, typeof(TDelegate));
-        var lambdaIdx = checked((ushort)idx);
 
         var p = par0;
         ref var parRef = ref Nodes.GetSurePresentRef(p);
@@ -1181,13 +1300,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Label(Type type = null, string name = null)
     {
-        EnsureIndexZeroSentinel();
-        return LabelTargetWithId(type ?? typeof(void), name, checked((ushort)Nodes.Count));
+        ref var n = ref Nodes.AddDefaultAndGetRef(out var id);
+        ExprNode.Set(ref n, ExpressionType.Extension, type ?? typeof(void), name, 0, ExprNodeKind.LabelTarget, childIdx: id);
+        return id;
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ushort LabelTargetWithId(Type type, string name, ushort id) =>
-        AddNode(ExpressionType.Extension, type, name, 0, ExprNodeKind.LabelTarget, childIdx: id);
 
     /// <summary>Adds a label-expression node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1386,11 +1502,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         ref var declId = ref _parameterIds.Map.AddOrGetValueRef(parameter, out var found);
                         if (!found)
                         {
-                            _tree.EnsureIndexZeroSentinel();
                             ++_tree._paramDeclCount;
-                            declId = checked((ushort)_tree.Nodes.Count);
+                            var id = _tree.ParameterWithId(parameter.Type, parameter.Name, 0, parameter.IsByRef);
+                            declId = id;
+                            return id;
                         }
-                        return _tree.ParameterWithId(parameter.Type, parameter.Name, checked((ushort)declId), parameter.IsByRef);
+                        return _tree.ParameterWithId(parameter.Type, parameter.Name, (ushort)declId, parameter.IsByRef);
                     }
                 case ExpressionType.Lambda:
                     {
@@ -1615,11 +1732,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
         {
             ref var id = ref _labelIds.Map.AddOrGetValueRef(target, out var found);
             if (!found)
-            {
-                _tree.EnsureIndexZeroSentinel();
-                id = _tree.LabelTargetWithId(target.Type, target.Name, checked((ushort)_tree.Nodes.Count));
-            }
-            return checked((ushort)id);
+                id = _tree.Label(target.Type, target.Name);
+            return (ushort)id;
         }
 
         [RequiresUnreferencedCode(Trimming.Message)]
@@ -1730,7 +1844,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 }
                 else if (x.NodeType == ExpressionType.Constant)
                 {
-                    if (x.Type != y.Type || x.NodeType != y.NodeType || x.FlagsAndKind != y.FlagsAndKind)
+                    if (x.Type != y.Type || x.NodeType != y.NodeType || x.Kind != y.Kind)
                         return false;
                 }
                 else if (!x.HasSameShapeExceptChildIdx(ref y))
@@ -1966,7 +2080,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 return Combine(Combine((int)node.Kind, node.ChildIdx), node.ChildCount);
 
             var h = Combine(Combine((int)node.Kind, (int)node.NodeType), node.Type?.GetHashCode() ?? 0);
-            h = Combine(h, node.Flags);
+            if (node.NodeType != ExpressionType.Constant)
+                h = Combine(h, node.Flags);
 
             switch (node.NodeType)
             {
@@ -1980,7 +2095,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     }
 
                 case ExpressionType.Constant:
-                    if (ReferenceEquals(node.Obj, ExprNode.InlineValueMarker))
+                    if (node.IsInlineConstant)
                     {
                         if (!node.Type.IsEnum)
                         {
@@ -2045,8 +2160,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
         private static bool AreConstantsEqual(ref ExprTree xTree, ref ExprNode x, ref ExprTree yTree, ref ExprNode y)
         {
-            var xInline = ReferenceEquals(x.Obj, ExprNode.InlineValueMarker);
-            var yInline = ReferenceEquals(y.Obj, ExprNode.InlineValueMarker);
+            var xInline = x.IsInlineConstant;
+            var yInline = y.IsInlineConstant;
             Debug.Assert(xInline == yInline);
             if (xInline != yInline)
                 return false;
@@ -2070,7 +2185,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
         }
 
         private static object GetStoredConstantValue(ref ExprTree tree, ref ExprNode node) =>
-            ReferenceEquals(node.Obj, ClosureConstantMarker) ? tree.ClosureConstants.GetSurePresentRef(node.ChildIdx) : node.Obj;
+            node.IsClosureConstant ? tree.ClosureConstants.GetSurePresentRef(node.ChildIdx) : node.Obj;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct TraversalFrame
@@ -2095,11 +2210,11 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Reconstructs System.Linq nodes from the flat representation while reusing parameter and label identities.</summary>
     private ref struct SysExprBuilder
     {
-        private ref readonly ExprTree _tree;
+        private ref ExprTree _tree;
         private SmallMap16<int, SysParameterExpression, IntEq> _parametersById;
         private SmallMap16<int, SysLabelTarget, IntEq> _labelsById;
 
-        public SysExprBuilder(ref readonly ExprTree tree)
+        public SysExprBuilder(ref ExprTree tree)
         {
             _tree = ref tree;
             _parametersById = default;
@@ -2118,9 +2233,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
             switch (node.NodeType)
             {
                 case ExpressionType.Constant:
-                    if (ReferenceEquals(node.Obj, ClosureConstantMarker))
+                    if (node.IsClosureConstant)
                         return SysExpr.Constant(_tree.ClosureConstants.GetSurePresentRef(node.ChildIdx), node.Type);
-                    if (ReferenceEquals(node.Obj, ExprNode.InlineValueMarker))
+                    if (node.IsInlineConstant)
                         return SysExpr.Constant(ReadInlineValue(node.Type, node.InlineValue), node.Type);
                     return SysExpr.Constant(node.Obj, node.Type);
                 case ExpressionType.Default:
@@ -2408,7 +2523,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             return SysExpr.ElementInit((MethodInfo)node.Obj, ReadExpressions(GetChildren(idx)));
         }
 
-        private ChildIdxs GetChildren(int idx) => ExprTree.GetChildren(_tree, idx);
+        private ChildIdxs GetChildren(int idx) => ExprTree.GetChildren(ref _tree, idx);
 
         [RequiresUnreferencedCode(Trimming.Message)]
         private SysExpr[] ReadExpressions(in ChildIdxs childIdxs)
@@ -2422,10 +2537,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
     }
 
     // Shared by the System and the Light builders.
-    private static ChildIdxs GetChildren(in ExprTree tree, int idx)
+    private static ChildIdxs GetChildren(ref ExprTree tree, int idx)
     {
         ref var node = ref tree.Nodes.GetSurePresentRef(idx);
-        if (ReferenceEquals(node.Obj, ExprNode.InlineValueMarker) || node.ChildCount == 0 || node.ChildIdx == 0)
+        if (node.NodeType == ExpressionType.Constant || node.ChildCount == 0 || node.ChildIdx == 0)
             return default;
         var count = node.ChildCount;
         ChildIdxs children = default;

@@ -215,12 +215,11 @@ public static partial class ToCSharpPrinter
 
     private static object GetFlatConstValue(ref ExprTree tree, ref ExprNode n)
     {
-        var obj = n.Obj;
-        if (ReferenceEquals(obj, ExprNode.InlineValueMarker))
+        if (n.IsInlineConstant)
             return ExprTree.ReadInlineValue(n.Type, n.InlineValue);
-        if (ReferenceEquals(obj, ExprTree.ClosureConstantMarker))
+        if (n.IsClosureConstant)
             return tree.ClosureConstants.GetSurePresentRef(n.ChildIdx);
-        return obj;
+        return n.Obj;
     }
 
     private static StringBuilder FlatToCSharpString(ref ExprTree tree, ushort idx, StringBuilder sb,
@@ -1026,7 +1025,7 @@ public static partial class ToCSharpPrinter
                         {
                             ref var rn = ref tree.Nodes.GetSurePresentRef(right);
                             if (rn.NodeType == ExpressionType.Constant && rn.Type == typeof(bool) &&
-                                ReferenceEquals(rn.Obj, ExprNode.InlineValueMarker) && rn.InlineValue != 0)
+                                rn.IsInlineConstant && rn.InlineValue != 0)
                                 return sb.AddParenIfNeeded(')', avoidParens);
                             sb.Append(" == ");
                         }
@@ -1034,7 +1033,7 @@ public static partial class ToCSharpPrinter
                         {
                             ref var rn = ref tree.Nodes.GetSurePresentRef(right);
                             if (rn.NodeType == ExpressionType.Constant && rn.Type == typeof(bool) &&
-                                ReferenceEquals(rn.Obj, ExprNode.InlineValueMarker))
+                                rn.IsInlineConstant)
                                 return (rn.InlineValue != 0 ? sb.Append(" == false") : sb).AddParenIfNeeded(')', avoidParens);
                             sb.Append(" != ");
                         }

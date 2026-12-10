@@ -273,8 +273,8 @@ public partial class LightExpressionTests
         int Count(Func<ExprNode, bool> match)
         {
             var n = 0;
-            for (var k = 1; k < fe.Nodes.Count; ++k)
-                if (match(fe.Nodes[k])) ++n;
+            foreach (ref readonly var node in fe.Nodes.AsSpan())
+                if (match(node)) ++n;
             return n;
         }
         bool Is(ExprNode n, ExpressionType type, int childCount) =>
