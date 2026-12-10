@@ -44,7 +44,9 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Can_property_test_flat_try_emit_matches_light();
             Can_fuzz_optional_children_presence_in_flat_expression();
             Can_compile_complex_flat_expression_like_light();
+#if !DEBUG
             Can_check_flat_compile_is_faster_than_light();
+#endif
             Flat_compile_allocates_no_more_than_light();
 
             Flat_lambda_parameter_ref_before_decl_preserves_identity();

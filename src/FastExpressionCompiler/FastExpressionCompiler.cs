@@ -6396,15 +6396,8 @@ namespace FastExpressionCompiler
             {
                 var targetType = context.TypeOf(convert);
                 var nodeType = context.NodeTypeOf(convert);
-#if FLAT_EXPRESSION
-                ref var node = ref context.Node(convert);
-                var opExpr = node.ChildIdx;
-                var convertMethod = node.Obj as MethodInfo;
-#else
-                var expression = (UnaryExpression)convert;
-                var opExpr = expression.Operand;
-                var convertMethod = expression.Method;
-#endif
+                var opExpr = context.UnaryOperand(convert);
+                var convertMethod = context.UnaryMethod(convert);
                 var sourceType = context.TypeOf(opExpr);
                 var underlyingNullableSourceType = Nullable.GetUnderlyingType(sourceType);
                 var underlyingNullableTargetType = Nullable.GetUnderlyingType(targetType);
@@ -6451,15 +6444,6 @@ namespace FastExpressionCompiler
                         il.Demit(OpCodes.Unbox_Any, targetType);
                         return il.EmitPopIfIgnoreResult(parent);
                     }
-
-#if FLAT_EXPRESSION
-                    if (!sourceType.IsValueType && !targetType.IsValueType)
-                    {
-                        if (!targetType.IsAssignableFrom(sourceType))
-                            il.Demit(OpCodes.Castclass, targetType);
-                        return il.EmitPopIfIgnoreResult(parent);
-                    }
-#endif
 
                     // At least just check the assignability of the source to the target type,
                     // check only after the checks above for the ValueType or object Type,

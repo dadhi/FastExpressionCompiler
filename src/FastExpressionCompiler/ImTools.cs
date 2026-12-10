@@ -1075,7 +1075,9 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     public T PopLastNoDrop()
     {
         Debug.Assert(_count > 0, "SmallList.PopLastNoDrop: Expecting that the list is not empty");
-        return GetSurePresentRef(--_count);
+        var item = GetSurePresentRef(_count - 1);
+        --_count;
+        return item;
     }
 
     /// <inheritdoc/>

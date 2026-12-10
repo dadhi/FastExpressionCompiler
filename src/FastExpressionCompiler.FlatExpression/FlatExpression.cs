@@ -238,7 +238,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         EnsureIndexZeroSentinel();
         ExprNode.Set(ref Nodes.AddDefaultAndGetRef(out var idx), nodeType, type, obj);
-        return (ushort)idx;
+        return checked((ushort)idx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -247,7 +247,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         EnsureIndexZeroSentinel();
         ExprNode.Set(ref Nodes.AddDefaultAndGetRef(out var idx), nodeType, type, obj, flags, kind, childIdx, childCount);
-        return (ushort)idx;
+        return checked((ushort)idx);
     }
 
     /// <summary>Adds a parameter node and returns its idx.</summary>
@@ -1100,43 +1100,42 @@ public partial struct ExprTree : IEquatable<ExprTree>
         EnsureIndexZeroSentinel();
         ref var lambdaRef = ref Nodes.AddDefaultAndGetRef(out var idx);
         ExprNode.Set(ref lambdaRef, ExpressionType.Lambda, delegateType);
-        var lambdaIdx = (ushort)idx;
+        var lambdaIdx = checked((ushort)idx);
 
-        ushort firstIdx = 0;
-
-        ref var prevRef = ref Nodes.GetSurePresentRef(bodyIdx);
+        ushort firstIdx;
         if (bodyIdx != 0)
         {
-            if (prevRef.NextIdx != 0 || prevRef.NodeType == ExpressionType.Parameter)
-            {
-                var bodyCopyRef = prevRef;
-                prevRef = ref Nodes.AddDefaultAndGetRef(out var bodyCopyIdx);
-                prevRef = bodyCopyRef;
-                bodyIdx = (ushort)bodyCopyIdx;
-            }
-            prevRef.NextIdx = lambdaIdx; // set next to lambda by default, then it can be overridden by the first parameter if present
-            firstIdx = bodyIdx;
+            firstIdx = MayBeCloneChildForOwner(bodyIdx, lambdaIdx);
         }
         else
         {
             ref var defaultRef = ref Nodes.AddDefaultAndGetRef(out var defaultIdx);
             ExprNode.Set(ref defaultRef, ExpressionType.Default, typeof(void));
-            firstIdx = (ushort)defaultIdx;
+            defaultRef.NextIdx = lambdaIdx;
+            firstIdx = checked((ushort)defaultIdx);
         }
 
-        var count = (ushort)(pars.Length + 1);
+        var count = checked((ushort)(pars.Length + 1));
         Nodes.GetSurePresentRef(lambdaIdx).SetChildrenInfo(count, firstIdx);
 
+        var prevIdx = firstIdx;
         foreach (var parIdx in pars)
         {
             Debug.Assert(parIdx != 0, "The parameter should be defined - otherwise why are you doing this");
-            // We do not clone the parameters defined in the Lambda, because this the place where they are defined
-            prevRef.NextIdx = parIdx;
-            prevRef = ref Nodes.GetSurePresentRef(parIdx);
-            Debug.Assert(prevRef.NextIdx == 0, "The parameter should not be linked to any other node - otherwise what is the matter");
+            // Reuse the declaration node directly when unlinked; clone if already linked to another lambda in the same tree.
+            var p = parIdx;
+            ref var parRef = ref Nodes.GetSurePresentRef(p);
+            if (parRef.NextIdx != 0)
+            {
+                var parCopy = parRef;
+                ref var cloned = ref Nodes.AddDefaultAndGetRef(out var cloneIdx);
+                cloned = parCopy;
+                p = checked((ushort)cloneIdx);
+            }
+            Nodes.GetSurePresentRef(prevIdx).NextIdx = p;
+            Nodes.GetSurePresentRef(p).NextIdx = lambdaIdx;
+            prevIdx = p;
         }
-
-        prevRef.NextIdx = lambdaIdx; // close the child chain with a link back to the lambda node
 
         return lambdaIdx;
     }
