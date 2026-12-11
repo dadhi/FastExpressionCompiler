@@ -1247,6 +1247,20 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.IsNotNull(f2);
             Asserts.AreEqual(17, f2(7)()());
 
+            // Trivial nested lambdas (() => default, () => constant, x => x) skip DynamicMethod
+            var feTriv = default(ExprTree);
+            var defFn = feTriv.Lambda<Func<int>>(feTriv.Default(typeof(int)));
+            var constFn = feTriv.Lambda<Func<string>>(feTriv.Constant("ok"));
+            var pId = feTriv.ParameterOf<string>("s");
+            var idFn = feTriv.Lambda<Func<string, string>>(pId, pId);
+            feTriv.RootIdx = feTriv.Lambda<Func<Tuple<Func<int>, Func<string>, Func<string, string>>>>(
+                feTriv.New(typeof(Tuple<Func<int>, Func<string>, Func<string, string>>).GetConstructors()[0], defFn, constFn, idFn));
+            var fTriv = feTriv.CompileFast<Func<Tuple<Func<int>, Func<string>, Func<string, string>>>>(true);
+            var resTriv = fTriv();
+            Asserts.AreEqual(0, resTriv.Item1());
+            Asserts.AreEqual("ok", resTriv.Item2());
+            Asserts.AreEqual("echo", resTriv.Item3("echo"));
+
             // Unbound parameter inside nested lambda must fail collect with ParameterIsNotVariableNorInPassedParameters
             var bad = default(ExprTree);
             var unbound = bad.ParameterOf<int>("unbound");

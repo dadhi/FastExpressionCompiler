@@ -109,8 +109,6 @@ namespace FastExpressionCompiler.UnitTests
             ff.AssertOpCodes(
                 OpCodes.Ldarg_0,
                 OpCodes.Ldfld,      // ArrayClosure.ConstantsAndNestedLambdas
-                OpCodes.Stloc_0,
-                OpCodes.Ldloc_0,
                 OpCodes.Ldc_I4_0,
                 OpCodes.Ldelem_Ref,
                 OpCodes.Ldtoken,    // GetString

@@ -34,8 +34,9 @@ namespace FastExpressionCompiler.UnitTests
             Shared_body_lambdas_with_different_types_do_not_collide();
             Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling();
             Concurrent_invocations_with_captured_mutated_variable_do_not_race();
+            Trivial_nested_lambdas_constant_default_and_identity();
 
-            return 20;
+            return 21;
         }
 
 
@@ -584,6 +585,33 @@ namespace FastExpressionCompiler.UnitTests
                     System.Threading.Interlocked.Increment(ref failures);
             });
             Asserts.AreEqual(0, failures);
+        }
+
+        public void Trivial_nested_lambdas_constant_default_and_identity()
+        {
+            var marker = new S { Value = "ok" };
+            var x = Parameter(typeof(int), "x");
+            var fConstVal = Lambda<Func<int>>(Constant(42));
+            var fConstRef = Lambda<Func<S>>(Constant(marker));
+            var fConstNull = Lambda<Func<string>>(Constant(null, typeof(string)));
+            var fDefault = Lambda<Func<int>>(Default(typeof(int)));
+            var fId = Lambda<Func<int, int>>(x, x);
+
+            var e = Lambda<Func<int>>(
+                Add(
+                    Invoke(fConstVal),
+                    Add(
+                        Invoke(fDefault),
+                        Add(
+                            Invoke(fId, Constant(8)),
+                            Condition(
+                                ReferenceEqual(Invoke(fConstNull), Constant(null, typeof(string))),
+                                Property(Field(Invoke(fConstRef), typeof(S).GetField(nameof(S.Value))), nameof(string.Length)),
+                                Constant(-100))))));
+
+            var ff = e.CompileFast(true, CompilerFlags.NoInvocationLambdaInlining);
+            Asserts.IsNotNull(ff);
+            Asserts.AreEqual(52, ff());
         }
     }
 }
