@@ -10,18 +10,17 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue430_TryCatch_Bad_label_content_in_ILGenerator : ITest
+public class Issue430_TryCatch_Bad_label_content_in_ILGenerator : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        return 1;
+        Original_case(t);
     }
 
     public static void DoSome() { }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var returnLabelTarget = Label(typeof(int), "ReturnLabel");
 

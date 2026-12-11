@@ -15,12 +15,11 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue147_int_try_parse : ITest
+    public class Issue147_int_try_parse : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
         class MyObject
@@ -32,7 +31,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var intValueParameter = Parameter(typeof(int), "intValue");
 

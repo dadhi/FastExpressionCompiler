@@ -13,16 +13,15 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
+public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test_null_spec();
-        Test_non_nullable_UserType_nullable_type();
-        Test_non_nullable_UserType_non_nullable_type();
-        Test_nullable_type();
-        Test_non_nullable_type();
-        return 5;
+        Test_null_spec(t);
+        Test_non_nullable_UserType_nullable_type(t);
+        Test_non_nullable_UserType_non_nullable_type(t);
+        Test_nullable_type(t);
+        Test_non_nullable_type(t);
     }
 
     public enum UserType { Default, Foo, Bar }
@@ -38,7 +37,7 @@ public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
     }
 
 
-    public void Test_non_nullable_type()
+    public void Test_non_nullable_type(TestContext t)
     {
         var spec = new MessageSpec { type = UserType.Foo };
 
@@ -78,7 +77,7 @@ public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
     }
 
 
-    public void Test_nullable_type()
+    public void Test_nullable_type(TestContext t)
     {
         var spec = new MessageSpec_NullableType { type = null };
 
@@ -118,7 +117,7 @@ public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
     }
 
 
-    public void Test_null_spec()
+    public void Test_null_spec(TestContext t)
     {
         var spec = default(MessageSpec);
 
@@ -153,7 +152,7 @@ public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
     }
 
 
-    public void Test_non_nullable_UserType_non_nullable_type()
+    public void Test_non_nullable_UserType_non_nullable_type(TestContext t)
     {
         var spec = new MessageSpec { type = UserType.Foo };
 
@@ -188,7 +187,7 @@ public class Issue386_Value_can_not_be_null_in_Nullable_convert : ITest
     }
 
 
-    public void Test_non_nullable_UserType_nullable_type()
+    public void Test_non_nullable_UserType_nullable_type(TestContext t)
     {
         var spec = new MessageSpec_NullableType { type = null };
 

@@ -10,16 +10,15 @@ using System;
 using System.Linq.Expressions;
 using System.Reflection.Emit;
 
-public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : ITest
+public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Case_equal_nullable_and_object_null();
-        Case_equal_nullable_and_nullable_null_on_the_left();
-        Case_not_equal_nullable_decimal();
-        Original_case();
-        Original_case_null_on_the_right();
-        return 5;
+        Case_equal_nullable_and_object_null(t);
+        Case_equal_nullable_and_nullable_null_on_the_left(t);
+        Case_not_equal_nullable_decimal(t);
+        Original_case(t);
+        Original_case_null_on_the_right(t);
     }
 
     private class Target
@@ -29,7 +28,7 @@ public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : 
 
     private delegate R InFunc<T, out R>(in T t);
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var p = Parameter(typeof(Target).MakeByRefType(), "p");
 
@@ -58,7 +57,7 @@ public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : 
         );
     }
 
-    public void Original_case_null_on_the_right()
+    public void Original_case_null_on_the_right(TestContext t)
     {
         var p = Parameter(typeof(Target).MakeByRefType(), "p");
 
@@ -94,7 +93,7 @@ public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : 
         public Decimal D;
     }
 
-    public void Case_equal_nullable_and_object_null()
+    public void Case_equal_nullable_and_object_null(TestContext t)
     {
         var p = Parameter(typeof(XX?).MakeByRefType(), "xx");
 
@@ -123,7 +122,7 @@ public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : 
         );
     }
 
-    public void Case_equal_nullable_and_nullable_null_on_the_left()
+    public void Case_equal_nullable_and_nullable_null_on_the_left(TestContext t)
     {
         var p = Parameter(typeof(XX?).MakeByRefType(), "xx");
 
@@ -150,7 +149,7 @@ public struct Issue461_InvalidProgramException_when_null_checking_type_by_ref : 
         );
     }
 
-    public void Case_not_equal_nullable_decimal()
+    public void Case_not_equal_nullable_decimal(TestContext t)
     {
         var p = Parameter(typeof(Decimal?), "d");
 

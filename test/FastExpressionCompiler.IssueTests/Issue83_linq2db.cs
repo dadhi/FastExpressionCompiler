@@ -16,66 +16,65 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public sealed class Issue83_linq2db : ITest
+    public sealed class Issue83_linq2db : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            linq2db_NullReferenceException();
-            linq2db_InvalidProgramException2_reuse_variable_for_upper_and_nested_lambda();
-            String_to_number_conversion_using_convert_with_method();
-            String_to_number_conversion_using_convert_with_method_with_DefaultExpression();
-            Jit_compiler_internal_limitation();
-            Struct_test();
-            Struct_test2();
-            NullableEnum();
-            NullableEnum2();
-            NewNullableTest();
-            TestToString();
-            Test2ToString();
-            TestDecimal();
-            TestDecimal1();
-            Test3Bool();
-            Test4Bool();
-            ConvertNullableTest();
-            ConvertNullable2Test();
-            ConvertTest();
-            ConvertTest2();
-            AddNullTest();
-            AddNullTest2();
-            Triple_convert_with_decimal_nullables();
-            Unbox_the_decimal();
-            Type_as_nullable_decimal();
-            Type_as_nullable_decimal_passing_the_null();
-            Negate_decimal();
-            Increment_decimal();
-            Decrement_decimal();
-            linq2db_Expression();
-            Equal1_Test();
-            Equal2_Test();
-            Equal3_Test();
-            TypeAs_Test();
-            TypeIs_Test();
-            Enum_to_enum_conversion();
-            Enum_to_enumNull_conversion();
-            EnumNull_to_enum_conversion();
-            AccessViolationException_on_nullable_char_convert_to_object();
-            linq2db_InvalidProgramException();
-            linq2db_InvalidProgramException2();
-            linq2db_InvalidProgramException3();
-            linq2db_InvalidProgramException4();
-            TestDoubleConvertSupported();
-            TestLambdaInvokeSupported();
-            TestLambdaInvokeSupported2();
-            TestLambdaInvokeSupported3();
-            TestFirstLambda();
-            TestConverterFailure();
-            TestConverterNullable();
-            TestLdArg();
-            return 51;
+            linq2db_NullReferenceException(t);
+            linq2db_InvalidProgramException2_reuse_variable_for_upper_and_nested_lambda(t);
+            String_to_number_conversion_using_convert_with_method(t);
+            String_to_number_conversion_using_convert_with_method_with_DefaultExpression(t);
+            Jit_compiler_internal_limitation(t);
+            Struct_test(t);
+            Struct_test2(t);
+            NullableEnum(t);
+            NullableEnum2(t);
+            NewNullableTest(t);
+            TestToString(t);
+            Test2ToString(t);
+            TestDecimal(t);
+            TestDecimal1(t);
+            Test3Bool(t);
+            Test4Bool(t);
+            ConvertNullableTest(t);
+            ConvertNullable2Test(t);
+            ConvertTest(t);
+            ConvertTest2(t);
+            AddNullTest(t);
+            AddNullTest2(t);
+            Triple_convert_with_decimal_nullables(t);
+            Unbox_the_decimal(t);
+            Type_as_nullable_decimal(t);
+            Type_as_nullable_decimal_passing_the_null(t);
+            Negate_decimal(t);
+            Increment_decimal(t);
+            Decrement_decimal(t);
+            linq2db_Expression(t);
+            Equal1_Test(t);
+            Equal2_Test(t);
+            Equal3_Test(t);
+            TypeAs_Test(t);
+            TypeIs_Test(t);
+            Enum_to_enum_conversion(t);
+            Enum_to_enumNull_conversion(t);
+            EnumNull_to_enum_conversion(t);
+            AccessViolationException_on_nullable_char_convert_to_object(t);
+            linq2db_InvalidProgramException(t);
+            linq2db_InvalidProgramException2(t);
+            linq2db_InvalidProgramException3(t);
+            linq2db_InvalidProgramException4(t);
+            TestDoubleConvertSupported(t);
+            TestLambdaInvokeSupported(t);
+            TestLambdaInvokeSupported2(t);
+            TestLambdaInvokeSupported3(t);
+            TestFirstLambda(t);
+            TestConverterFailure(t);
+            TestConverterNullable(t);
+            TestLdArg(t);
         }
 
 
-        public void String_to_number_conversion_using_convert_with_method()
+        public void String_to_number_conversion_using_convert_with_method(TestContext t)
         {
             var from = typeof(string);
             var to = typeof(int);
@@ -95,7 +94,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void String_to_number_conversion_using_convert_with_method_with_DefaultExpression()
+        public void String_to_number_conversion_using_convert_with_method_with_DefaultExpression(TestContext t)
         {
             var from = typeof(string);
             var to = typeof(int);
@@ -262,7 +261,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void linq2db_NullReferenceException()
+        public void linq2db_NullReferenceException(TestContext t)
         {
             var a1 = Parameter(typeof(IQueryRunner), "qr");
             var a2 = Parameter(typeof(IDataContext), "dctx");
@@ -400,7 +399,7 @@ namespace FastExpressionCompiler.IssueTests
         const int RID = 101;
 
 
-        public void linq2db_Expression()
+        public void linq2db_Expression(TestContext t)
         {
             var param = TestEnum1.Value1;
 
@@ -430,7 +429,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Equal1_Test()
+        public void Equal1_Test(TestContext t)
         {
             var p = Parameter(typeof(object));
             var pp = new Patient();
@@ -445,7 +444,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Equal2_Test()
+        public void Equal2_Test(TestContext t)
         {
             var p = Parameter(typeof(Patient));
             var pp = new Patient();
@@ -460,7 +459,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Equal3_Test()
+        public void Equal3_Test(TestContext t)
         {
             var p = Parameter(typeof(Patient));
             var pp = new Patient2();
@@ -475,7 +474,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TypeAs_Test()
+        public void TypeAs_Test(TestContext t)
         {
             var p = Parameter(typeof(object));
             var body = TypeAs(p, typeof(Patient));
@@ -491,7 +490,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TypeIs_Test()
+        public void TypeIs_Test(TestContext t)
         {
             var p = Parameter(typeof(object));
             var body = TypeIs(p, typeof(Patient));
@@ -507,7 +506,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Enum_to_enum_conversion()
+        public void Enum_to_enum_conversion(TestContext t)
         {
             var from = typeof(Enum3);
             var to = typeof(Enum2);
@@ -526,7 +525,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Enum_to_enumNull_conversion()
+        public void Enum_to_enumNull_conversion(TestContext t)
         {
             var from = typeof(Enum3);
             var to = typeof(Enum3?);
@@ -545,7 +544,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void EnumNull_to_enum_conversion()
+        public void EnumNull_to_enum_conversion(TestContext t)
         {
             var from = typeof(Enum3?);
             var to = typeof(Enum3);
@@ -570,7 +569,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void AccessViolationException_on_nullable_char_convert_to_object()
+        public void AccessViolationException_on_nullable_char_convert_to_object(TestContext t)
         {
             var body = Convert(
                 Constant(' ', typeof(char?)),
@@ -608,7 +607,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void linq2db_InvalidProgramException()
+        public void linq2db_InvalidProgramException(TestContext t)
         {
             var a1 = Parameter(typeof(IQueryRunner), "qr");
             var a2 = Parameter(typeof(IDataContext), "dctx");
@@ -663,7 +662,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void linq2db_InvalidProgramException2()
+        public void linq2db_InvalidProgramException2(TestContext t)
         {
             var a1 = Parameter(typeof(IQueryRunner), "qr");
             var a2 = Parameter(typeof(IDataContext), "dctx");
@@ -728,7 +727,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void linq2db_InvalidProgramException2_reuse_variable_for_upper_and_nested_lambda()
+        public void linq2db_InvalidProgramException2_reuse_variable_for_upper_and_nested_lambda(TestContext t)
         {
             var qr = Parameter(typeof(IQueryRunner), "qr");
             var a2 = Parameter(typeof(IDataContext), "dctx");
@@ -799,7 +798,7 @@ namespace FastExpressionCompiler.IssueTests
             return n;
         }
 
-        public void linq2db_InvalidProgramException3()
+        public void linq2db_InvalidProgramException3(TestContext t)
         {
             var a3 = Parameter(typeof(IDataReader), "rd");
 
@@ -841,7 +840,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void linq2db_InvalidProgramException4()
+        public void linq2db_InvalidProgramException4(TestContext t)
         {
             var mapperBody = Coalesce(Constant(null, typeof(int?)), Constant(7));
             var mapper = Lambda<Func<int>>(mapperBody);
@@ -852,7 +851,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestDoubleConvertSupported()
+        public void TestDoubleConvertSupported(TestContext t)
         {
             var lambda = Lambda<Func<object>>(Convert(
                 Convert(
@@ -869,7 +868,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestLambdaInvokeSupported()
+        public void TestLambdaInvokeSupported(TestContext t)
         {
             var lambda = Lambda<Func<string>>(Invoke(Lambda<Func<String>>(Constant("aa"))));
 
@@ -881,7 +880,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestLambdaInvokeSupported2()
+        public void TestLambdaInvokeSupported2(TestContext t)
         {
             var l = Lambda<Func<String>>(Constant("aa"));
             var lambda = Lambda<Func<string>>(Block(Invoke(l), Invoke(l), Invoke(l)));
@@ -894,7 +893,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestLambdaInvokeSupported3()
+        public void TestLambdaInvokeSupported3(TestContext t)
         {
             var l = Lambda<Func<String>>(Block(Constant("aa"), Constant("aa"), Constant("aa"), Constant("aa"), Constant("aa")));
             var lambda = Lambda<Func<string>>(Block(Invoke(l), Invoke(l), Invoke(l)));
@@ -907,7 +906,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestFirstLambda()
+        public void TestFirstLambda(TestContext t)
         {
             var a1 = Parameter(typeof(IQueryRunner), "qr");
             var a2 = Parameter(typeof(IDataContext), "dctx");
@@ -947,7 +946,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestConverterFailure()
+        public void TestConverterFailure(TestContext t)
         {
             var p = Parameter(typeof(int?), "p");
 
@@ -967,7 +966,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestConverterNullable()
+        public void TestConverterNullable(TestContext t)
         {
             var p = Parameter(typeof(sPrp), "p");
 
@@ -994,7 +993,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestLdArg()
+        public void TestLdArg(TestContext t)
         {
             var p = Parameter(typeof(int), "p");
 
@@ -1011,7 +1010,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Jit_compiler_internal_limitation()
+        public void Jit_compiler_internal_limitation(TestContext t)
         {
             var objParam = Parameter(typeof(object), "obj");
             var valueParam = Parameter(typeof(object), "value");
@@ -1059,7 +1058,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Struct_test()
+        public void Struct_test(TestContext t)
         {
             var objParam = Parameter(typeof(object), "obj");
             var valueParam = Parameter(typeof(object), "value");
@@ -1110,7 +1109,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Struct_test2()
+        public void Struct_test2(TestContext t)
         {
             var objParam = Parameter(typeof(object), "obj");
             var valueParam = Parameter(typeof(object), "value");
@@ -1161,7 +1160,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableEnum()
+        public void NullableEnum(TestContext t)
         {
             var objParam = Parameter(typeof(TestClass2), "obj");
 
@@ -1181,7 +1180,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableEnum2()
+        public void NullableEnum2(TestContext t)
         {
             var objParam = Parameter(typeof(TestClass2), "obj");
 
@@ -1200,7 +1199,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NewNullableTest()
+        public void NewNullableTest(TestContext t)
         {
             var body = New(typeof(int?).GetTypeInfo().DeclaredConstructors.First(), Constant(6, typeof(int)));
 
@@ -1212,7 +1211,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestToString()
+        public void TestToString(TestContext t)
         {
             var body = Call(Constant(true),
                 typeof(bool).GetTypeInfo().DeclaredMethods
@@ -1228,7 +1227,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test2ToString()
+        public void Test2ToString(TestContext t)
         {
             var p = Parameter(typeof(bool));
             var body = Call(p,
@@ -1245,7 +1244,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestDecimal()
+        public void TestDecimal(TestContext t)
         {
             var body = Constant(5.64m);
 
@@ -1258,7 +1257,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestDecimal1()
+        public void TestDecimal1(TestContext t)
         {
             var body = Constant(5m);
 
@@ -1271,7 +1270,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test3Bool()
+        public void Test3Bool(TestContext t)
         {
             var p = Parameter(typeof(bool));
             var body = Not(p);
@@ -1286,7 +1285,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test4Bool()
+        public void Test4Bool(TestContext t)
         {
             var p = Parameter(typeof(bool));
             var body = Not(p);
@@ -1301,7 +1300,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConvertNullableTest()
+        public void ConvertNullableTest(TestContext t)
         {
             var body = Convert(ConvertChecked(Constant(long.MaxValue - 1, typeof(long)), typeof(int)), typeof(int?));
 
@@ -1313,7 +1312,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConvertNullable2Test()
+        public void ConvertNullable2Test(TestContext t)
         {
             var body = Convert(ConvertChecked(Constant(5L, typeof(long)), typeof(int)), typeof(int?));
 
@@ -1325,7 +1324,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConvertTest()
+        public void ConvertTest(TestContext t)
         {
             var body = ConvertChecked(Constant(0x10, typeof(int)), typeof(char));
 
@@ -1339,7 +1338,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConvertTest2()
+        public void ConvertTest2(TestContext t)
         {
             var body = ConvertChecked(Constant('\x10', typeof(char)), typeof(int));
 
@@ -1353,7 +1352,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void AddNullTest()
+        public void AddNullTest(TestContext t)
         {
             var p = Parameter(typeof(int?));
             var body = Add(Constant(4, typeof(int?)), p);
@@ -1370,7 +1369,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void AddNullTest2()
+        public void AddNullTest2(TestContext t)
         {
             var p = Parameter(typeof(int?));
             var body = Add(p, Constant(4, typeof(int?)));
@@ -1464,7 +1463,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Triple_convert_with_decimal_nullables()
+        public void Triple_convert_with_decimal_nullables(TestContext t)
         {
             var body = Convert(
                 Convert(
@@ -1482,7 +1481,7 @@ namespace FastExpressionCompiler.IssueTests
 
 
 
-        public void Unbox_the_decimal()
+        public void Unbox_the_decimal(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal>>(
@@ -1495,7 +1494,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Type_as_nullable_decimal()
+        public void Type_as_nullable_decimal(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal?>>(
@@ -1509,7 +1508,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Type_as_nullable_decimal_passing_the_null()
+        public void Type_as_nullable_decimal_passing_the_null(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal?>>(
@@ -1523,7 +1522,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Negate_decimal()
+        public void Negate_decimal(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal>>(
@@ -1536,7 +1535,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Increment_decimal()
+        public void Increment_decimal(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal>>(
@@ -1549,7 +1548,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Decrement_decimal()
+        public void Decrement_decimal(TestContext t)
         {
             var decObj = Parameter(typeof(object), "decObj");
             var expr = Lambda<Func<object, decimal>>(

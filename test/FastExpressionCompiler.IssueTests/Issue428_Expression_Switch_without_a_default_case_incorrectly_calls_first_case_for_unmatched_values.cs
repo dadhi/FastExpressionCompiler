@@ -12,20 +12,19 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue428_Expression_Switch_without_a_default_case_incorrectly_calls_first_case_for_unmatched_values : ITest
+public class Issue428_Expression_Switch_without_a_default_case_incorrectly_calls_first_case_for_unmatched_values : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        Not_so_original_case();
-        return 2;
+        Original_case(t);
+        Not_so_original_case(t);
     }
 
     private static List<String> _cases = new();
     public static void AddCase(string value) => _cases.Add(value);
     public static void DebugWriteCase(string value, int n) => Debug.WriteLine($"{value}-{n}");
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var number = Parameter(typeof(int), "n");
         var caseMethod = GetType().GetMethod(nameof(AddCase));
@@ -60,7 +59,7 @@ public class Issue428_Expression_Switch_without_a_default_case_incorrectly_calls
         _cases.Clear();
     }
 
-    public void Not_so_original_case()
+    public void Not_so_original_case(TestContext t)
     {
         var number = Parameter(typeof(int), "n");
         var caseMethod = GetType().GetMethod(nameof(DebugWriteCase));

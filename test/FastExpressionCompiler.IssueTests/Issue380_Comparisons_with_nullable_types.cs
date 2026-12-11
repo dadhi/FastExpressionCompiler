@@ -14,14 +14,13 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue380_Comparisons_with_nullable_types : ITest
+public class Issue380_Comparisons_with_nullable_types : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test_left_decimal_Nullable_constant();
-        Test_left_decimal_constant();
-        Test_right_decimal_constant();
-        return 3;
+        Test_left_decimal_Nullable_constant(t);
+        Test_left_decimal_constant(t);
+        Test_right_decimal_constant(t);
     }
 
     public class DecimalTest
@@ -30,7 +29,7 @@ public class Issue380_Comparisons_with_nullable_types : ITest
     }
 
 
-    public void Test_left_decimal_Nullable_constant()
+    public void Test_left_decimal_Nullable_constant(TestContext tr)
     {
 #if LIGHT_EXPRESSION
         var p = new ParameterExpression[1]; // the parameter expressions
@@ -70,7 +69,7 @@ public class Issue380_Comparisons_with_nullable_types : ITest
     }
 
 
-    public void Test_left_decimal_constant()
+    public void Test_left_decimal_constant(TestContext tr)
     {
 #if LIGHT_EXPRESSION
         var p = new ParameterExpression[1]; // the parameter expressions
@@ -115,7 +114,7 @@ public class Issue380_Comparisons_with_nullable_types : ITest
     }
 
 
-    public void Test_right_decimal_constant()
+    public void Test_right_decimal_constant(TestContext tr)
     {
 #if LIGHT_EXPRESSION
         var p = new ParameterExpression[1]; // the parameter expressions

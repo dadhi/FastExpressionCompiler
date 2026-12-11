@@ -13,14 +13,13 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue443_Nested_Calls_with_lambda_parameters : ITest
+public class Issue443_Nested_Calls_with_lambda_parameters : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        Case_with_Invoke_NoInlining();
-        Case_with_Invoke();
-        return 3;
+        Original_case(t);
+        Case_with_Invoke_NoInlining(t);
+        Case_with_Invoke(t);
     }
 
     public class TestClass
@@ -29,7 +28,7 @@ public class Issue443_Nested_Calls_with_lambda_parameters : ITest
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var executeDelegate = typeof(TestClass).GetMethod(nameof(TestClass.ExecuteDelegate));
         var local = Variable(typeof(int), "local");
@@ -64,7 +63,7 @@ public class Issue443_Nested_Calls_with_lambda_parameters : ITest
     }
 
 
-    public void Case_with_Invoke()
+    public void Case_with_Invoke(TestContext t)
     {
         var executeDelegate = typeof(TestClass).GetMethod(nameof(TestClass.ExecuteDelegate));
         var local = Variable(typeof(int), "local");
@@ -100,7 +99,7 @@ public class Issue443_Nested_Calls_with_lambda_parameters : ITest
     }
 
 
-    public void Case_with_Invoke_NoInlining()
+    public void Case_with_Invoke_NoInlining(TestContext t)
     {
         var executeDelegate = typeof(TestClass).GetMethod(nameof(TestClass.ExecuteDelegate));
         var local = Variable(typeof(int), "local");

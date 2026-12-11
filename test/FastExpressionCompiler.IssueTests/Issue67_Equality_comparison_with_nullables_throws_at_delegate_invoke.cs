@@ -7,21 +7,20 @@ using System.Linq.Expressions;
 namespace FastExpressionCompiler.IssueTests
 {
 
-    public class Issue67_Equality_comparison_with_nullables_throws_at_delegate_invoke : ITest
+    public class Issue67_Equality_comparison_with_nullables_throws_at_delegate_invoke : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Comparing_nullable_equal_works();
-            Comparing_struct_equal_works();
-            Comparing_int_equal_works();
-            Comparing_nullable_equal_point_works();
-            Comparing_nullable_unequal_works();
-            Comparing_nullable_greater_works();
-            Comparing_nullable_greaterOrEqual_works();
-            Comparing_nullable_less_works();
-            Comparing_nullable_lessOrEqual_works();
-            Compare_nullable_to_null_should_work();
-            return 10;
+            Comparing_nullable_equal_works(t);
+            Comparing_struct_equal_works(t);
+            Comparing_int_equal_works(t);
+            Comparing_nullable_equal_point_works(t);
+            Comparing_nullable_unequal_works(t);
+            Comparing_nullable_greater_works(t);
+            Comparing_nullable_greaterOrEqual_works(t);
+            Comparing_nullable_less_works(t);
+            Comparing_nullable_lessOrEqual_works(t);
+            Compare_nullable_to_null_should_work(t);
         }
 
         class Foo
@@ -58,7 +57,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_equal_works()
+        public void Comparing_nullable_equal_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop == int32Comparand;
@@ -74,7 +73,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_struct_equal_works()
+        public void Comparing_struct_equal_works(TestContext t)
         {
             var aaComparand = new Aa();
             Expression<Func<Foo, bool>> e = foo => foo.Prop4 == aaComparand;
@@ -87,7 +86,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_int_equal_works()
+        public void Comparing_int_equal_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop3 == int32Comparand;
@@ -102,7 +101,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_equal_point_works()
+        public void Comparing_nullable_equal_point_works(TestContext t)
         {
             var pComparand = new Point(4, 6);
             Expression<Func<Foo, bool>> e = foo => foo.PropP == pComparand;
@@ -117,7 +116,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_unequal_works()
+        public void Comparing_nullable_unequal_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop != int32Comparand;
@@ -143,7 +142,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_greater_works()
+        public void Comparing_nullable_greater_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop > int32Comparand;
@@ -173,7 +172,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_greaterOrEqual_works()
+        public void Comparing_nullable_greaterOrEqual_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop >= int32Comparand;
@@ -203,7 +202,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_less_works()
+        public void Comparing_nullable_less_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop < int32Comparand;
@@ -233,7 +232,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Comparing_nullable_lessOrEqual_works()
+        public void Comparing_nullable_lessOrEqual_works(TestContext t)
         {
             var int32Comparand = 1;
             Expression<Func<Foo, bool>> e = foo => foo.Prop <= int32Comparand;
@@ -263,7 +262,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Compare_nullable_to_null_should_work()
+        public void Compare_nullable_to_null_should_work(TestContext t)
         {
             Expression<Func<Foo, bool>> e = foo => Nullable.Equals(foo.Prop, null);
 

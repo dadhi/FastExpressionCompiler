@@ -16,6 +16,12 @@ using static System.Environment;
 namespace FastExpressionCompiler.LightExpression;
 using FastExpressionCompiler.LightExpression.ILDecoder;
 using FastExpressionCompiler.LightExpression.ImTools;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression;
+using FastExpressionCompiler.FlatExpression.ILDecoder;
+using FastExpressionCompiler.FlatExpression.ImTools;
+using System.Globalization;
+using System.Linq.Expressions;
 #else
 namespace FastExpressionCompiler;
 
@@ -32,8 +38,54 @@ public static class TestTools
 {
     public static bool AllowPrintIL;
     public static bool AllowPrintCS;
+    /// <summary>Optional hook invoked with (tag, csharpCode) on every PrintCSharp call, even when AllowPrintCS is false.</summary>
+    public static Action<string, string> OnPrintCSharp;
     public static bool AllowPrintExpression;
     public static bool DisableAssertOpCodes;
+
+    private static void EmitPrintCSharp(string caller, string filePath, string code)
+    {
+        var tag = $"{Path.GetFileNameWithoutExtension(filePath)}.{caller}";
+        if (AllowPrintCS)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"//{tag}");
+            Console.WriteLine(code);
+        }
+        OnPrintCSharp?.Invoke(tag, code);
+    }
+
+#if FLAT_EXPRESSION
+    /// <summary>Per-thread Flat expression tree used by unified test polyfills; reset automatically per TestContext.</summary>
+    [ThreadStatic]
+    public static ExprTree TestTree;
+
+    public static void PrintCSharp(ref this ExprTree tree, bool completeTypeNames = false, bool stripNamespace = true, string assignToVar = "_",
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    {
+        if (!AllowPrintCS && OnPrintCSharp == null) return;
+        if (tree.RootIdx == 0 || tree.Nodes.Count == 0)
+        {
+            EmitPrintCSharp(caller, filePath, "<null expression>");
+            return;
+        }
+        var sb = new StringBuilder(1024);
+        var rootType = tree.Nodes[tree.RootIdx].Type;
+        if (rootType != typeof(void) && !string.IsNullOrEmpty(assignToVar))
+            sb.Append($"var {assignToVar} = ");
+        var printType = completeTypeNames ? null : CodePrinter.PrintTypeStripOuterClasses;
+        sb = tree.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: stripNamespace, printType: printType);
+        sb.AppendSemicolonOnce();
+        EmitPrintCSharp(caller, filePath, sb.ToString());
+    }
+
+    public static void PrintExpression(ref this ExprTree tree, bool completeTypeNames = false,
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    {
+        if (!AllowPrintExpression || tree.RootIdx == 0 || tree.Nodes.Count == 0) return;
+        tree.ToExpression().PrintExpression(completeTypeNames, caller, filePath);
+    }
+#endif
 
     static TestTools()
     {
@@ -91,84 +143,46 @@ public static class TestTools
         [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "") =>
         PrintExpression(debugInfo.Expression, completeTypeNames, caller, filePath);
 
-    public static void PrintCSharp(this Expression expr, bool completeTypeNames = false, bool stripNamespace = true, string assignToVar = "_",
-        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    private static string FormatCSharp(Expression expr, bool stripNamespace, string assignToVar, bool completeTypeNames = false, CodePrinter.ObjectToCode objectToCode = null)
     {
-        if (!AllowPrintCS) return;
-        Console.WriteLine();
-        Console.WriteLine($"//{Path.GetFileNameWithoutExtension(filePath)}.{caller}");
-        if (expr == null)
-        {
-            Console.WriteLine("<null expression>");
-            return;
-        }
         var sb = new StringBuilder(1024);
         if (expr.Type != typeof(void) && !string.IsNullOrEmpty(assignToVar))
             sb.Append($"var {assignToVar} = ");
         var printType = completeTypeNames ? null : CodePrinter.PrintTypeStripOuterClasses;
-        sb = expr.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: stripNamespace, printType: printType);
+        sb = expr.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, notRecognizedToCode: objectToCode, stripNamespace: stripNamespace, printType: printType);
         sb.AppendSemicolonOnce();
-        Console.WriteLine(sb.ToString());
+        return sb.ToString();
+    }
+
+    public static void PrintCSharp(this Expression expr, bool completeTypeNames = false, bool stripNamespace = true, string assignToVar = "_",
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    {
+        if (!AllowPrintCS && OnPrintCSharp == null) return;
+        EmitPrintCSharp(caller, filePath, expr == null ? "<null expression>" : FormatCSharp(expr, stripNamespace, assignToVar, completeTypeNames));
     }
 
     public static void PrintCSharp(this Expression expr, Func<string, string> transform, bool stripNamespace = true, string assignToVar = "_",
         [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
     {
-        if (!AllowPrintCS) return;
-        Console.WriteLine();
-        Console.WriteLine($"//{Path.GetFileNameWithoutExtension(filePath)}.{caller}");
-        if (expr == null)
-        {
-            Console.WriteLine("<null expression>");
-            return;
-        }
-        var sb = new StringBuilder(1024);
-        if (expr.Type != typeof(void) && !string.IsNullOrEmpty(assignToVar))
-            sb.Append($"var {assignToVar} = ");
-        sb = expr.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: stripNamespace);
-        sb.AppendSemicolonOnce();
-        var str = transform(sb.ToString());
-        Console.WriteLine(str);
+        if (!AllowPrintCS && OnPrintCSharp == null) return;
+        var code = expr == null ? "<null expression>" : transform(FormatCSharp(expr, stripNamespace, assignToVar, completeTypeNames: true));
+        EmitPrintCSharp(caller, filePath, code);
     }
 
     public static void PrintCSharp(this Expression expr, CodePrinter.ObjectToCode objectToCode, bool stripNamespace = true, string assignToVar = "_",
         [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
     {
-        if (!AllowPrintCS) return;
-        Console.WriteLine();
-        Console.WriteLine($"//{Path.GetFileNameWithoutExtension(filePath)}.{caller}");
-        if (expr == null)
-        {
-            Console.WriteLine("<null expression>");
-            return;
-        }
-        var sb = new StringBuilder(1024);
-        if (expr.Type != typeof(void) && !string.IsNullOrEmpty(assignToVar))
-            sb.Append($"var {assignToVar} = ");
-        sb = expr.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, notRecognizedToCode: objectToCode, stripNamespace: stripNamespace);
-        sb.AppendSemicolonOnce();
-        var str = sb.ToString();
-        Console.WriteLine(str);
+        if (!AllowPrintCS && OnPrintCSharp == null) return;
+        var code = expr == null ? "<null expression>" : FormatCSharp(expr, stripNamespace, assignToVar, completeTypeNames: true, objectToCode: objectToCode);
+        EmitPrintCSharp(caller, filePath, code);
     }
 
     public static void PrintCSharp(this Expression expr, ref string result, bool stripNamespace = true, string assignToVar = "_",
         [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
     {
-        if (!AllowPrintCS) return;
-        Console.WriteLine();
-        Console.WriteLine($"//{Path.GetFileNameWithoutExtension(filePath)}.{caller}");
-        if (expr == null)
-        {
-            result = "<null expression>";
-            Console.WriteLine(result);
-        }
-        var sb = new StringBuilder(1024);
-        if (expr.Type != typeof(void) && !string.IsNullOrEmpty(assignToVar))
-            sb.Append($"var {assignToVar} = ");
-        sb = expr.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: stripNamespace);
-        sb.AppendSemicolonOnce();
-        result = sb.ToString();
-        Console.WriteLine(result);
+        if (!AllowPrintCS && OnPrintCSharp == null) return;
+        result = expr == null ? "<null expression>" : FormatCSharp(expr, stripNamespace, assignToVar, completeTypeNames: true);
+        EmitPrintCSharp(caller, filePath, result);
     }
 
     /// <summary>The method outputs the whole code of the expression including the code of the nested lambdas.
@@ -176,8 +190,8 @@ public static class TestTools
     /// and the Delegate.Target being IDelegateDebugInfo, you may call `IDelegateDebugInfo.EnumerateNestedLambdas()`
     /// and output C# for each nested lambda</summary>
     public static void PrintCSharp(this IDelegateDebugInfo debugInfo, bool completeTypeNames = false, bool stripNamespace = true,
-        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "") =>
-        debugInfo.Expression.PrintCSharp(completeTypeNames, stripNamespace, caller, filePath);
+        string assignToVar = "_", [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "") =>
+        debugInfo.Expression.PrintCSharp(completeTypeNames, stripNamespace, assignToVar, caller, filePath);
 
     public static void PrintIL(this Delegate dlg, [CallerMemberName] string tag = null, ILFormat format = ILFormat.Default)
     {
@@ -612,11 +626,6 @@ public static class Asserts
             $"Expected string `StartsWith({expectedName}, {actualName})`, but found expected `{expected.ToCode()}` is not at start of `{actual.ToCode()}`");
 }
 
-public interface ITest
-{
-    int Run();
-}
-
 public interface ITestX
 {
     void Run(TestRun tr);
@@ -663,12 +672,6 @@ public enum TestFlags : byte
 
 #if !NETCOREAPP3_0_OR_GREATER
 [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
-class CallerMemberNameAttribute : Attribute { }
-
-[AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
-class CallerLineNumberAttribute : Attribute { }
-
-[AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
 class CallerArgumentExpressionAttribute : Attribute
 {
     public CallerArgumentExpressionAttribute(string parameterName) { }
@@ -688,6 +691,9 @@ public struct TestContext
     public static implicit operator TestContext(TestRun t)
     {
         t.TotalTestCount += 1;
+#if FLAT_EXPRESSION
+        TestTools.TestTree.Reset();
+#endif
         return new TestContext(t);
     }
 

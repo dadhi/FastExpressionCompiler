@@ -11,14 +11,13 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue426_Directly_passing_a_method_result_to_another_method_by_ref_fails_with_InvalidProgramException : ITest
+public class Issue426_Directly_passing_a_method_result_to_another_method_by_ref_fails_with_InvalidProgramException : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Two_ref_value_params_case();
-        Original_case();
-        Class_ref_param_case();
-        return 3;
+        Two_ref_value_params_case(t);
+        Original_case(t);
+        Class_ref_param_case(t);
     }
 
     public static class Numbers
@@ -40,7 +39,7 @@ public class Issue426_Directly_passing_a_method_result_to_another_method_by_ref_
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var getMethod = typeof(Numbers).GetMethod(nameof(Numbers.GetInt));
         var addMethod = typeof(Numbers).GetMethod(nameof(Numbers.AddTwo));
@@ -68,7 +67,7 @@ public class Issue426_Directly_passing_a_method_result_to_another_method_by_ref_
     }
 
 
-    public void Class_ref_param_case()
+    public void Class_ref_param_case(TestContext t)
     {
         var getMethod = typeof(Numbers).GetMethod(nameof(Numbers.GetMessage));
         var addMethod = typeof(Numbers).GetMethod(nameof(Numbers.AckMessage));
@@ -96,7 +95,7 @@ public class Issue426_Directly_passing_a_method_result_to_another_method_by_ref_
     }
 
 
-    public void Two_ref_value_params_case()
+    public void Two_ref_value_params_case(TestContext t)
     {
         var getMethod = typeof(Numbers).GetMethod(nameof(Numbers.GetInt));
         var addMethod = typeof(Numbers).GetMethod(nameof(Numbers.AddTwoTwo));

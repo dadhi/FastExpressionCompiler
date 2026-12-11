@@ -9,18 +9,17 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue252_Bad_code_gen_for_comparison_of_nullable_type_to_null : ITest
+    public class Issue252_Bad_code_gen_for_comparison_of_nullable_type_to_null : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Equal_in_void_Handler_should_work();
-            Not_equal_in_void_Handler_should_work();
-            return 2;
+            Equal_in_void_Handler_should_work(t);
+            Not_equal_in_void_Handler_should_work(t);
         }
 
         public delegate void Handler(int? value);
 
-        public void Not_equal_in_void_Handler_should_work()
+        public void Not_equal_in_void_Handler_should_work(TestContext t)
         {
             var parameterExpr = Parameter(typeof(int?), "param");
             var toStringMethod = parameterExpr.Type.GetMethod(nameof(object.ToString));
@@ -41,7 +40,7 @@ namespace FastExpressionCompiler.IssueTests
             f(null);
         }
 
-        public void Equal_in_void_Handler_should_work()
+        public void Equal_in_void_Handler_should_work(TestContext t)
         {
             var parameterExpr = Parameter(typeof(int?), "param");
             var toStringMethod = parameterExpr.Type.GetMethod(nameof(object.ToString));

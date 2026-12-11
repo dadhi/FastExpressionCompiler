@@ -10,32 +10,31 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue127_Switch_is_supported : ITest
+    public class Issue127_Switch_is_supported : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Switch_nullable_enum_value_equals_via_comparison_method_with_non_nullable_parameters();
-            Switch_nullable_enum_value_equals_to_non_nullable_cases_via_comparison_method_Impossible_both_should_be_nullable();
-            SwitchIsSupported_string_with_comparison_method();
+            Switch_nullable_enum_value_equals_via_comparison_method_with_non_nullable_parameters(t);
+            Switch_nullable_enum_value_equals_to_non_nullable_cases_via_comparison_method_Impossible_both_should_be_nullable(t);
+            SwitchIsSupported_string_with_comparison_method(t);
 
-            Switch_nullable_enum_value_equals_to_nullable_cases();
-            SwitchIsSupported_nullable_enum_comparing_with_null();
-            SwitchIsSupported_bool_value();
-            SwitchIsSupported1();
-            SwitchIsSupported31();
-            SwitchIsSupported11();
-            SwitchIsSupported12();
-            SwitchIsSupported2();
-            SwitchIsSupported30();
-            SwitchIsSupported33();
-            SwitchIsSupported3();
-            SwitchIsSupported_string();
-            SwitchIsSupported6();
+            Switch_nullable_enum_value_equals_to_nullable_cases(t);
+            SwitchIsSupported_nullable_enum_comparing_with_null(t);
+            SwitchIsSupported_bool_value(t);
+            SwitchIsSupported1(t);
+            SwitchIsSupported31(t);
+            SwitchIsSupported11(t);
+            SwitchIsSupported12(t);
+            SwitchIsSupported2(t);
+            SwitchIsSupported30(t);
+            SwitchIsSupported33(t);
+            SwitchIsSupported3(t);
+            SwitchIsSupported_string(t);
+            SwitchIsSupported6(t);
 
-            return 16;
         }
 
-        public void SwitchIsSupported1()
+        public void SwitchIsSupported1(TestContext t)
         {
             var eVar = Parameter(typeof(int));
             var blockExpr =
@@ -69,7 +68,7 @@ namespace FastExpressionCompiler.IssueTests
             A, B, C
         }
 
-        public void Switch_nullable_enum_value_equals_to_nullable_cases()
+        public void Switch_nullable_enum_value_equals_to_nullable_cases(TestContext t)
         {
             var eVar = Parameter(typeof(MyEnum?));
             var blockExpr =
@@ -101,7 +100,7 @@ namespace FastExpressionCompiler.IssueTests
         public static bool MyEnumEquals(MyEnum? y, MyEnum? x) =>
             x.GetValueOrDefault() == y.GetValueOrDefault() && x.HasValue == y.HasValue;
 
-        public void Switch_nullable_enum_value_equals_to_non_nullable_cases_via_comparison_method_Impossible_both_should_be_nullable()
+        public void Switch_nullable_enum_value_equals_to_non_nullable_cases_via_comparison_method_Impossible_both_should_be_nullable(TestContext t)
         {
             var eVar = Parameter(typeof(MyEnum?));
             var blockExpr =
@@ -133,7 +132,7 @@ namespace FastExpressionCompiler.IssueTests
 
         public static bool MyEnumEqualsNonNullable(MyEnum y, MyEnum x) => y == x;
 
-        public void Switch_nullable_enum_value_equals_via_comparison_method_with_non_nullable_parameters()
+        public void Switch_nullable_enum_value_equals_via_comparison_method_with_non_nullable_parameters(TestContext t)
         {
             var eVar = Parameter(typeof(MyEnum?));
             var blockExpr =
@@ -163,7 +162,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("Z", fs(null));
         }
 
-        public void SwitchIsSupported_nullable_enum_comparing_with_null()
+        public void SwitchIsSupported_nullable_enum_comparing_with_null(TestContext t)
         {
             var eVar = Parameter(typeof(MyEnum));
             var blockExpr =
@@ -186,7 +185,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(null, f(MyEnum.C));
         }
 
-        public void SwitchIsSupported11()
+        public void SwitchIsSupported11(TestContext t)
         {
             var eVar = Parameter(typeof(int));
             var blockExpr =
@@ -205,7 +204,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("B", f(2));
         }
 
-        public void SwitchIsSupported12()
+        public void SwitchIsSupported12(TestContext t)
         {
             var eVar = Parameter(typeof(int));
             var blockExpr =
@@ -222,7 +221,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("B", fastCompiled(2));
         }
 
-        public void SwitchIsSupported2()
+        public void SwitchIsSupported2(TestContext t)
         {
             var eVar = Parameter(typeof(long));
             var blockExpr =
@@ -239,7 +238,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("B", fastCompiled(2));
         }
 
-        public void SwitchIsSupported30()
+        public void SwitchIsSupported30(TestContext t)
         {
             var eVar = Parameter(typeof(int?));
             var blockExpr = Equal(eVar, Constant(94, typeof(int?)));
@@ -250,7 +249,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(true, fastCompiled(94));
         }
 
-        public void SwitchIsSupported33()
+        public void SwitchIsSupported33(TestContext t)
         {
             var blockExpr = Convert(Constant(94), typeof(int?));
 
@@ -260,7 +259,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(94, fastCompiled());
         }
 
-        public void SwitchIsSupported3()
+        public void SwitchIsSupported3(TestContext t)
         {
             var eVar = Parameter(typeof(int?));
             var blockExpr =
@@ -277,7 +276,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("B", fastCompiled(96));
         }
 
-        public void SwitchIsSupported31()
+        public void SwitchIsSupported31(TestContext t)
         {
             var eVar = Parameter(typeof(int));
             var blockExpr =
@@ -300,7 +299,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("Z", ff(42));
         }
 
-        public void SwitchIsSupported_bool_value()
+        public void SwitchIsSupported_bool_value(TestContext t)
         {
             var eVar = Parameter(typeof(bool));
             var blockExpr =
@@ -324,7 +323,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("B", ff(false));
         }
 
-        public void SwitchIsSupported_string()
+        public void SwitchIsSupported_string(TestContext t)
         {
             var eVar = Parameter(typeof(string));
             var blockExpr =
@@ -353,7 +352,7 @@ namespace FastExpressionCompiler.IssueTests
         public static bool StringCompareOrdinalIgnoreCase(string x, string y) =>
             StringComparer.OrdinalIgnoreCase.Equals(x, y);
 
-        public void SwitchIsSupported_string_with_comparison_method()
+        public void SwitchIsSupported_string_with_comparison_method(TestContext t)
         {
             var eVar = Parameter(typeof(string));
             var blockExpr =
@@ -385,7 +384,7 @@ namespace FastExpressionCompiler.IssueTests
             public string V { get; set; }
         }
 
-        public void SwitchIsSupported6()
+        public void SwitchIsSupported6(TestContext t)
         {
             var eVar = Parameter(typeof(Helper));
             var blockExpr =

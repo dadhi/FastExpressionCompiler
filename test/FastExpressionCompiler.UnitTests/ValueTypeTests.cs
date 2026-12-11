@@ -9,23 +9,22 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
 #endif
 {
-    public class ValueTypeTests : ITest
+    public class ValueTypeTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Struct_Convert_to_interface();
-            Should_support_struct_params_with_field_access();
-            Should_support_virtual_calls_on_struct_arguments();
-            Should_support_virtual_calls_with_parameters_on_struct_arguments();
-            Can_create_struct();
-            Can_init_struct_member();
-            Can_get_struct_member();
-            Action_using_with_struct_closure_field();
+            Struct_Convert_to_interface(t);
+            Should_support_struct_params_with_field_access(t);
+            Should_support_virtual_calls_on_struct_arguments(t);
+            Should_support_virtual_calls_with_parameters_on_struct_arguments(t);
+            Can_create_struct(t);
+            Can_init_struct_member(t);
+            Can_get_struct_member(t);
+            Action_using_with_struct_closure_field(t);
 
-            return 8;
         }
 
-        public void Should_support_struct_params_with_field_access()
+        public void Should_support_struct_params_with_field_access(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<StructA, int>> sExpr = a => a.N;
             var expr = sExpr.FromSysExpression();
@@ -36,7 +35,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Should_support_virtual_calls_on_struct_arguments()
+        public void Should_support_virtual_calls_on_struct_arguments(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<StructA, string>> sExpr = a => a.ToString();
             var expr = sExpr.FromSysExpression();
@@ -46,7 +45,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("42", f(new StructA { N = 42 }));
         }
 
-        public void Should_support_virtual_calls_with_parameters_on_struct_arguments()
+        public void Should_support_virtual_calls_with_parameters_on_struct_arguments(TestContext t)
         {
             object aa = new StructA();
             System.Linq.Expressions.Expression<Func<StructA, bool>> sExpr = a => a.Equals(aa);
@@ -57,7 +56,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(false, f(new StructA { N = 42 }));
         }
 
-        public void Can_create_struct()
+        public void Can_create_struct(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<StructA>> sExpr = () => new StructA();
             var expr = sExpr.FromSysExpression();
@@ -67,7 +66,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(0, newA().N);
         }
 
-        public void Can_init_struct_member()
+        public void Can_init_struct_member(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<StructA>> sExpr = () => new StructA { N = 43, M = 34, Sf = "sf", Sp = "sp" };
             var expr = sExpr.FromSysExpression();
@@ -82,7 +81,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_get_struct_member()
+        public void Can_get_struct_member(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int>> sExprN = () => new StructA { N = 43, M = 34, Sf = "sf", Sp = "sp" }.N;
             System.Linq.Expressions.Expression<Func<int>> sExprM = () => new StructA { N = 43, M = 34, Sf = "sf", Sp = "sp" }.M;
@@ -115,7 +114,7 @@ namespace FastExpressionCompiler.UnitTests
             public override string ToString() => N.ToString();
         }
 
-        public void Action_using_with_struct_closure_field()
+        public void Action_using_with_struct_closure_field(TestContext t)
         {
             var s = new SS();
             System.Linq.Expressions.Expression<Action<string>> sExpr = a => s.SetValue(a);
@@ -126,7 +125,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("a", s.Value);
         }
 
-        public void Struct_Convert_to_interface()
+        public void Struct_Convert_to_interface(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int, IComparable>> sExpr = a => a;
             System.Linq.Expressions.Expression<Func<DateTimeKind, IComparable>> sExpr2 = a => a;

@@ -14,16 +14,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue281_Index_Out_of_Range : ITest
+    public class Issue281_Index_Out_of_Range : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Index_Out_of_Range();
-            return 1;
+            Index_Out_of_Range(t);
         }
 
 
-        public void Index_Out_of_Range()
+        public void Index_Out_of_Range(TestContext t)
         {
             var input = Parameter(typeof(List<string>));
             var idx = Parameter(typeof(int));

@@ -12,20 +12,19 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue91_Issue95_Tests : ITest
+    public class Issue91_Issue95_Tests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            RefAssign();
-            NullComparisonTest();
-            TestAddAssign();
-            return 3;
+            RefAssign(t);
+            NullComparisonTest(t);
+            TestAddAssign(t);
         }
 
         delegate void ActionRef<T>(ref T a1);
 
 
-        public void RefAssign()
+        public void RefAssign(TestContext t)
         {
             var objRef = Parameter(typeof(double).MakeByRefType());
             var lambda = Lambda<ActionRef<double>>(Assign(objRef, Add(objRef, Constant((double)3.0))), objRef);
@@ -37,7 +36,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullComparisonTest()
+        public void NullComparisonTest(TestContext t)
         {
             var pParam = Parameter(typeof(string), "p");
 
@@ -62,7 +61,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TestAddAssign()
+        public void TestAddAssign(TestContext t)
         {
             var objRef = Parameter(typeof(double).MakeByRefType());
             var lambda = Lambda<ActionRef<double>>(AddAssign(objRef, Constant((double)3.0)), objRef);

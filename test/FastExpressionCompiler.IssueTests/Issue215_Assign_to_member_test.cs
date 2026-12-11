@@ -11,16 +11,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue215_Assign_to_member_test : ITest
+    public class Issue215_Assign_to_member_test : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var type = Type.GetType("System.Reflection.RtFieldInfo", false);
             var fieldInfo_m_Attributes = type?.GetField("m_fieldAttributes", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);

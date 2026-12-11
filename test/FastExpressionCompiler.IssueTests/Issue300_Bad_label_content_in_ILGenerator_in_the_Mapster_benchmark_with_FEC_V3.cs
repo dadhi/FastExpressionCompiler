@@ -18,23 +18,22 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue300_Bad_label_content_in_ILGenerator_in_the_Mapster_benchmark_with_FEC_V3 : ITest
+    public class Issue300_Bad_label_content_in_ILGenerator_in_the_Mapster_benchmark_with_FEC_V3 : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_301_Invoke_Lambda_inlining_case();
-            Test_301_Invoke_Lambda_inlining_case_simplified();
-            Test_300();
-            Test_301_MemberInit_PrivateProperty();
-            Test_301_MemberInit_InternalProperty();
-            Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present();
-            Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present_Custom_constant_output();
-            Test_301_Goto_to_label_with_default_value_should_return_the_goto_value_when_no_other_expressions_is_present();
-            Test_301_Dictionary_case();
-            Test_301_TryCatch_case();
-            Test_301();
+            Test_301_Invoke_Lambda_inlining_case(t);
+            Test_301_Invoke_Lambda_inlining_case_simplified(t);
+            Test_300(t);
+            Test_301_MemberInit_PrivateProperty(t);
+            Test_301_MemberInit_InternalProperty(t);
+            Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present(t);
+            Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present_Custom_constant_output(t);
+            Test_301_Goto_to_label_with_default_value_should_return_the_goto_value_when_no_other_expressions_is_present(t);
+            Test_301_Dictionary_case(t);
+            Test_301_TryCatch_case(t);
+            Test_301(t);
 
-            return 11;
         }
 
         public class CustomerDTO2
@@ -63,7 +62,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_MemberInit_PrivateProperty()
+        public void Test_301_MemberInit_PrivateProperty(TestContext t)
         {
             var p = new ParameterExpression[2]; // the parameter expressions 
             var e = new Expression[11]; // the unique expressions 
@@ -125,7 +124,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_MemberInit_InternalProperty()
+        public void Test_301_MemberInit_InternalProperty(TestContext t)
         {
             var p = new ParameterExpression[1]; // the parameter expressions 
             var e = new Expression[8]; // the unique expressions 
@@ -171,7 +170,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present_Custom_constant_output()
+        public void Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present_Custom_constant_output(TestContext t)
         {
             var labelTarget = Label();
             var expr = Lambda<Func<Post>>(Block(typeof(Post), new ParameterExpression[0],
@@ -198,7 +197,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present()
+        public void Test_301_Goto_to_label_with_default_value_should_not_return_when_followup_expression_is_present(TestContext t)
         {
             var labelTarget = Label();
             var expr = Lambda<Func<int>>(Block(typeof(int), new ParameterExpression[0],
@@ -221,7 +220,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Goto_to_label_with_default_value_should_return_the_goto_value_when_no_other_expressions_is_present()
+        public void Test_301_Goto_to_label_with_default_value_should_return_the_goto_value_when_no_other_expressions_is_present(TestContext t)
         {
             var labelTarget = Label(typeof(int));
             var expr = Lambda<Func<int>>(Block(typeof(int), new ParameterExpression[0],
@@ -249,7 +248,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Invoke_Lambda_inlining_case_simplified()
+        public void Test_301_Invoke_Lambda_inlining_case_simplified(TestContext t)
         {
             var postPar = Parameter(typeof(Post), "post");
             var dictPar = Parameter(typeof(IDictionary<string, string>), "dict");
@@ -293,7 +292,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Invoke_Lambda_inlining_case()
+        public void Test_301_Invoke_Lambda_inlining_case(TestContext t)
         {
             var f = (Func<Post, Post, Post>)((
                 Post issue300_bad_label_content_in_ilgenerator_in_the_mapster_benchmark_with_fec_v3_post__1707556,
@@ -580,7 +579,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_Dictionary_case()
+        public void Test_301_Dictionary_case(TestContext t)
         {
             var f = (Func<object, Dictionary<string, object>>)((object object__58225482) => //$
             {
@@ -688,7 +687,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301_TryCatch_case()
+        public void Test_301_TryCatch_case(TestContext t)
         {
             var p = new ParameterExpression[7]; // the parameter expressions 
             var e = new Expression[37]; // the unique expressions 
@@ -942,7 +941,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_301()
+        public void Test_301(TestContext t)
         {
             var p = new ParameterExpression[6]; // the parameter expressions 
             var e = new Expression[41]; // the unique expressions 
@@ -1092,7 +1091,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_300()
+        public void Test_300(TestContext t)
         {
             var p = new ParameterExpression[3]; // the parameter expressions 
             var e = new Expression[56]; // the unique expressions 

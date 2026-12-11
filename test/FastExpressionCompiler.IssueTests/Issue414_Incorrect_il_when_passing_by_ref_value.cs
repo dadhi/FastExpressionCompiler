@@ -10,34 +10,32 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
+public class Issue414_Incorrect_il_when_passing_by_ref_value : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Issue413_ParameterStructIndexer();
-        Issue413_VariableStructIndexer();
+        Issue413_ParameterStructIndexer(t);
+        Issue413_VariableStructIndexer(t);
 
-        Issue414_ReturnRefParameter();
-        Issue414_PassByRefParameter();
+        Issue414_ReturnRefParameter(t);
+        Issue414_PassByRefParameter(t);
 
 #if LIGHT_EXPRESSION
-        Issue414_PassByRefVariable();
+        Issue414_PassByRefVariable(t);
 #endif
 
 #if LIGHT_EXPRESSION && !NET472
         // NET472 does not support ref returns
-        Issue415_ReturnRefParameter_ReturnRefCall();
-        Issue415_ReturnRefParameterByRef();
-        Issue415_ReturnRefParameterByRef_ReturnRefCall();
-        return 8;
+        Issue415_ReturnRefParameter_ReturnRefCall(t);
+        Issue415_ReturnRefParameterByRef(t);
+        Issue415_ReturnRefParameterByRef_ReturnRefCall(t);
 #else
-        return 5;
 #endif
     }
 
     delegate int MyDelegate(ref int x);
 
-    public void Issue414_ReturnRefParameter()
+    public void Issue414_ReturnRefParameter(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegate>(p, p);
@@ -66,7 +64,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
     public static void IncRef(ref int x) => ++x;
 
 
-    public void Issue414_PassByRefParameter()
+    public void Issue414_PassByRefParameter(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegate>(
@@ -109,7 +107,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
 
     delegate int MyDelegateStruct(MyStruct x);
 
-    public void Issue413_ParameterStructIndexer()
+    public void Issue413_ParameterStructIndexer(TestContext t)
     {
         var p = Parameter(typeof(MyStruct));
         var expr = Lambda<MyDelegateStruct>(
@@ -138,7 +136,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
 
     delegate int MyDelegateNoArgs();
 
-    public void Issue413_VariableStructIndexer()
+    public void Issue413_VariableStructIndexer(TestContext t)
     {
         var p = Parameter(typeof(MyStruct));
 
@@ -184,7 +182,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
     delegate int MyDelegateNoPars();
 
 
-    public void Issue414_PassByRefVariable()
+    public void Issue414_PassByRefVariable(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegateNoPars>(
@@ -219,7 +217,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
     delegate ref int MyDelegateByRef(ref int x);
 
     
-    public void Issue415_ReturnRefParameterByRef()
+    public void Issue415_ReturnRefParameterByRef(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegateByRef>(p, p);
@@ -243,7 +241,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
 
     public static ref int ReturnRef(ref int x) => ref x;
 
-    public void Issue415_ReturnRefParameterByRef_ReturnRefCall()
+    public void Issue415_ReturnRefParameterByRef_ReturnRefCall(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegateByRef>(
@@ -268,7 +266,7 @@ public class Issue414_Incorrect_il_when_passing_by_ref_value : ITest
         Asserts.AreEqual(18, x);
     }
 
-    public void Issue415_ReturnRefParameter_ReturnRefCall()
+    public void Issue415_ReturnRefParameter_ReturnRefCall(TestContext t)
     {
         var p = Parameter(typeof(int).MakeByRefType());
         var expr = Lambda<MyDelegate>(

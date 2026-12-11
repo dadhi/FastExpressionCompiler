@@ -9,14 +9,8 @@ using System.Linq.Expressions;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public struct Issue455_TypeAs_should_return_null : ITest, ITestX
+public struct Issue455_TypeAs_should_return_null : ITestX
 {
-    public int Run()
-    {
-        Original_case();
-        return 1;
-    }
-
     public void Run(TestRun tr)
     {
         Original_case(tr);

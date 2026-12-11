@@ -11,13 +11,12 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue305_CompileFast_generates_incorrect_code_with_arrays_and_printing : ITest
+    public class Issue305_CompileFast_generates_incorrect_code_with_arrays_and_printing : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_double_array_index_access();
-            Test_double_array_index_access_and_instance_call();
-            return 2;
+            Test_double_array_index_access(t);
+            Test_double_array_index_access_and_instance_call(t);
         }
 
         private List<double> _items = new List<double>();
@@ -26,7 +25,7 @@ namespace FastExpressionCompiler.IssueTests
         public void WriteLine(int n) => _items.Add(n);
 
 
-        public void Test_double_array_index_access()
+        public void Test_double_array_index_access(TestContext t)
         {
             var arr = Variable(typeof(double[]), "arr");
 
@@ -62,7 +61,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_double_array_index_access_and_instance_call()
+        public void Test_double_array_index_access_and_instance_call(TestContext t)
         {
             var arr = Variable(typeof(double[]), "arr");
 

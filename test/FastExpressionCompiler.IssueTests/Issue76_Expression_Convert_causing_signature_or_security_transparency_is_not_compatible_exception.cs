@@ -9,16 +9,15 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue76_Expression_Convert_causing_signature_or_security_transparency_is_not_compatible_exception : ITest
+    public class Issue76_Expression_Convert_causing_signature_or_security_transparency_is_not_compatible_exception : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            When_using_fast_expression_compilation();
-            CanConvert();
-            return 2;
+            When_using_fast_expression_compilation(t);
+            CanConvert(t);
         }
 
-        public void When_using_fast_expression_compilation()
+        public void When_using_fast_expression_compilation(TestContext t)
         {
             var id = Guid.NewGuid();
             var instance = new TestTarget();
@@ -38,7 +37,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(instance.ID, new CustomID(id));
         }
 
-        public void CanConvert()
+        public void CanConvert(TestContext t)
         {
             var idParam = Parameter(typeof(Guid), "id");
             var cast = Convert(idParam, typeof(CustomID));
