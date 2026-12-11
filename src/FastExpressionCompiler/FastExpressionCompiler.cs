@@ -361,11 +361,10 @@ namespace FastExpressionCompiler
                 ? new CompilerContext(ref tree, status, closureConstants, flags)
                 : new CompilerContext(ref tree, status, flags);
             FlatFillArgIds(ref context, root);
-            var paramTypes = RentFlatClosureParamTypes(ref context);
+            var closure = context.BuildPreCreatedClosure(closureConstants, out var closureParamType);
+            var paramTypes = RentFlatClosureParamTypes(ref context, closureParamType);
             var dynMethod = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), skipVisibility: true);
             var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes);
-            if (closureConstants != null)
-                EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
 
             var bodyIdx = rootNode.ChildIdx;
             var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
@@ -378,7 +377,6 @@ namespace FastExpressionCompiler
                 if (bodyType.IsByRef && !returnType.IsByRef)
                     EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
                 il.Demit(OpCodes.Ret);
-                var closure = closureConstants != null ? new ArrayClosure(context.Constants.Items) : EmptyArrayClosure;
                 compiled = (TDelegate)(object)dynMethod.CreateDelegate(delegateType, closure);
             }
 
@@ -436,20 +434,16 @@ namespace FastExpressionCompiler
                 failReason = collectResult;
                 return null;
             }
-            var paramTypes = RentFlatClosureParamTypes(ref context);
-
-            var constants = (context.Status & ClosureStatus.HasClosure) != 0
-                ? context.GetArrayOfConstantsAndNestedLambdas()
-                : null;
             var hasDebugInfo = (flags & CompilerFlags.EnableDelegateDebugInfo) != 0;
-            ArrayClosure closure = !hasDebugInfo
-                ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
-                : new DebugArrayClosure(null, constants, tree.ToExpression() as LambdaExpression);
+            var closure = !hasDebugInfo
+                ? context.BuildClosure(out var closureParamType)
+                : context.BuildDebugClosure(tree.ToExpression() as LambdaExpression, out closureParamType);
+            var paramTypes = RentFlatClosureParamTypes(ref context, closureParamType);
             var dynMethod = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), true);
             var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes,
                 estimatedTokenCapacity: tree.Nodes.Count > 6 ? (tree.Nodes.Count <= 20 ? 16 : (tree.Nodes.Count < 64 ? tree.Nodes.Count : 64)) : 4);
             Delegate compiled = null;
-            if (constants != null)
+            if ((context.Status & ClosureStatus.HasClosure) != 0)
                 EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
 
             var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
@@ -473,16 +467,16 @@ namespace FastExpressionCompiler
             return compiled;
         }
 
-        private static Type[] RentFlatClosureParamTypes(ref CompilerContext context)
+        private static Type[] RentFlatClosureParamTypes(ref CompilerContext context, Type closureType)
         {
             ref var argIds = ref context.FlatArgIds;
             var count = argIds.Count;
             if (count == 0)
-                return _closureAsASingleParamType;
+                return GetSingleClosureParamType(context.ClosureKind);
             var pooledOrNew = count < 8
                 ? Interlocked.Exchange(ref _paramTypesPoolWithElem0OfLength1[count], null) ?? new Type[count + 1]
                 : new Type[count + 1];
-            pooledOrNew[0] = typeof(ArrayClosure);
+            pooledOrNew[0] = closureType;
             for (var i = 0; i < count; ++i)
             {
                 ref var pn = ref context.Node(argIds.GetSurePresentRef(i));
@@ -745,32 +739,35 @@ namespace FastExpressionCompiler
                 closureConstants[i] = closureConstantsExprs[i].Value;
 
             var context = new CompilerContext(ClosureStatus.UserProvided | ClosureStatus.HasClosure, closureConstants, lambdaExpr.GetParamExprs(), flags);
-            return TryCompileWithPreCreatedClosure<TDelegate>(lambdaExpr, ref context, flags);
+            return TryCompileWithPreCreatedClosure<TDelegate>(lambdaExpr, ref context, closureConstants, flags);
         }
 
         internal static TDelegate TryCompileWithPreCreatedClosure<TDelegate>(
-            LambdaExpression lambdaExpr, ref CompilerContext context, CompilerFlags flags) where TDelegate : class
+            LambdaExpression lambdaExpr, ref CompilerContext context, object[] closureConstants, CompilerFlags flags) where TDelegate : class
         {
-            var closurePlusParamTypes = RentPooledOrNewClosureTypeToParamTypes(lambdaExpr.GetParamExprs());
+            var closure = context.BuildPreCreatedClosure(closureConstants, out var closureParamType);
+            var closurePlusParamTypes = RentPooledOrNewClosureTypeToParamTypes(lambdaExpr.GetParamExprs(), closureParamType, context.ClosureKind);
 
             var method = new DynamicMethod(string.Empty, lambdaExpr.ReturnType, closurePlusParamTypes,
-                typeof(ExpressionCompiler), skipVisibility: true);
+                typeof(ArrayClosure), skipVisibility: true);
 
             var il = method.GetILGenerator();
-            EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
 
             var bodyExpr = lambdaExpr.Body;
             var returnType = lambdaExpr.ReturnType;
             var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult : ParentFlags.LambdaCall;
             if (!EmittingVisitor.TryFindLastInBlockReturnTargetAndEmitBody(bodyExpr, returnType, il, ref context, parent))
+            {
+                FreePooledClosureTypeAndParamTypes(closurePlusParamTypes);
                 return null;
+            }
 
             if (bodyExpr.Type.IsByRef && !returnType.IsByRef) // don't forget to de-ref the reference if the lambda should return de-ref value of the body and not itself by-ref return, see #414
                 EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyExpr.Type);
             il.Demit(OpCodes.Ret);
 
             var delegateType = typeof(TDelegate) != typeof(Delegate) ? typeof(TDelegate) : lambdaExpr.Type;
-            var dlg = (TDelegate)(object)method.CreateDelegate(delegateType, new ArrayClosure(context.Constants.Items));
+            var dlg = (TDelegate)(object)method.CreateDelegate(delegateType, closure);
             FreePooledClosureTypeAndParamTypes(closurePlusParamTypes);
             return dlg;
         }
@@ -829,17 +826,19 @@ namespace FastExpressionCompiler
         internal static object TryCompileBoundToFirstClosureParam(Type delegateType, Expression bodyExpr, ParamExprs paramExprs,
             Type returnType, CompilerFlags flags)
         {
-            var closureAndParamTypes = RentPooledOrNewClosureTypeToParamTypes(paramExprs);
 #if LIGHT_EXPRESSION
             if (bodyExpr is NoArgsNewClassIntrinsicExpression newExpr && !newExpr.Type.IsAbstract)
             {
-                var lambdaNew = CompileNoArgsNew(newExpr, delegateType, closureAndParamTypes, returnType, flags);
-                FreePooledClosureTypeAndParamTypes(closureAndParamTypes); // fixes #563
+                var newParamTypes = RentPooledOrNewClosureTypeToParamTypes(paramExprs);
+                var lambdaNew = CompileNoArgsNew(newExpr, delegateType, newParamTypes, returnType, flags);
+                FreePooledClosureTypeAndParamTypes(newParamTypes); // fixes #563
                 return lambdaNew;
             }
 #endif
             // Try to avoid compilation altogether for Func<bool> delegates via Interpreter, see #468
-            if (closureAndParamTypes.Length == 1 & returnType == typeof(bool)
+            if (paramExprs.GetParamCount() == 0 & returnType == typeof(bool)
+                && delegateType == typeof(Func<bool>)
+                && (flags & CompilerFlags.EnableDelegateDebugInfo) == 0
                 && bodyExpr.Type.IsPrimitive // the interpreter folds only primitives, nullable constant folding is not supported, see #496
                 && Interpreter.IsCandidateForInterpretation(bodyExpr)
                 && Interpreter.TryInterpretBool(out var result, bodyExpr, flags))
@@ -854,18 +853,11 @@ namespace FastExpressionCompiler
             {
                 ValidateLabels(ref context);
 
-                var constantsAndNestedLambdas = (context.Status & ClosureStatus.HasClosure) != 0
-                    ? context.GetArrayOfConstantsAndNestedLambdas()
-                    : null;
-
-                ArrayClosure closure;
-                if ((flags & CompilerFlags.EnableDelegateDebugInfo) == 0)
-                    closure = constantsAndNestedLambdas == null ? EmptyArrayClosure : new ArrayClosure(constantsAndNestedLambdas);
-                else
-                {
-                    var debugLambdaExpr = Lambda(delegateType, bodyExpr, paramExprs?.ToReadOnlyList() ?? Tools.Empty<PE>());
-                    closure = new DebugArrayClosure(null, constantsAndNestedLambdas, debugLambdaExpr);
-                }
+                var hasDebugInfo = (flags & CompilerFlags.EnableDelegateDebugInfo) != 0;
+                var closure = !hasDebugInfo
+                    ? context.BuildClosure(out var closureParamType)
+                    : context.BuildDebugClosure(Lambda(delegateType, bodyExpr, paramExprs?.ToReadOnlyList() ?? Tools.Empty<PE>()), out closureParamType);
+                var closureAndParamTypes = RentPooledOrNewClosureTypeToParamTypes(paramExprs, closureParamType, context.ClosureKind);
 
                 // note: @slow this is what System.Compiles does and which makes the compilation 10x slower, but the invocation become faster by a single branch instruction
                 // var method = new DynamicMethod(string.Empty, returnType, closurePlusParamTypes, true);
@@ -874,7 +866,7 @@ namespace FastExpressionCompiler
 
                 var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, closureAndParamTypes);
 
-                if (closure.ConstantsAndNestedLambdas != null)
+                if ((context.Status & ClosureStatus.HasClosure) != 0)
                     EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
 
                 var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult : ParentFlags.LambdaCall;
@@ -892,8 +884,8 @@ namespace FastExpressionCompiler
                 }
 
                 DynamicMethodHacks.FreePooledILGenerator(dynMethod, il);
+                FreePooledClosureTypeAndParamTypes(closureAndParamTypes);
             }
-            FreePooledClosureTypeAndParamTypes(closureAndParamTypes);
 
             return compiledDelegate
                 ?? ((flags & CompilerFlags.ThrowOnNotSupportedExpression) == 0 ? null : NotSupportedCase<object>(collectResult));
@@ -901,19 +893,32 @@ namespace FastExpressionCompiler
 #endif
 
         private static readonly Type[] _closureAsASingleParamType = { typeof(ArrayClosure) };
+        private static readonly Type[] _objectAsASingleParamType = { typeof(object) };
+        private static readonly Type[] _arrayAsASingleParamType = { typeof(object[]) };
         private static readonly Type[][] _paramTypesPoolWithElem0OfLength1 = new Type[8][]; // todo: @perf @mem could we use this for other Type arrays?
 
-        internal static Type[] RentPooledOrNewClosureTypeToParamTypes(ParamExprs paramExprs)
+        [MethodImpl((MethodImplOptions)256)]
+        private static Type[] GetSingleClosureParamType(ClosureKind kind) => kind switch
+        {
+            ClosureKind.SingleItem => _objectAsASingleParamType,
+            ClosureKind.DirectArray => _arrayAsASingleParamType,
+            _ => _closureAsASingleParamType,
+        };
+
+        internal static Type[] RentPooledOrNewClosureTypeToParamTypes(ParamExprs paramExprs) =>
+            RentPooledOrNewClosureTypeToParamTypes(paramExprs, typeof(ArrayClosure), ClosureKind.ArrayClosure);
+
+        internal static Type[] RentPooledOrNewClosureTypeToParamTypes(ParamExprs paramExprs, Type closureType, ClosureKind closureKind)
         {
             var count = paramExprs.GetParamCount();
             if (count == 0)
-                return _closureAsASingleParamType;
+                return GetSingleClosureParamType(closureKind);
             // The hidden closure argument also counts toward the CLI signature limit.
             // The pooled small-signature path is already below that limit.
             var pooledOrNew = count < 8 ? Interlocked.Exchange(ref _paramTypesPoolWithElem0OfLength1[count], null) ?? new Type[count + 1] :
                 count < ushort.MaxValue ? new Type[count + 1] :
                 throw new InvalidProgramException("The lambda and its closure exceed the maximum method parameter count.");
-            pooledOrNew[0] = typeof(ArrayClosure);
+            pooledOrNew[0] = closureType;
             for (var i = 0; i < count; i++)
             {
                 var paramExpr = paramExprs.GetParameter(i);
@@ -1146,6 +1151,7 @@ namespace FastExpressionCompiler
             internal bool HasComplexExpression;
             internal bool InExceptionFilter;
             internal bool HasClosureArrayLocal;
+            internal ClosureKind ClosureKind;
             internal int TryExpressionCount;
 
 #if FLAT_EXPRESSION
@@ -1164,13 +1170,12 @@ namespace FastExpressionCompiler
             public ClosureStatus Status;
 
             /// Constant expressions to find an index (by reference) of constant expression from compiled expression.
-            public SmallList<object> Constants;
+            public SmallList<object, Stack4<object>, NoArrayPool<object>> Constants;
 
             internal CaptureFreeQuoteCache Quotes;
 
-            /// Constant usage count and variable index.
-            /// It is a separate collection from the Constants because we directly convert later into the closure array
-            public SmallList<short, Stack2<short>, NoArrayPool<short>> ConstantUsageThenVarIndex;
+            /// Constant usage count (positive) or hoisted local variable slot -(varIndex + 1) (negative).
+            public SmallList<short, Stack4<short>, NoArrayPool<short>> ConstantUsageThenVarIndex;
 
             /// <summary>Parameters not passed through lambda parameter list But used inside lambda body.
             /// The top expression should Not contain not passed parameters.</summary>
@@ -1194,7 +1199,7 @@ namespace FastExpressionCompiler
                 Tree = ref tree;
                 NodesBase = ref tree.Nodes.GetBaseRef();
                 Status = status;
-                Constants = new SmallList<object>();
+                Constants = default;
                 LastEmitIsAddress = false;
                 CompilerFlags = compilerFlags;
                 CurrentInlinedLambdaInvokeIndex = -1;
@@ -1208,7 +1213,8 @@ namespace FastExpressionCompiler
             {
                 if (constValues != null)
                 {
-                    Constants = new SmallList<object>(constValues);
+                    for (var i = 0; i < constValues.Length; ++i)
+                        Constants.Add(constValues[i]);
                     ConstantUsageThenVarIndex.InitCount(constValues.Length);
                 }
             }
@@ -1218,7 +1224,7 @@ namespace FastExpressionCompiler
             {
                 ParamExprs = paramExprs;
                 Status = status;
-                Constants = new SmallList<object>();
+                Constants = default;
                 LastEmitIsAddress = false;
                 CompilerFlags = compilerFlags;
                 CurrentInlinedLambdaInvokeIndex = -1;
@@ -1231,10 +1237,13 @@ namespace FastExpressionCompiler
             {
                 ParamExprs = paramExprs;
                 Status = status;
-
-                Constants = new SmallList<object>(constValues ?? Tools.Empty<object>());
+                Constants = default;
                 if (constValues != null)
+                {
+                    for (var i = 0; i < constValues.Length; ++i)
+                        Constants.Add(constValues[i]);
                     ConstantUsageThenVarIndex.InitCount(constValues.Length);
+                }
 
                 LastEmitIsAddress = false;
                 CompilerFlags = compilerFlags;
@@ -2521,13 +2530,10 @@ namespace FastExpressionCompiler
             public void AddConstantOrIncrementUsageCount(object value)
             {
                 Status |= ClosureStatus.HasClosure;
-                var constItems = Constants.Items;
-                var constIndex = Constants.Count - 1;
-                while (constIndex != -1 && !ReferenceEquals(constItems[constIndex], value))
-                    --constIndex;
+                var constIndex = Constants.TryGetIndex(in value, default(RefEq<object>));
                 if (constIndex == -1)
                 {
-                    Constants.Add(value);
+                    Constants.Add(in value);
                     ConstantUsageThenVarIndex.Add(1);
                 }
                 else
@@ -2565,35 +2571,70 @@ namespace FastExpressionCompiler
                 return (short)count;
             }
 
+            [RequiresUnreferencedCode(Trimming.Message)]
+            internal object BuildClosure(out Type closureParamType)
+            {
+                var total = (Status & ClosureStatus.HasClosure) != 0 ? Constants.Count + NestedLambdas.Count : 0;
+                if (total == 0)
+                {
+                    ClosureKind = ClosureKind.ArrayClosure;
+                    closureParamType = typeof(ArrayClosure);
+                    return EmptyArrayClosure;
+                }
+                if (total == 1)
+                {
+                    ClosureKind = ClosureKind.SingleItem;
+                    closureParamType = typeof(object);
+                    return Constants.Count != 0 ? Constants.GetSurePresentRef(0) : NestedLambdas.Items[0].Lambda;
+                }
+                ClosureKind = ClosureKind.DirectArray;
+                closureParamType = typeof(object[]);
+                return GetArrayOfConstantsAndNestedLambdas();
+            }
+
+            [RequiresUnreferencedCode(Trimming.Message)]
+            internal object BuildPreCreatedClosure(object[] closureConstants, out Type closureParamType)
+            {
+                if (closureConstants == null || closureConstants.Length == 0)
+                {
+                    ClosureKind = ClosureKind.ArrayClosure;
+                    closureParamType = typeof(ArrayClosure);
+                    return EmptyArrayClosure;
+                }
+                if (closureConstants.Length == 1 && closureConstants[0] != null)
+                {
+                    ClosureKind = ClosureKind.SingleItem;
+                    closureParamType = typeof(object);
+                    return closureConstants[0];
+                }
+                ClosureKind = ClosureKind.DirectArray;
+                closureParamType = typeof(object[]);
+                return closureConstants;
+            }
+
+            [RequiresUnreferencedCode(Trimming.Message)]
+            internal DebugArrayClosure BuildDebugClosure(LambdaExpression debugExpr, out Type closureParamType)
+            {
+                ClosureKind = ClosureKind.ArrayClosure;
+                closureParamType = typeof(ArrayClosure);
+                var constants = (Status & ClosureStatus.HasClosure) != 0 ? GetArrayOfConstantsAndNestedLambdas() : null;
+                return new DebugArrayClosure(null, constants, debugExpr);
+            }
+
             public object[] GetArrayOfConstantsAndNestedLambdas()
             {
                 var constCount = Constants.Count;
                 var nestedLambdasCount = NestedLambdas.Count;
-                if (constCount == 0)
-                {
-                    if (nestedLambdasCount == 0)
-                        return null;
+                var total = constCount + nestedLambdasCount;
+                if (total == 0)
+                    return null;
 
-                    var lambdaObjects = new object[nestedLambdasCount];
-                    for (var i = 0; i < lambdaObjects.Length; i++)
-                        lambdaObjects[i] = NestedLambdas.Items[i].Lambda;
-                    return lambdaObjects;
-                }
-
-                // if constants `count != 0`
-                var constItems = Constants.Items;
-                if (nestedLambdasCount == 0)
-                    return constItems;
-
-                var constPlusLambdaCount = constCount + nestedLambdasCount;
-
-                if (constItems.Length < constPlusLambdaCount)
-                    Array.Resize(ref constItems, constPlusLambdaCount);
-
+                var items = new object[total];
+                for (var i = 0; i < constCount; ++i)
+                    items[i] = Constants.GetSurePresentRef(i);
                 for (var i = 0; i < nestedLambdasCount; ++i)
-                    constItems[constCount + i] = NestedLambdas.Items[i].Lambda;
-
-                return constItems;
+                    items[constCount + i] = NestedLambdas.Items[i].Lambda;
+                return items;
             }
 
             internal LabelId FindLastInBlockReturnTarget(Expr expression, Type returnType)
@@ -2841,6 +2882,13 @@ namespace FastExpressionCompiler
 
         public static Result NotSupported_RuntimeVariables { get; private set; }
 
+        internal enum ClosureKind : byte
+        {
+            ArrayClosure = 0, // EmptyArrayClosure / DebugArrayClosure / ArrayClosureWithNonPassedParams
+            SingleItem   = 1, // arg0 is the single constant or nested lambda directly (typeof(object))
+            DirectArray  = 2, // arg0 is object[] directly (2+ items or pre-created closure)
+        }
+
         public class ArrayClosure
         {
             // todo: @feature split into two to reduce copying
@@ -2898,10 +2946,7 @@ namespace FastExpressionCompiler
                 NonPassedParams = nonPassedParams;
         }
 
-        // todo: @perf this class is required until we (maybe) move to single constants list per lambda hierarchy
-        // Those two classes are required only if there are non-passed parameters,
-        // this class stores the context for creating the ArrayClosureWithNonPassedParams at the point of emitting the nested lambda.
-        // See the #437 and #353 for the context
+        // Stores the compiled open delegate and optional constants for a nested lambda that captures outer variables (#437, #353).
         public class NestedLambdaForNonPassedParams
         {
             public static FieldInfo NestedLambdaField =
@@ -2909,18 +2954,23 @@ namespace FastExpressionCompiler
 
 #pragma warning disable CS0649
             public readonly object NestedLambda;
+            public readonly object[] ConstantsAndNestedLambdas;
 #pragma warning restore CS0649
             public NestedLambdaForNonPassedParams(object nestedLambda) => NestedLambda = nestedLambda;
+            public NestedLambdaForNonPassedParams(object nestedLambda, object[] constantsAndNestedLambdas)
+            {
+                NestedLambda = nestedLambda;
+                ConstantsAndNestedLambdas = constantsAndNestedLambdas;
+            }
         }
 
         public class NestedLambdaForNonPassedParamsWithConstants : NestedLambdaForNonPassedParams
         {
             public static FieldInfo ConstantsAndNestedLambdasField =
-                typeof(NestedLambdaForNonPassedParamsWithConstants).GetField(nameof(ConstantsAndNestedLambdas));
+                typeof(NestedLambdaForNonPassedParams).GetField(nameof(ConstantsAndNestedLambdas));
 
-            public readonly object[] ConstantsAndNestedLambdas;
             public NestedLambdaForNonPassedParamsWithConstants(object nestedLambda, object[] constantsAndNestedLambdas)
-                : base(nestedLambda) => ConstantsAndNestedLambdas = constantsAndNestedLambdas;
+                : base(nestedLambda, constantsAndNestedLambdas) { }
         }
 
         public sealed class NestedLambdaForNonPassedParamsWithConstantsWithDebugInfo : NestedLambdaForNonPassedParamsWithConstants, IDelegateDebugInfo
@@ -2935,92 +2985,179 @@ namespace FastExpressionCompiler
                 ExpressionCompiler.EnumerateNestedLambdas(ConstantsAndNestedLambdas);
         }
 
-        internal static class CurryClosureFuncs
+        // Merged closure + delegate target for captured-variable nested lambdas:
+        // inherits ArrayClosureWithNonPassedParams directly, eliminating both the separate closure object and Curry display class.
+        internal sealed class CurriedFunc0<R> : ArrayClosureWithNonPassedParams
         {
-            public static readonly MethodInfo[] Methods = typeof(CurryClosureFuncs).GetMethods();
-
-            // todo: @mem @perf can we avoid closure creation over `f` and `c`?
-            public static Func<R> Curry<C, R>(Func<C, R> f, C c) =>
-                () => f(c);
-
-            public static Func<T1, R> Curry<C, T1, R>(Func<C, T1, R> f, C c) =>
-                t1 => f(c, t1);
-
-            public static Func<T1, T2, R> Curry<C, T1, T2, R>(Func<C, T1, T2, R> f, C c) =>
-                (t1, t2) => f(c, t1, t2);
-
-            public static Func<T1, T2, T3, R> Curry<C, T1, T2, T3, R>(Func<C, T1, T2, T3, R> f, C c) =>
-                (t1, t2, t3) => f(c, t1, t2, t3);
-
-            public static Func<T1, T2, T3, T4, R> Curry<C, T1, T2, T3, T4, R>(Func<C, T1, T2, T3, T4, R> f, C c) =>
-                (t1, t2, t3, t4) => f(c, t1, t2, t3, t4);
-
-            public static Func<T1, T2, T3, T4, T5, R> Curry<C, T1, T2, T3, T4, T5, R>(Func<C, T1, T2, T3, T4, T5, R> f,
-                C c) => (t1, t2, t3, t4, t5) => f(c, t1, t2, t3, t4, t5);
-
-            public static Func<T1, T2, T3, T4, T5, T6, R>
-                Curry<C, T1, T2, T3, T4, T5, T6, R>(Func<C, T1, T2, T3, T4, T5, T6, R> f, C c) =>
-                (t1, t2, t3, t4, t5, t6) => f(c, t1, t2, t3, t4, t5, t6);
-
-            public static Func<T1, T2, T3, T4, T5, T6, T7, R>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, R>(Func<C, T1, T2, T3, T4, T5, T6, T7, R> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7) => f(c, t1, t2, t3, t4, t5, t6, t7);
-
-            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, R>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8, R>(Func<C, T1, T2, T3, T4, T5, T6, T7, T8, R> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8) => f(c, t1, t2, t3, t4, t5, t6, t7, t8);
-
-            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, R>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, R>(Func<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, R> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8, t9) => f(c, t1, t2, t3, t4, t5, t6, t7, t8, t9);
-
-            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R>(Func<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8, t9, t10) => f(c, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10);
+            private readonly Func<ArrayClosure, R> _f;
+            public CurriedFunc0(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, R>)h.NestedLambda;
+            public R Invoke() => _f(this);
+            public static Func<R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc0<R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc1<T1, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, R> _f;
+            public CurriedFunc1(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, R>)h.NestedLambda;
+            public R Invoke(T1 a1) => _f(this, a1);
+            public static Func<T1, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc1<T1, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc2<T1, T2, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, R> _f;
+            public CurriedFunc2(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2) => _f(this, a1, a2);
+            public static Func<T1, T2, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc2<T1, T2, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc3<T1, T2, T3, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, R> _f;
+            public CurriedFunc3(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3) => _f(this, a1, a2, a3);
+            public static Func<T1, T2, T3, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc3<T1, T2, T3, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc4<T1, T2, T3, T4, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, R> _f;
+            public CurriedFunc4(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4) => _f(this, a1, a2, a3, a4);
+            public static Func<T1, T2, T3, T4, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc4<T1, T2, T3, T4, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc5<T1, T2, T3, T4, T5, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, R> _f;
+            public CurriedFunc5(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5) => _f(this, a1, a2, a3, a4, a5);
+            public static Func<T1, T2, T3, T4, T5, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc5<T1, T2, T3, T4, T5, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc6<T1, T2, T3, T4, T5, T6, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, T6, R> _f;
+            public CurriedFunc6(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, T6, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6) => _f(this, a1, a2, a3, a4, a5, a6);
+            public static Func<T1, T2, T3, T4, T5, T6, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc6<T1, T2, T3, T4, T5, T6, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc7<T1, T2, T3, T4, T5, T6, T7, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, R> _f;
+            public CurriedFunc7(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7) => _f(this, a1, a2, a3, a4, a5, a6, a7);
+            public static Func<T1, T2, T3, T4, T5, T6, T7, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc7<T1, T2, T3, T4, T5, T6, T7, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc8<T1, T2, T3, T4, T5, T6, T7, T8, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, R> _f;
+            public CurriedFunc8(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8);
+            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc8<T1, T2, T3, T4, T5, T6, T7, T8, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc9<T1, T2, T3, T4, T5, T6, T7, T8, T9, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, R> _f;
+            public CurriedFunc9(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8, T9 a9) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc9<T1, T2, T3, T4, T5, T6, T7, T8, T9, R>(p, h).Invoke;
+        }
+        internal sealed class CurriedFunc10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R> _f;
+            public CurriedFunc10(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Func<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R>)h.NestedLambda;
+            public R Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8, T9 a9, T10 a10) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+            public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedFunc10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, R>(p, h).Invoke;
         }
 
-        internal static class CurryClosureActions
+        internal sealed class CurriedAction0 : ArrayClosureWithNonPassedParams
         {
-            public static readonly MethodInfo[] Methods = typeof(CurryClosureActions).GetMethods();
-
-            public static Action Curry<C>(Action<C> a, C c) =>
-                () => a(c);
-
-            public static Action<T1> Curry<C, T1>(Action<C, T1> f, C c) =>
-                t1 => f(c, t1);
-
-            public static Action<T1, T2> Curry<C, T1, T2>(Action<C, T1, T2> f, C c) =>
-                (t1, t2) => f(c, t1, t2);
-
-            public static Action<T1, T2, T3> Curry<C, T1, T2, T3>(Action<C, T1, T2, T3> f, C c) =>
-                (t1, t2, t3) => f(c, t1, t2, t3);
-
-            public static Action<T1, T2, T3, T4> Curry<C, T1, T2, T3, T4>(Action<C, T1, T2, T3, T4> f, C c) =>
-                (t1, t2, t3, t4) => f(c, t1, t2, t3, t4);
-
-            public static Action<T1, T2, T3, T4, T5> Curry<C, T1, T2, T3, T4, T5>(Action<C, T1, T2, T3, T4, T5> f,
-                C c) => (t1, t2, t3, t4, t5) => f(c, t1, t2, t3, t4, t5);
-
-            public static Action<T1, T2, T3, T4, T5, T6>
-                Curry<C, T1, T2, T3, T4, T5, T6>(Action<C, T1, T2, T3, T4, T5, T6> f, C c) =>
-                (t1, t2, t3, t4, t5, t6) => f(c, t1, t2, t3, t4, t5, t6);
-
-            public static Action<T1, T2, T3, T4, T5, T6, T7>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7>(Action<C, T1, T2, T3, T4, T5, T6, T7> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7) => f(c, t1, t2, t3, t4, t5, t6, t7);
-
-            public static Action<T1, T2, T3, T4, T5, T6, T7, T8>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8>(Action<C, T1, T2, T3, T4, T5, T6, T7, T8> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8) => f(c, t1, t2, t3, t4, t5, t6, t7, t8);
-
-            public static Action<T1, T2, T3, T4, T5, T6, T7, T8, T9>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8, T9>(Action<C, T1, T2, T3, T4, T5, T6, T7, T8, T9> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8, t9) => f(c, t1, t2, t3, t4, t5, t6, t7, t8, t9);
-
-            public static Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>
-                Curry<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(Action<C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> f, C c) =>
-                (t1, t2, t3, t4, t5, t6, t7, t8, t9, t10) => f(c, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10);
+            private readonly Action<ArrayClosure> _f;
+            public CurriedAction0(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure>)h.NestedLambda;
+            public void Invoke() => _f(this);
+            public static Action Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction0(p, h).Invoke;
         }
+        internal sealed class CurriedAction1<T1> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1> _f;
+            public CurriedAction1(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1>)h.NestedLambda;
+            public void Invoke(T1 a1) => _f(this, a1);
+            public static Action<T1> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction1<T1>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction2<T1, T2> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2> _f;
+            public CurriedAction2(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2) => _f(this, a1, a2);
+            public static Action<T1, T2> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction2<T1, T2>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction3<T1, T2, T3> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3> _f;
+            public CurriedAction3(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3) => _f(this, a1, a2, a3);
+            public static Action<T1, T2, T3> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction3<T1, T2, T3>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction4<T1, T2, T3, T4> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4> _f;
+            public CurriedAction4(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4) => _f(this, a1, a2, a3, a4);
+            public static Action<T1, T2, T3, T4> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction4<T1, T2, T3, T4>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction5<T1, T2, T3, T4, T5> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5> _f;
+            public CurriedAction5(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5) => _f(this, a1, a2, a3, a4, a5);
+            public static Action<T1, T2, T3, T4, T5> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction5<T1, T2, T3, T4, T5>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction6<T1, T2, T3, T4, T5, T6> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5, T6> _f;
+            public CurriedAction6(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5, T6>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6) => _f(this, a1, a2, a3, a4, a5, a6);
+            public static Action<T1, T2, T3, T4, T5, T6> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction6<T1, T2, T3, T4, T5, T6>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction7<T1, T2, T3, T4, T5, T6, T7> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7> _f;
+            public CurriedAction7(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7) => _f(this, a1, a2, a3, a4, a5, a6, a7);
+            public static Action<T1, T2, T3, T4, T5, T6, T7> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction7<T1, T2, T3, T4, T5, T6, T7>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction8<T1, T2, T3, T4, T5, T6, T7, T8> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8> _f;
+            public CurriedAction8(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8);
+            public static Action<T1, T2, T3, T4, T5, T6, T7, T8> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction8<T1, T2, T3, T4, T5, T6, T7, T8>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction9<T1, T2, T3, T4, T5, T6, T7, T8, T9> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9> _f;
+            public CurriedAction9(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8, T9 a9) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+            public static Action<T1, T2, T3, T4, T5, T6, T7, T8, T9> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction9<T1, T2, T3, T4, T5, T6, T7, T8, T9>(p, h).Invoke;
+        }
+        internal sealed class CurriedAction10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> : ArrayClosureWithNonPassedParams
+        {
+            private readonly Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> _f;
+            public CurriedAction10(object[] p, NestedLambdaForNonPassedParams h) : base(p, h.ConstantsAndNestedLambdas) => _f = (Action<ArrayClosure, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>)h.NestedLambda;
+            public void Invoke(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7, T8 a8, T9 a9, T10 a10) => _f(this, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+            public static Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> Create(object[] p, NestedLambdaForNonPassedParams h) => new CurriedAction10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>(p, h).Invoke;
+        }
+
+        private static readonly Type[] _curriedFuncTypes =
+        {
+            typeof(CurriedFunc0<>), typeof(CurriedFunc1<,>), typeof(CurriedFunc2<,,>), typeof(CurriedFunc3<,,,>),
+            typeof(CurriedFunc4<,,,,>), typeof(CurriedFunc5<,,,,,>), typeof(CurriedFunc6<,,,,,,>),
+            typeof(CurriedFunc7<,,,,,,,>), typeof(CurriedFunc8<,,,,,,,,>), typeof(CurriedFunc9<,,,,,,,,,>),
+            typeof(CurriedFunc10<,,,,,,,,,,>)
+        };
+
+        private static readonly Type[] _curriedActionTypes =
+        {
+            typeof(CurriedAction0), typeof(CurriedAction1<>), typeof(CurriedAction2<,>), typeof(CurriedAction3<,,>),
+            typeof(CurriedAction4<,,,>), typeof(CurriedAction5<,,,,>), typeof(CurriedAction6<,,,,,>),
+            typeof(CurriedAction7<,,,,,,>), typeof(CurriedAction8<,,,,,,,>), typeof(CurriedAction9<,,,,,,,,>),
+            typeof(CurriedAction10<,,,,,,,,,>)
+        };
 
         // Only the real RuntimeType can be emitted via ldtoken; TypeDelegator/TypeBuilder
         // must stay in the closure to preserve identity.
@@ -3908,22 +4045,30 @@ namespace FastExpressionCompiler
                 }
             }
 
-            var constantsAndNestedLambdas = (nestedLambdaContext.Status & ClosureStatus.HasClosure) != 0
-                ? nestedLambdaContext.GetArrayOfConstantsAndNestedLambdas()
-                : null;
-
-            ArrayClosure nestedLambdaClosure = null;
+            object nestedLambdaClosure = null;
+            object[] constantsAndNestedLambdas = null;
+            Type closureParamType;
             if (!hasNonPassedParameters)
+            {
                 nestedLambdaClosure = !hasDebugInfo
-                    ? (constantsAndNestedLambdas == null ? EmptyArrayClosure : new ArrayClosure(constantsAndNestedLambdas))
-                    : new DebugArrayClosure(null, constantsAndNestedLambdas, nestedLambdaExpr);
+                    ? nestedLambdaContext.BuildClosure(out closureParamType)
+                    : nestedLambdaContext.BuildDebugClosure(nestedLambdaExpr, out closureParamType);
+            }
+            else
+            {
+                nestedLambdaContext.ClosureKind = ClosureKind.ArrayClosure;
+                closureParamType = typeof(ArrayClosure);
+                constantsAndNestedLambdas = (nestedLambdaContext.Status & ClosureStatus.HasClosure) != 0
+                    ? nestedLambdaContext.GetArrayOfConstantsAndNestedLambdas()
+                    : null;
+            }
 
-            var closurePlusParamTypes = RentPooledOrNewClosureTypeToParamTypes(nestedLambdaParamExprs);
+            var closurePlusParamTypes = RentPooledOrNewClosureTypeToParamTypes(nestedLambdaParamExprs, closureParamType, nestedLambdaContext.ClosureKind);
 
             var method = new DynamicMethod(string.Empty, nestedReturnType, closurePlusParamTypes, typeof(ArrayClosure), true);
             var il = DynamicMethodHacks.RentPooledOrNewILGenerator(method, nestedReturnType, closurePlusParamTypes);
 
-            if (constantsAndNestedLambdas != null)
+            if ((nestedLambdaContext.Status & ClosureStatus.HasClosure) != 0)
                 EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref nestedLambdaContext);
 
             var parent = nestedReturnType == typeof(void) ? ParentFlags.IgnoreResult : ParentFlags.LambdaCall;
@@ -5063,19 +5208,40 @@ namespace FastExpressionCompiler
             private const ParentFlags ByRefValueArgumentFlagsToClear =
                 ValueOperandFlagsToClear | ParentFlags.IndexAccess;
 
-            private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, MethodInfo> _curryMethodCache = new();
+            private readonly struct CurryInfo
+            {
+                public readonly MethodInfo Create;
+                public readonly ConstructorInfo Ctor;
+                public readonly MethodInfo Invoke;
+                [RequiresUnreferencedCode(Trimming.Message)]
+                public CurryInfo(Type t)
+                {
+                    Create = t.GetMethod("Create");
+                    Ctor = t.GetConstructors()[0];
+                    Invoke = t.GetMethod("Invoke");
+                }
+            }
 
-            private static MethodInfo GetOrCreateCurryMethod(Type lambdaType, bool isVoidReturn) =>
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, CurryInfo> _curryMethodCache = new();
+
+            private static CurryInfo GetOrCreateCurryInfo(Type lambdaType, bool isVoidReturn) =>
                 _curryMethodCache.GetOrAdd(lambdaType, isVoidReturn
                     ? static lt =>
                     {
                         var args = lt.GetGenericArguments();
-                        return CurryClosureActions.Methods[args.Length - 1].MakeGenericMethod(args);
+                        var arity = args.Length - 1;
+                        if (arity == 0) return new CurryInfo(_curriedActionTypes[0]);
+                        var typeArgs = new Type[arity];
+                        Array.Copy(args, 1, typeArgs, 0, arity);
+                        return new CurryInfo(_curriedActionTypes[arity].MakeGenericType(typeArgs));
                     }
                     : static lt =>
                     {
                         var args = lt.GetGenericArguments();
-                        return CurryClosureFuncs.Methods[args.Length - 2].MakeGenericMethod(args);
+                        var arity = args.Length - 2;
+                        var typeArgs = new Type[arity + 1];
+                        Array.Copy(args, 1, typeArgs, 0, arity + 1);
+                        return new CurryInfo(_curriedFuncTypes[arity].MakeGenericType(typeArgs));
                     });
 
             private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Delegate> _defaultFuncCache = new();
@@ -6730,41 +6896,6 @@ namespace FastExpressionCompiler
                 return true;
             }
 
-#if !FLAT_EXPRESSION
-            public static bool TryEmitNonByRefNonValueTypeParameter(ParameterExpression paramExpr, ParamExprs paramExprs, ILGenerator il, ref CompilerContext closure)
-            {
-                var paramExprCount = paramExprs.GetParamCount();
-                // if parameter is passed through, then just load it on stack
-                var paramType = paramExpr.Type;
-                var paramIndex = paramExprCount - 1;
-                while (paramIndex != -1 && !ReferenceEquals(paramExprs.GetParameter(paramIndex), paramExpr))
-                    --paramIndex;
-                if (paramIndex != -1)
-                {
-                    if ((closure.Status & ClosureStatus.ShouldBeStaticMethod) == 0)
-                        ++paramIndex; // shift parameter index by one, because the first one will be closure
-                    if (closure.LastEmitIsAddress)
-                        EmitLoadArgAddress(il, paramIndex);
-                    else
-                        EmitLoadArg(il, paramIndex);
-                    return true;
-                }
-
-                // the only possibility that we are here is because we are in the nested lambda,
-                // and it uses the parameter or variable from the outer lambda
-                var nonPassedParamIndex = closure.NonPassedParameters.TryGetIndex(paramExpr, default(RefEq<ParameterExpression>));
-                if (nonPassedParamIndex == -1)
-                    return false;
-
-                // Load non-passed argument from Closure - closure object is always a first argument
-                il.Demit(OpCodes.Ldarg_0);
-                il.Demit(OpCodes.Ldfld, ArrayClosureWithNonPassedParamsField);
-                EmitLoadConstantInt(il, nonPassedParamIndex);
-                il.Demit(OpCodes.Ldelem_Ref);
-                return true;
-            }
-#endif
-
             private static bool TryEmitSimpleUnary(Expr unary, ILGenerator il, ref CompilerContext context,
                 ParentFlags parent, int byRefIndex = -1)
             {
@@ -7461,13 +7592,13 @@ namespace FastExpressionCompiler
                 if (considerClosure && (keepBox || IsClosureBoundConstant(constValue, constType)))
 #endif
                 {
-                    var constIndex = closure.Constants.TryGetIndex(constValue, default(RefEq<object>));
+                    var constIndex = closure.Constants.TryGetIndex(in constValue, default(RefEq<object>));
                     if (constIndex == -1)
                         return false; // todo: @check should we throw an exception instead?
 
-                    var varIndex = closure.ConstantUsageThenVarIndex[constIndex] - 1;
-                    if (varIndex > 0 && !keepBox) // the var holds the unboxed value
-                        EmitLoadLocalVariable(il, varIndex);
+                    var varSlot = closure.ConstantUsageThenVarIndex.GetSurePresentRef(constIndex);
+                    if (varSlot < 0 && !keepBox) // negative encodes hoisted local slot -(varIndex + 1)
+                        EmitLoadLocalVariable(il, -varSlot - 1);
                     else
                     {
                         EmitLoadClosureArrayItem(il, constIndex, ref closure);
@@ -7616,7 +7747,15 @@ namespace FastExpressionCompiler
             [MethodImpl((MethodImplOptions)256)]
             private static void EmitLoadClosureArrayItem(ILGenerator il, int i, ref CompilerContext context)
             {
-                if (context.HasClosureArrayLocal)
+                var kind = context.ClosureKind;
+                if (kind == ClosureKind.SingleItem)
+                {
+                    il.Demit(OpCodes.Ldarg_0);
+                    return;
+                }
+                if (kind == ClosureKind.DirectArray)
+                    il.Demit(OpCodes.Ldarg_0);
+                else if (context.HasClosureArrayLocal)
                     il.Demit(OpCodes.Ldloc_0); // array field variable cached at slot 0
                 else
                 {
@@ -7630,36 +7769,52 @@ namespace FastExpressionCompiler
             internal static void EmitLoadConstantsAndNestedLambdasIntoVars(ILGenerator il, ref CompilerContext context)
             {
                 var constCount = context.Constants.Count;
-                var nestedLambdasCount = context.NestedLambdas.Count;
-                var totalItems = constCount + nestedLambdasCount;
-                if (totalItems == 0 ||
-                    (totalItems == 1 && (constCount == 0 || context.ConstantUsageThenVarIndex.GetSurePresentRef(0) <= 1)))
+                var kind = context.ClosureKind;
+                if (kind == ClosureKind.ArrayClosure)
+                {
+                    var totalItems = constCount + context.NestedLambdas.Count;
+                    if (totalItems == 0 ||
+                        (totalItems == 1 && (constCount == 0 || context.ConstantUsageThenVarIndex.GetSurePresentRef(0) <= 1)))
+                    {
+                        context.HasClosureArrayLocal = false;
+                        return;
+                    }
+
+                    // Load constants array field from ArrayClosure and store it into local slot 0
+                    context.HasClosureArrayLocal = true;
+                    il.Demit(OpCodes.Ldarg_0);
+                    il.Demit(OpCodes.Ldfld, ArrayClosureArrayField);
+                    EmitStoreLocalVariable(il, il.GetNextLocalVarIndex(typeof(object[]))); // always Stloc_0 at start of lambda emit
+                }
+                else
                 {
                     context.HasClosureArrayLocal = false;
-                    return;
+                    if (constCount == 0)
+                        return;
                 }
 
-                // Load constants array field from Closure and store it into local slot 0
-                context.HasClosureArrayLocal = true;
-                il.Demit(OpCodes.Ldarg_0);
-                il.Demit(OpCodes.Ldfld, ArrayClosureArrayField);
-                EmitStoreLocalVariable(il, il.GetNextLocalVarIndex(typeof(object[]))); // always Stloc_0 at start of lambda emit
-
-                // Hoist only constants used more than once; nested lambdas are loaded at point of use.
-                var constItems = context.Constants.Items;
-                for (var i = 0; i < constCount; i++)
+                // Hoist only constants used more than once; descending index order lets RyuJIT prove array bounds once on the highest index.
+                for (var i = constCount - 1; i >= 0; --i)
                 {
                     ref var constUsage = ref context.ConstantUsageThenVarIndex.GetSurePresentRef(i);
                     if (constUsage > 1)
                     {
-                        EmitLoadClosureArrayItem(il, i, ref context);
-                        var constValue = constItems[i];
+                        var constValue = context.Constants.GetSurePresentRef(i);
                         var constType = constValue.GetType();
+#if !NETFRAMEWORK
+                        // SingleItem ref constant is already in arg0 (register) with no castclass needed.
+                        if (kind == ClosureKind.SingleItem && !constType.IsValueType)
+                            continue;
+#endif
+                        EmitLoadClosureArrayItem(il, i, ref context);
                         if (constType.IsValueType)
                             il.Demit(OpCodes.Unbox_Any, constType);
-
+#if NETFRAMEWORK
+                        else
+                            il.Demit(OpCodes.Castclass, constType);
+#endif
                         var varIndex = (short)il.GetNextLocalVarIndex(constType);
-                        constUsage = (short)(varIndex + 1); // to distinguish from the default 1
+                        constUsage = (short)(-(varIndex + 1)); // negative encodes hoisted local slot (supports slot 0)
                         EmitStoreLocalVariable(il, varIndex);
                     }
                 }
@@ -9812,47 +9967,28 @@ namespace FastExpressionCompiler
                     il.Demit(OpCodes.Stelem_Ref);
                 }
 
-                // Load the actual lambda delegate on stack
+                // Build the merged CurriedClosure (inherits ArrayClosureWithNonPassedParams directly) in one step.
+                // Loads the holder ONCE from the outer closure and avoids separate ArrayClosureWithNonPassedParams + display class allocations.
+                EmitLoadLocalVariable(il, nonPassedParamsVarIndex);
                 EmitLoadClosureArrayItem(il, closureArrayItemIndex, ref context);
 #if NETFRAMEWORK
                 il.Demit(OpCodes.Castclass, typeof(NestedLambdaForNonPassedParams));
 #endif
-                il.Demit(OpCodes.Ldfld, NestedLambdaForNonPassedParams.NestedLambdaField);
-
-                // Load the nonPassedParams as a first argument of closure
-                EmitLoadLocalVariable(il, nonPassedParamsVarIndex);
-
-                // Load the constants as a second argument and call the closure constructor
                 var lambda = nestedLambdaInfo.Lambda;
-                if (lambda is NestedLambdaForNonPassedParamsWithConstants)
-                {
-                    EmitLoadClosureArrayItem(il, closureArrayItemIndex, ref context);
-#if NETFRAMEWORK
-                    il.Demit(OpCodes.Castclass, typeof(NestedLambdaForNonPassedParamsWithConstants));
-#endif
-                    il.Demit(OpCodes.Ldfld, NestedLambdaForNonPassedParamsWithConstants.ConstantsAndNestedLambdasField);
-                    il.Demit(OpCodes.Newobj, ArrayClosureWithNonPassedParamsAndConstantsCtor);
-                }
-                else
-                    il.Demit(OpCodes.Newobj, ArrayClosureWithNonPassedParamsCtor);
-
-                // Call the cached `Curry` method with the nested lambda and closure to produce a closed lambda with the expected signature
                 var lambdaType = (lambda is NestedLambdaForNonPassedParams lp ? lp.NestedLambda : lambda).GetType();
                 var nestedLambdaExpr = nestedLambdaInfo.LambdaExpression;
                 var nestedReturnType = context.LambdaReturnTypeOf(nestedLambdaExpr);
                 var nestedDelegateType = context.LambdaTypeOf(nestedLambdaExpr);
-                var closureMethod = GetOrCreateCurryMethod(lambdaType, nestedReturnType == typeof(void));
+                var curry = GetOrCreateCurryInfo(lambdaType, nestedReturnType == typeof(void));
 
-                var ok = EmitMethodCall(il, closureMethod);
+                if (curry.Create.ReturnType == nestedDelegateType)
+                    return EmitMethodCall(il, curry.Create);
 
-                // Convert to the original possibly custom delegate type, see #308
-                if (closureMethod.ReturnType != nestedDelegateType)
-                {
-                    il.Demit(OpCodes.Ldftn, closureMethod.ReturnType.FindDelegateInvokeMethod());
-                    il.Demit(OpCodes.Newobj, nestedDelegateType.GetConstructors()[0]);
-                }
-
-                return ok;
+                // Custom delegate type (#308): bind directly to CurriedClosure.Invoke (no intermediate Func/Action wrapper!)
+                il.Demit(OpCodes.Newobj, curry.Ctor);
+                il.Demit(OpCodes.Ldftn, curry.Invoke);
+                il.Demit(OpCodes.Newobj, nestedDelegateType.GetConstructors()[0]);
+                return true;
             }
 
             private static bool TryEmitInvoke(Expr expr, ILGenerator il, ref CompilerContext context, ParentFlags parent, int byRefIndex = -1)
@@ -12125,12 +12261,26 @@ namespace FastExpressionCompiler
                         return true;
                     }
                 }
-                var paramTypes = RentFlatClosureParamTypes(ref nestedCtx);
-                var constants = nestedCtx.Constants.Count != 0 || nestedCtx.NestedLambdas.Count != 0
-                    ? nestedCtx.GetArrayOfConstantsAndNestedLambdas() : null;
+                object nestedClosure = null;
+                object[] constants = null;
+                Type closureParamType;
+                if (!hasCapture)
+                {
+                    nestedClosure = !hasDebugInfo
+                        ? nestedCtx.BuildClosure(out closureParamType)
+                        : nestedCtx.BuildDebugClosure(tree.ToExpression(lambdaIdx) as LambdaExpression, out closureParamType);
+                }
+                else
+                {
+                    nestedCtx.ClosureKind = ClosureKind.ArrayClosure;
+                    closureParamType = typeof(ArrayClosure);
+                    constants = nestedCtx.Constants.Count != 0 || nestedCtx.NestedLambdas.Count != 0
+                        ? nestedCtx.GetArrayOfConstantsAndNestedLambdas() : null;
+                }
+                var paramTypes = RentFlatClosureParamTypes(ref nestedCtx, closureParamType);
                 var method = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), true);
                 var il = DynamicMethodHacks.RentPooledOrNewILGenerator(method, returnType, paramTypes);
-                if (constants != null)
+                if ((nestedCtx.Status & ClosureStatus.HasClosure) != 0)
                     EmitLoadConstantsAndNestedLambdasIntoVars(il, ref nestedCtx);
                 var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
                     : returnType.IsByRef ? ParentFlags.LambdaCall | ParentFlags.ReturnByRef : ParentFlags.LambdaCall;
@@ -12143,9 +12293,6 @@ namespace FastExpressionCompiler
                     il.Demit(OpCodes.Ret);
                     if (!hasCapture)
                     {
-                        ArrayClosure nestedClosure = !hasDebugInfo
-                            ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
-                            : new DebugArrayClosure(null, constants, tree.ToExpression(lambdaIdx) as LambdaExpression);
                         var dlg = method.CreateDelegate(delegateType, nestedClosure);
                         if (nestedClosure is DebugArrayClosure dbg)
                             dbg.ILInstructions = dlg.Method.ReadAllInstructions();
