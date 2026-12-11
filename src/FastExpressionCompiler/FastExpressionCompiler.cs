@@ -866,24 +866,35 @@ namespace FastExpressionCompiler
             /// <summary>Index of the compiled lambda in the parent lambda closure array</summary>
             public short LambdaVarIndex;
 
-            /// <summary>Index of the variable which store the non-passed variables array before passing it to the closure constructor.
-            /// It used to assign the closed variables from the outside of the nested lambda</summary>
-            public short NonPassedParamsVarIndex;
+            /// <summary>Index of the variable which stores the non-passed variables array before passing it to the closure constructor.
+            /// Used to read/write closed variables from the enclosing lambda without sharing state across invocations.</summary>
+            public short NonPassedParamsVarIndex = -1;
 
             public NestedLambdaInfo(LambdaExpr lambdaExpression) => LambdaExpression = lambdaExpression;
 
             /// <summary>Compares 2 lambda expressions for equality</summary>
-            public bool HasTheSameLambdaExpression(LambdaExpr lambda) =>
+            public bool HasTheSameLambdaExpression(LambdaExpr lambda)
+            {
 #if FLAT_EXPRESSION
-                LambdaExpression != 0 && LambdaExpression == lambda;
+                return LambdaExpression != 0 && LambdaExpression == lambda;
 #else
-                LambdaExpression != null && (ReferenceEquals(LambdaExpression, lambda) ||
-                ReferenceEquals(LambdaExpression.Body, lambda.Body)
-#if LIGHT_EXPRESSION
-                && LambdaExpression.ParameterCount == lambda.ParameterCount
+                if (LambdaExpression == null)
+                    return false;
+                if (ReferenceEquals(LambdaExpression, lambda))
+                    return true;
+                if (!ReferenceEquals(LambdaExpression.Body, lambda.Body) || LambdaExpression.Type != lambda.Type)
+                    return false;
+                var p1 = LambdaExpression.GetParamExprs();
+                var p2 = lambda.GetParamExprs();
+                var count = p1.GetParamCount();
+                if (count != p2.GetParamCount())
+                    return false;
+                for (var i = 0; i < count; ++i)
+                    if (!ReferenceEquals(p1.GetParameter(i), p2.GetParameter(i)))
+                        return false;
+                return true;
 #endif
-                );
-#endif
+            }
 
             public override string ToString() =>
                 $"Lambda: {(Lambda is NestedLambdaForNonPassedParams ? "compiled+closure" : Lambda != null ? "compiled" : "null")}, Expr: {LambdaExpression}";
@@ -2551,12 +2562,9 @@ namespace FastExpressionCompiler
         {
             public static FieldInfo NestedLambdaField =
                 typeof(NestedLambdaForNonPassedParams).GetField(nameof(NestedLambda));
-            public static FieldInfo NonPassedParamsField =
-                typeof(NestedLambdaForNonPassedParams).GetField(nameof(NonPassedParams));
 
 #pragma warning disable CS0649
             public readonly object NestedLambda;
-            public object[] NonPassedParams;
 #pragma warning restore CS0649
             public NestedLambdaForNonPassedParams(object nestedLambda) => NestedLambda = nestedLambda;
         }
@@ -3510,8 +3518,9 @@ namespace FastExpressionCompiler
                     return true;
                 }
 
-                if (nestedLambda.NestedLambdas.Count != 0)
-                    return FindAlreadyCompiledNestedLambdaInfoInLambdas(ref nestedLambda.NestedLambdas, lambdaExpr, out found);
+                if (nestedLambda.NestedLambdas.Count != 0 &&
+                    FindAlreadyCompiledNestedLambdaInfoInLambdas(ref nestedLambda.NestedLambdas, lambdaExpr, out found))
+                    return true;
             }
 
             found = null;
@@ -3842,6 +3851,23 @@ namespace FastExpressionCompiler
         }
 
         [MethodImpl((MethodImplOptions)256)]
+        static bool FlatPropagateNonPassedParams(ref CompilerContext context, NestedLambdaInfo outerNestedLambda,
+            ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> outerLocals,
+            ref SmallList<ushort> nestedNonPassedParams)
+        {
+            for (var i = 0; i < nestedNonPassedParams.Count; ++i)
+            {
+                var paramId = nestedNonPassedParams.GetSurePresentRef(i);
+                if (FlatIsDeclared(ref context, paramId, ref outerLocals))
+                    continue;
+                if (outerNestedLambda == null)
+                    return false;
+                _ = outerNestedLambda.NonPassedParameters.GetIndexOrAdd(paramId, default(UShortEq));
+            }
+            return true;
+        }
+
+        [MethodImpl((MethodImplOptions)256)]
         static bool FlatIsDeclared(ref CompilerContext context, ushort id,
             ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals)
         {
@@ -4008,6 +4034,9 @@ namespace FastExpressionCompiler
                             SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> nestedLocals = default;
                             if ((r = TryCollectFlat(ref nestedCtx, ref tree, n.ChildIdx, idx, ref nestedLocals, nestedInfo, ref rootNestedLambdas, 0, true)) != Result.OK)
                                 return r;
+                            if (nestedInfo.NonPassedParameters.Count != 0 &&
+                                !FlatPropagateNonPassedParams(ref context, nestedLambda, ref locals, ref nestedInfo.NonPassedParameters))
+                                return Result.ParameterIsNotVariableNorInPassedParameters;
                             ValidateLabels(ref nestedCtx);
                             return EmittingVisitor.TryCompileFlatNested(ref tree, idx, ref nestedCtx, nestedInfo)
                                 ? Result.OK : Result.NestedLambdaCompileError;
@@ -5959,15 +5988,11 @@ namespace FastExpressionCompiler
                             {
                                 var varIndexInNonPassedParams = lambdaInfo.NonPassedParameters.TryGetIndex(paramId, default(ParamIdEq));
                                 if (varIndexInNonPassedParams != -1 &&
+                                    lambdaInfo.NonPassedParamsVarIndex != -1 &&
                                     (lambdaInfo.NonPassedParamMutatedIndexBits & (1UL << varIndexInNonPassedParams)) != 0)
                                 {
-                                    // Load the nested lambda item from the closure constants and nested lambdas array
-                                    var closureArrayItemIndex = context.Constants.Count + nestedLambdaIndex;
-                                    EmitLoadClosureArrayItem(il, closureArrayItemIndex);
-
-                                    // Check if the NonPassedArray field is being set (not null),
-                                    // otherwise the nested lambda is not yet emitted, and it is not expected for the variable to be set inside it
-                                    il.Demit(OpCodes.Ldfld, NestedLambdaForNonPassedParams.NonPassedParamsField);
+                                    // Load the per-invocation NonPassedParams array from the enclosing local (thread-safe).
+                                    EmitLoadLocalVariable(il, lambdaInfo.NonPassedParamsVarIndex);
 
                                     // Load the variable from the NonPassedParams array
                                     EmitLoadConstantInt(il, varIndexInNonPassedParams);
@@ -8492,7 +8517,7 @@ namespace FastExpressionCompiler
 
             private static void EmitStoreAssignedLeftVarIntoClosureArray(ILGenerator il, NestedLambdaInfo nestedLambdaInfo, ParamId assignedLeftVar, int assignedLeftVarIndex, Type assignedLeftVarType)
             {
-                if (nestedLambdaInfo.NonPassedParamsVarIndex == 0)
+                if (nestedLambdaInfo.NonPassedParamsVarIndex == -1)
                     return;
                 var nonPassedParIndex = nestedLambdaInfo.NonPassedParameters.TryGetIndex(assignedLeftVar, default(ParamIdEq));
                 if (nonPassedParIndex == -1)
@@ -9141,12 +9166,14 @@ namespace FastExpressionCompiler
                     return false;
 
                 ref var nestedLambdaInfo = ref outerNestedLambdas[i];
-                EmitLoadLocalVariable(il, nestedLambdaInfo.LambdaVarIndex);
 
                 // If lambda does not use any outer parameters to be set in closure, then we're done
                 var nonPassedParams = nestedLambdaInfo.NonPassedParameters;
                 if (nonPassedParams.Count == 0)
+                {
+                    EmitLoadLocalVariable(il, nestedLambdaInfo.LambdaVarIndex);
                     return true;
+                }
 
                 //-------------------------------------------------------------------
                 // For the lambda with non-passed parameters (or variables) in closure
@@ -9155,13 +9182,8 @@ namespace FastExpressionCompiler
                 var nonPassedParamsCount = nonPassedParams.Count;
                 EmitLoadConstantInt(il, nonPassedParamsCount); // load the length of array
                 il.Demit(OpCodes.Newarr, typeof(object));
-                var nonPassedParamsVarIndex = EmitStoreAndLoadLocalVariable(il, typeof(object[]));
+                var nonPassedParamsVarIndex = EmitStoreLocalVariable(il, typeof(object[]));
                 nestedLambdaInfo.NonPassedParamsVarIndex = (short)nonPassedParamsVarIndex;
-
-                // Store the NonPassedParams back into the NestedLambda wrapper for the #437.
-                // Also, it is needed to be able to assign the closed variable after the closure is passed to the lambda,
-                // e.g. `var x = 1; var f = () => x + 1; x = 2; f();` expects 3, not 2
-                il.Demit(OpCodes.Stfld, NestedLambdaForNonPassedParams.NonPassedParamsField);
 
                 // Populate the NonPassedParams array
                 for (var nestedParamIndex = 0; nestedParamIndex < nonPassedParamsCount; ++nestedParamIndex)
@@ -11515,6 +11537,8 @@ namespace FastExpressionCompiler
                 var returnType = invokeMethod.ReturnType;
                 var paramTypes = RentFlatClosureParamTypes(ref nestedCtx);
 
+                nestedCtx.NestedLambdas = info.NestedLambdas;
+                nestedCtx.NonPassedParameters = info.NonPassedParameters;
                 var hasCapture = info.NonPassedParameters.Count != 0;
                 var constants = nestedCtx.Constants.Count != 0 || nestedCtx.NestedLambdas.Count != 0
                     ? nestedCtx.GetArrayOfConstantsAndNestedLambdas() : null;
@@ -11522,7 +11546,6 @@ namespace FastExpressionCompiler
                 var il = DynamicMethodHacks.RentPooledOrNewILGenerator(method, returnType, paramTypes);
                 if (constants != null)
                     EmitLoadConstantsAndNestedLambdasIntoVars(il, ref nestedCtx);
-                nestedCtx.NonPassedParameters = info.NonPassedParameters;
                 var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
                     : returnType.IsByRef ? ParentFlags.LambdaCall | ParentFlags.ReturnByRef : ParentFlags.LambdaCall;
                 var ok = TryFindLastInBlockReturnTargetAndEmitBody(lam.ChildIdx, returnType, il, ref nestedCtx, parent);

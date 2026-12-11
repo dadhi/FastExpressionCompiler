@@ -61,6 +61,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Flat_standalone_parameters_use_name_in_structural_equality();
             Flat_structural_hash_supports_dictionary_lookup();
             Flat_TryCollect_walks_constants_params_nested_and_unsupported();
+            Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection();
 #endif
             Can_round_trip_more_expression_kinds_through_system_expressions();
             Can_make_goto_of_all_kinds_with_value_and_type();
@@ -69,7 +70,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Can_print_reference_comparison();
             Can_round_trip_new_expression_kinds_through_system_expressions();
 #if NET8_0_OR_GREATER
-            return 45;
+            return 46;
 #else
             return 21;
 #endif
@@ -1219,6 +1220,39 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
 
             Asserts.IsTrue(dict.TryGetValue(lookup, out var value));
             Asserts.AreEqual("found", value);
+        }
+
+        public void Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection()
+        {
+            // 3-level nested lambda capturing parameters from both outer and middle scopes: x => y => () => x + y
+            var fe = default(ExprTree);
+            var x = fe.ParameterOf<int>("x");
+            var y = fe.ParameterOf<int>("y");
+            var inner = fe.Lambda<Func<int>>(fe.Add(x, y));
+            var mid = fe.Lambda<Func<int, Func<int>>>(inner, y);
+            fe.RootIdx = fe.Lambda<Func<int, Func<int, Func<int>>>>(mid, x);
+
+            var f = fe.CompileFast<Func<int, Func<int, Func<int>>>>(true);
+            Asserts.IsNotNull(f);
+            Asserts.AreEqual(42, f(40)(2)());
+
+            // 2-level nested lambda with captured constant + outer param: x => () => () => x + 10
+            var fe2 = default(ExprTree);
+            var a = fe2.ParameterOf<int>("a");
+            var l2 = fe2.Lambda<Func<int>>(fe2.Add(a, fe2.ConstantInt(10)));
+            var l1 = fe2.Lambda<Func<Func<int>>>(l2);
+            fe2.RootIdx = fe2.Lambda<Func<int, Func<Func<int>>>>(l1, a);
+
+            var f2 = fe2.CompileFast<Func<int, Func<Func<int>>>>(true);
+            Asserts.IsNotNull(f2);
+            Asserts.AreEqual(17, f2(7)()());
+
+            // Unbound parameter inside nested lambda must fail collect with ParameterIsNotVariableNorInPassedParameters
+            var bad = default(ExprTree);
+            var unbound = bad.ParameterOf<int>("unbound");
+            bad.RootIdx = bad.Lambda<Func<Func<int>>>(bad.Lambda<Func<int>>(unbound));
+            var ctx = new FlatCompiler.CompilerContext(ref bad, FlatCompiler.ClosureStatus.ToBeCollected, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
+            Asserts.AreEqual(FlatCompiler.Result.ParameterIsNotVariableNorInPassedParameters, FlatCompiler.TryCollectInfo(ref ctx, ref bad));
         }
 #endif
     }

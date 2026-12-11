@@ -31,8 +31,11 @@ namespace FastExpressionCompiler.UnitTests
             Nested_Hoisted_Action_using_outer_parameter_and_closed_value();
             Nested_Hoisted_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda();
             Given_hoisted_expr_with_closure_over_parameters_in_nested_lambda_should_work();
+            Shared_body_lambdas_with_different_types_do_not_collide();
+            Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling();
+            Concurrent_invocations_with_captured_mutated_variable_do_not_race();
 
-            return 17;
+            return 20;
         }
 
 
@@ -527,6 +530,60 @@ namespace FastExpressionCompiler.UnitTests
             // just to be sure the both options work
             var ff = e.CompileFast(true, CompilerFlags.NoInvocationLambdaInlining);
             Asserts.AreEqual(42, ff(0));
+        }
+
+        public void Shared_body_lambdas_with_different_types_do_not_collide()
+        {
+            var body = Constant(42);
+            var p = Parameter(typeof(int), "p");
+            var f0 = Lambda<Func<int>>(body);
+            var f1 = Lambda<Func<int, int>>(body, p);
+
+            var e = Lambda<Func<int>>(
+                Add(Invoke(f0), Invoke(f1, Constant(1))));
+
+            var ff = e.CompileFast(true, CompilerFlags.NoInvocationLambdaInlining);
+            Asserts.IsNotNull(ff);
+            Asserts.AreEqual(84, ff());
+        }
+
+        public void Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling()
+        {
+            var shared = Lambda<Func<int>>(Constant(7));
+            var outerWithChild = Lambda<Func<Func<int>>>(Lambda<Func<int>>(Constant(3)));
+
+            var e = Lambda<Func<int>>(
+                Add(
+                    Invoke(Invoke(outerWithChild)),
+                    Add(Invoke(shared), Invoke(shared))));
+
+            var ff = e.CompileFast(true, CompilerFlags.NoInvocationLambdaInlining);
+            Asserts.IsNotNull(ff);
+            Asserts.AreEqual(17, ff());
+        }
+
+        public void Concurrent_invocations_with_captured_mutated_variable_do_not_race()
+        {
+            var x = Parameter(typeof(int), "x");
+            var v = Variable(typeof(int), "v");
+            var e = Lambda<Func<int, int>>(
+                Block(
+                    new[] { v },
+                    Assign(v, x),
+                    Invoke(Lambda<Action>(Assign(v, Add(v, Constant(1))))),
+                    v),
+                x);
+
+            var ff = e.CompileFast(true, CompilerFlags.NoInvocationLambdaInlining);
+            Asserts.IsNotNull(ff);
+
+            var failures = 0;
+            System.Threading.Tasks.Parallel.For(0, 2000, i =>
+            {
+                if (ff(i) != i + 1)
+                    System.Threading.Interlocked.Increment(ref failures);
+            });
+            Asserts.AreEqual(0, failures);
         }
     }
 }
