@@ -10,16 +10,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue309_InvalidProgramException_with_MakeBinary_liftToNull_true : ITest
+    public class Issue309_InvalidProgramException_with_MakeBinary_liftToNull_true : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var expr = Lambda<Func<object>>(
                 Convert(

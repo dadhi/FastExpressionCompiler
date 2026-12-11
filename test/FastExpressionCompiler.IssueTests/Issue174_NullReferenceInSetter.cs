@@ -9,16 +9,15 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue174_NullReferenceInSetter : ITest
+    public class Issue174_NullReferenceInSetter : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            PropertyAssignmentFromEqualityComparisonShouldWork();
-            return 1;
+            PropertyAssignmentFromEqualityComparisonShouldWork(t);
         }
 
 
-        public void PropertyAssignmentFromEqualityComparisonShouldWork()
+        public void PropertyAssignmentFromEqualityComparisonShouldWork(TestContext t)
         {
             var boolParameter = Parameter(typeof(ValueHolder<bool>), "boolValue");
             var boolValueProperty = Property(boolParameter, "Value");

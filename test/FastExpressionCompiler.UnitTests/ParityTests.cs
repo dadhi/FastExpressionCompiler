@@ -513,6 +513,7 @@ namespace FastExpressionCompiler.UnitTests
             };
             var sig = new[] { typeof(SysExpr), typeof(SysExpr), typeof(bool), typeof(MethodInfo) };
             var lsig = new[] { typeof(Expression), typeof(Expression), typeof(bool), typeof(MethodInfo) };
+            var sysByKey = new Dictionary<(Type, string, bool), (Delegate SysD, Type ResultType)>();
             var checkedCount = 0;
             foreach (var (ty, v1, v2) in cases)
                 foreach (var name in names)
@@ -521,15 +522,25 @@ namespace FastExpressionCompiler.UnitTests
                         {
                             var what = $"{ty.Name} {name} lift={lift} nullSide={nullSide}";
                             Delegate sysD;
-                            try
+                            Type sysResultType;
+                            if (nullSide == 0)
                             {
-                                var sa = SysExpr.Parameter(ty, "a"); var sb = SysExpr.Parameter(ty, "b");
-                                var sl = nullSide == 1 ? SysExpr.Constant(null, ty) : (SysExpr)sa;
-                                var sr = nullSide == 2 ? SysExpr.Constant(null, ty) : (SysExpr)sb;
-                                var se = (SysExpr)typeof(SysExpr).GetMethod(name, sig).Invoke(null, new object[] { sl, sr, lift, null });
-                                sysD = SysExpr.Lambda(typeof(Func<,,>).MakeGenericType(ty, ty, se.Type), se, sa, sb).Compile();
+                                try
+                                {
+                                    var sa = SysExpr.Parameter(ty, "a"); var sb = SysExpr.Parameter(ty, "b");
+                                    var se = (SysExpr)typeof(SysExpr).GetMethod(name, sig).Invoke(null, new object[] { sa, sb, lift, null });
+                                    sysResultType = se.Type;
+                                    sysD = SysExpr.Lambda(typeof(Func<,,>).MakeGenericType(ty, ty, sysResultType), se, sa, sb).Compile();
+                                    sysByKey[(ty, name, lift)] = (sysD, sysResultType);
+                                }
+                                catch (System.Reflection.TargetInvocationException) { continue; } // the operator is not defined for the type
                             }
-                            catch (System.Reflection.TargetInvocationException) { continue; } // the operator is not defined for the type
+                            else
+                            {
+                                if (!sysByKey.TryGetValue((ty, name, lift), out var cached)) continue;
+                                sysD = cached.SysD;
+                                sysResultType = cached.ResultType;
+                            }
 
                             var la = Parameter(ty, "a"); var lb = Parameter(ty, "b");
                             var ll = nullSide == 1 ? Constant(null, ty) : (Expression)la;
@@ -541,7 +552,11 @@ namespace FastExpressionCompiler.UnitTests
 
                             foreach (var x in new[] { null, v1, v2 })
                                 foreach (var y in new[] { null, v1, v2 })
-                                    t.AreEqual(sysD.DynamicInvoke(x, y), fastD.DynamicInvoke(x, y), $"{what} ({x}, {y})");
+                                {
+                                    var sx = nullSide == 1 ? null : x;
+                                    var sy = nullSide == 2 ? null : y;
+                                    t.AreEqual(sysD.DynamicInvoke(sx, sy), fastD.DynamicInvoke(x, y), $"{what} ({x}, {y})");
+                                }
                         }
             t.IsTrue(checkedCount > 100);
 
@@ -549,23 +564,19 @@ namespace FastExpressionCompiler.UnitTests
             foreach (var (ty, v1, v2) in cases)
                 foreach (var name in names)
                     foreach (var lift in new[] { false, true })
+                    {
+                        if (!sysByKey.TryGetValue((ty, name, lift), out var cached)) continue;
                         foreach (var x in new[] { null, v1, v2 })
                             foreach (var y in new[] { null, v1, v2 })
                             {
-                                object expected;
-                                try
-                                {
-                                    var se = (SysExpr)typeof(SysExpr).GetMethod(name, sig).Invoke(null, new object[] { SysExpr.Constant(x, ty), SysExpr.Constant(y, ty), lift, null });
-                                    expected = SysExpr.Lambda(typeof(Func<>).MakeGenericType(se.Type), se).Compile().DynamicInvoke();
-                                }
-                                catch (System.Reflection.TargetInvocationException) { continue; }
-
+                                var expected = cached.SysD.DynamicInvoke(x, y);
                                 var le = (Expression)typeof(Expression).GetMethod(name, lsig).Invoke(null, new object[] { Constant(x, ty), Constant(y, ty), lift, null });
                                 var fastD = Lambda(typeof(Func<>).MakeGenericType(le.Type), le).CompileFast(true);
                                 var what = $"{ty.Name} {name} lift={lift} ({x}, {y})";
                                 t.IsNotNull(fastD, what);
                                 t.AreEqual(expected, fastD.DynamicInvoke(), what);
                             }
+                    }
 
             // unsigned operands above the signed range
             var ua = Parameter(typeof(uint?), "ua"); var ub = Parameter(typeof(uint?), "ub");
@@ -955,24 +966,57 @@ namespace FastExpressionCompiler.UnitTests
             var failures = new System.Collections.Generic.List<string>();
             var compared = 0;
 
-            // the inputs do not depend on the target type, so convert them once per source type, via the unchecked System conversion to get the value in a normal shape
-            var fromInputs = new System.Collections.Generic.Dictionary<Type, System.Collections.Generic.List<object>>();
+            // Convert raw test values once per (valType, from) without compiling 312 lambdas
+            var fromInputs = new Dictionary<Type, object[]>();
+            var rawConvCache = new Dictionary<(Type, Type), Func<object, object>>();
+            var cp = SysExpr.Parameter(typeof(object), "o");
             foreach (var from in types)
             {
-                var list = fromInputs[from] = new System.Collections.Generic.List<object>();
+                var list = new List<object>(values.Length);
                 foreach (var v in values)
-                    try
+                {
+                    var vt = v.GetType();
+                    if (!rawConvCache.TryGetValue((vt, from), out var conv))
                     {
-                        var cp = SysExpr.Parameter(typeof(object), "o");
-                        list.Add(SysExpr.Lambda<Func<object, object>>(SysExpr.Convert(SysExpr.Convert(SysExpr.Convert(cp, v.GetType()), from), typeof(object)), cp).Compile()(v));
+                        try { conv = SysExpr.Lambda<Func<object, object>>(SysExpr.Convert(SysExpr.Convert(SysExpr.Convert(cp, vt), from), typeof(object)), cp).Compile(); }
+                        catch (Exception) { conv = null; }
+                        rawConvCache[(vt, from)] = conv;
                     }
-                    catch (Exception) { }
+                    if (conv != null)
+                        try { list.Add(conv(v)); } catch (Exception) { }
+                }
+                fromInputs[from] = list.ToArray();
             }
 
+            // Compile System reference once per non-nullable (checkedConv, from, to) and precompute expected results for all inputs.
+            // Nullable variants reuse those exact expected results (plus null -> null or InvalidOperationException).
             foreach (var checkedConv in new[] { false, true })
                 foreach (var from in types)
-                    foreach (var fromNullable in new[] { false, true })
-                        foreach (var to in types)
+                {
+                    var baseInputs = fromInputs[from];
+                    foreach (var to in types)
+                    {
+                        object[] expectedBase = null;
+                        if (from != to)
+                        {
+                            Delegate sysBase;
+                            try
+                            {
+                                var sp = SysExpr.Parameter(from, "a");
+                                var se = checkedConv ? SysExpr.ConvertChecked(sp, to) : SysExpr.Convert(sp, to);
+                                sysBase = SysExpr.Lambda(typeof(Func<,>).MakeGenericType(from, to), se, sp).Compile();
+                            }
+                            catch (Exception) { continue; }
+
+                            expectedBase = new object[baseInputs.Length];
+                            for (var i = 0; i < baseInputs.Length; ++i)
+                            {
+                                try { expectedBase[i] = sysBase.DynamicInvoke(baseInputs[i]); }
+                                catch (Exception ex) { expectedBase[i] = "ex:" + ex.InnerException?.GetType().Name; }
+                            }
+                        }
+
+                        foreach (var fromNullable in new[] { false, true })
                             foreach (var toNullable in new[] { false, true })
                             {
                                 var srcType = fromNullable ? typeof(Nullable<>).MakeGenericType(from) : from;
@@ -980,12 +1024,9 @@ namespace FastExpressionCompiler.UnitTests
                                 if (srcType == dstType)
                                     continue;
 
-                                Delegate sysD, fastD;
+                                Delegate fastD;
                                 try
                                 {
-                                    var sp = SysExpr.Parameter(srcType, "a");
-                                    var se = checkedConv ? SysExpr.ConvertChecked(sp, dstType) : SysExpr.Convert(sp, dstType);
-                                    sysD = SysExpr.Lambda(typeof(Func<,>).MakeGenericType(srcType, dstType), se, sp).Compile();
                                     var lp = Parameter(srcType, "a");
                                     var le = checkedConv ? ConvertChecked(lp, dstType) : Convert(lp, dstType);
                                     fastD = Lambda(typeof(Func<,>).MakeGenericType(srcType, dstType), le, lp).CompileFast(true);
@@ -993,14 +1034,12 @@ namespace FastExpressionCompiler.UnitTests
                                 }
                                 catch (Exception) { continue; }
 
-                                var inputs = new System.Collections.Generic.List<object>(fromInputs[from]);
-                                if (fromNullable) inputs.Add(null);
-
                                 compared++;
-                                foreach (var x in inputs)
+                                for (var i = 0; i < baseInputs.Length; ++i)
                                 {
-                                    object e, a;
-                                    try { e = sysD.DynamicInvoke(x); } catch (Exception ex) { e = "ex:" + ex.InnerException?.GetType().Name; }
+                                    var x = baseInputs[i];
+                                    var e = expectedBase != null ? expectedBase[i] : x;
+                                    object a;
                                     try { a = fastD.DynamicInvoke(x); } catch (Exception ex) { a = "ex:" + ex.InnerException?.GetType().Name; }
                                     if (!Equals(e, a))
                                     {
@@ -1008,7 +1047,17 @@ namespace FastExpressionCompiler.UnitTests
                                         break;
                                     }
                                 }
+                                if (fromNullable)
+                                {
+                                    object e = toNullable ? null : "ex:" + nameof(InvalidOperationException);
+                                    object a;
+                                    try { a = fastD.DynamicInvoke(new object[] { null }); } catch (Exception ex) { a = "ex:" + ex.InnerException?.GetType().Name; }
+                                    if (!Equals(e, a))
+                                        failures.Add($"{(checkedConv ? "checked " : "")}{srcType.Name} -> {dstType.Name} (null) sys={e} fec={a}");
+                                }
                             }
+                    }
+                }
             t.AreEqual(0, failures.Count, failures.Count + " failures, e.g.\n" + string.Join("\n", failures.Take(15)));
             t.IsTrue(compared > 500, "compared " + compared);
         }

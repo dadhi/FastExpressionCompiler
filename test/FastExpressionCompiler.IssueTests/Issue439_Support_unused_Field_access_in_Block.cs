@@ -11,12 +11,11 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue439_Support_unused_Field_access_in_Block : ITest
+public class Issue439_Support_unused_Field_access_in_Block : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        return 1;
+        Original_case(t);
     }
 
     public class TestClass
@@ -26,7 +25,7 @@ public class Issue439_Support_unused_Field_access_in_Block : ITest
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var variable = Variable(typeof(TestClass), "testClass");
 

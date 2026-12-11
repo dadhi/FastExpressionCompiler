@@ -12,16 +12,15 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_internal_limitation : ITest
+public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_internal_limitation : ITestX
 {
-  public int Run()
+  public void Run(TestRun t)
   {
-    Original_Case_1();
-    Case_1_Simplified_less();
-    Case_1_simplified();
-    Case_1_Simplified_less_reversed_mul_args();
-    Original_Case_2();
-    return 5;
+    Original_Case_1(t);
+    Case_1_Simplified_less(t);
+    Case_1_simplified(t);
+    Case_1_Simplified_less_reversed_mul_args(t);
+    Original_Case_2(t);
   }
 
   public class Obj
@@ -38,7 +37,7 @@ public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_interna
   }
 
 
-  public void Original_Case_1()
+  public void Original_Case_1(TestContext t)
   {
     System.Linq.Expressions.Expression<Func<Obj, bool>> se = d =>
         (d == null ? null : d.X) >
@@ -68,7 +67,7 @@ public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_interna
   }
 
 
-  public void Case_1_Simplified_less_reversed_mul_args()
+  public void Case_1_Simplified_less_reversed_mul_args(TestContext t)
   {
     System.Linq.Expressions.Expression<Func<Obj, bool>> se = d =>
         (d == null ? null : d.X) >
@@ -91,7 +90,7 @@ public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_interna
   }
 
 
-  public void Case_1_Simplified_less()
+  public void Case_1_Simplified_less(TestContext t)
   {
     System.Linq.Expressions.Expression<Func<Obj, bool>> se = d =>
         (d == null ? null : d.X) >
@@ -114,7 +113,7 @@ public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_interna
   }
 
 
-  public void Case_1_simplified()
+  public void Case_1_simplified(TestContext t)
   {
     System.Linq.Expressions.Expression<Func<Obj, bool>> se = d =>
         (d == null ? null : d.X) >
@@ -140,7 +139,7 @@ public class Issue419_The_JIT_compiler_encountered_invalid_IL_code_or_an_interna
   public delegate TOut RefFunc<TIn, TOut>(in TIn t);
 
 
-  public void Original_Case_2()
+  public void Original_Case_2(TestContext t)
   {
     var p = new ParameterExpression[1]; // the parameter expressions
     var e = new Expression[19]; // the unique expressions

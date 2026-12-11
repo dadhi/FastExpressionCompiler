@@ -10,17 +10,16 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue88_Constant_from_static_field : ITest
+    public class Issue88_Constant_from_static_field : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            ConstantFromStaticField();
-            ConstantFromStaticField2();
-            return 2;
+            ConstantFromStaticField(t);
+            ConstantFromStaticField2(t);
         }
 
 
-        public void ConstantFromStaticField()
+        public void ConstantFromStaticField(TestContext t)
         {
             var lambda = Lambda<Func<IntPtr>>(Block(Constant(IntPtr.Zero)));
             var compiledB = lambda.CompileFast<Func<IntPtr>>(true);
@@ -29,7 +28,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConstantFromStaticField2()
+        public void ConstantFromStaticField2(TestContext t)
         {
             var lambda = Lambda<Func<UIntPtr>>(Block(Constant(UIntPtr.Zero)));
             var compiledB = lambda.CompileFast<Func<UIntPtr>>(true);

@@ -12,32 +12,31 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class AssignTests : ITest
+    public class AssignTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Array_multi_dimensional_index_assign_value_type_block();
-            Can_assign_to_parameter();
-            Can_assign_to_parameter_in_nested_lambda();
-            Parameter_test_try_catch_finally_result();
-            Local_Variable_test_try_catch_finally_result();
-            Member_test_prop();
-            Member_test_field();
-            Member_test_block_result_should_detect_non_block_variable();
-            Member_test_block_result();
-            Member_test_try_catch_finally_result();
-            Array_index_assign_body_less();
-            Array_index_assign_ref_type_body_less();
-            Array_index_assign_value_type_block();
-            Array_index_assign_ref_type_block();
-            Array_multi_dimensional_index_assign_ref_type_block();
-            Array_index_assign_custom_indexer();
-            Array_index_assign_custom_indexer_with_get();
-            return 17;
+            Array_multi_dimensional_index_assign_value_type_block(t);
+            Can_assign_to_parameter(t);
+            Can_assign_to_parameter_in_nested_lambda(t);
+            Parameter_test_try_catch_finally_result(t);
+            Local_Variable_test_try_catch_finally_result(t);
+            Member_test_prop(t);
+            Member_test_field(t);
+            Member_test_block_result_should_detect_non_block_variable(t);
+            Member_test_block_result(t);
+            Member_test_try_catch_finally_result(t);
+            Array_index_assign_body_less(t);
+            Array_index_assign_ref_type_body_less(t);
+            Array_index_assign_value_type_block(t);
+            Array_index_assign_ref_type_block(t);
+            Array_multi_dimensional_index_assign_ref_type_block(t);
+            Array_index_assign_custom_indexer(t);
+            Array_index_assign_custom_indexer_with_get(t);
         }
 
 
-        public void Can_assign_to_parameter()
+        public void Can_assign_to_parameter(TestContext t)
         {
             var sParamExpr = Parameter(typeof(string), "s");
             var expr = Lambda<Func<string, string>>(
@@ -51,7 +50,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_assign_to_parameter_in_nested_lambda()
+        public void Can_assign_to_parameter_in_nested_lambda(TestContext t)
         {
             // s => () => s = "aaa" 
             var sParamExpr = Parameter(typeof(string), "s");
@@ -76,7 +75,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Parameter_test_try_catch_finally_result()
+        public void Parameter_test_try_catch_finally_result(TestContext t)
         {
             var tryCatchParameter = Variable(typeof(TryCatchTest));
 
@@ -118,7 +117,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Local_Variable_test_try_catch_finally_result()
+        public void Local_Variable_test_try_catch_finally_result(TestContext t)
         {
             var tryCatchVar = Variable(typeof(TryCatchTest));
 
@@ -142,7 +141,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Member_test_prop()
+        public void Member_test_prop(TestContext t)
         {
             var a = new Test();
             var expr = Lambda<Func<int>>(
@@ -156,7 +155,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Member_test_field()
+        public void Member_test_field(TestContext t)
         {
             var a = new Test();
             var expr = Lambda<Func<int>>(
@@ -171,7 +170,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Member_test_block_result_should_detect_non_block_variable()
+        public void Member_test_block_result_should_detect_non_block_variable(TestContext t)
         {
             var testVar = Variable(typeof(Test));
             var intVar = Variable(typeof(int));
@@ -198,7 +197,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Member_test_block_result()
+        public void Member_test_block_result(TestContext t)
         {
             var testVar = Variable(typeof(Test));
             var intVar = Variable(typeof(int));
@@ -226,7 +225,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Member_test_try_catch_finally_result()
+        public void Member_test_try_catch_finally_result(TestContext t)
         {
             var tryCatchVar = Variable(typeof(TryCatchTest));
             var tryCatchNestedVar = Variable(typeof(TryCatchNestedTest));
@@ -297,7 +296,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_body_less()
+        public void Array_index_assign_body_less(TestContext t)
         {
             var expr = Lambda<Func<int>>(
                 Assign(ArrayAccess(NewArrayInit(typeof(int), Constant(0), Constant(0)), Constant(1)),
@@ -310,7 +309,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_ref_type_body_less()
+        public void Array_index_assign_ref_type_body_less(TestContext t)
         {
             var a = new object();
             var expr = Lambda<Func<object>>(
@@ -324,7 +323,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_value_type_block()
+        public void Array_index_assign_value_type_block(TestContext t)
         {
             var variable = Variable(typeof(int[]));
             var arr = NewArrayInit(typeof(int), Constant(0), Constant(0));
@@ -341,7 +340,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_ref_type_block()
+        public void Array_index_assign_ref_type_block(TestContext t)
         {
             var a = new object();
             var variable = Variable(typeof(object[]));
@@ -358,7 +357,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(a, f());
         }
 
-        public void Array_multi_dimensional_index_assign_value_type_block()
+        public void Array_multi_dimensional_index_assign_value_type_block(TestContext t)
         {
             var variable = Variable(typeof(int[,]));
             var arr = NewArrayBounds(typeof(int), Constant(2), Constant(1)); // new int[2,1]
@@ -393,7 +392,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_multi_dimensional_index_assign_ref_type_block()
+        public void Array_multi_dimensional_index_assign_ref_type_block(TestContext t)
         {
             var a = new object();
             var variable = Variable(typeof(object[,]));
@@ -412,7 +411,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_custom_indexer()
+        public void Array_index_assign_custom_indexer(TestContext t)
         {
             var a = new IndexTest();
             var variable = Variable(typeof(IndexTest));
@@ -429,7 +428,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Array_index_assign_custom_indexer_with_get()
+        public void Array_index_assign_custom_indexer_with_get(TestContext t)
         {
             var a = new IndexTest();
             var variable = Variable(typeof(IndexTest));

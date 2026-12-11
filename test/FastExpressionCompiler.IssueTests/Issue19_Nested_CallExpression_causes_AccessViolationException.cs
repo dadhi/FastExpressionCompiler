@@ -13,16 +13,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue19_Nested_CallExpression_causes_AccessViolationException : ITest
+    public class Issue19_Nested_CallExpression_causes_AccessViolationException : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            TestString();
-            return 1;
+            TestString(t);
         }
 
 
-        public void TestString()
+        public void TestString(TestContext t)
         {
             var param = Parameter(typeof(Test), "x");
             var predicate = Lambda<Func<Test, Test>>(

@@ -9,15 +9,14 @@ using Microsoft.Extensions.Internal;
 namespace FastExpressionCompiler.IssueTests
 {
 
-    public class Issue72_Try_CompileFast_for_MS_Extensions_ObjectMethodExecutor : ITest
+    public class Issue72_Try_CompileFast_for_MS_Extensions_ObjectMethodExecutor : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            ObjectToStructConversionAndBackShouldWork();
-            FastCompiledOK();
-            AsyncExecutor_CompiledFast_ExecuteAsync_WithAwait().GetAwaiter().GetResult();
-            AsyncExecutor_CompiledFast_ExecuteAsync_WithoutAwait();
-            return 4;
+            ObjectToStructConversionAndBackShouldWork(t);
+            FastCompiledOK(t);
+            AsyncExecutor_CompiledFast_ExecuteAsync_WithAwait(t).GetAwaiter().GetResult();
+            AsyncExecutor_CompiledFast_ExecuteAsync_WithoutAwait(t);
         }
 
         public async Task Foo(int a, int b) => await Task.Delay(1);
@@ -40,7 +39,7 @@ namespace FastExpressionCompiler.IssueTests
         private static readonly object[] _parameters = { 1, 2 };
 
 
-        public void ObjectToStructConversionAndBackShouldWork()
+        public void ObjectToStructConversionAndBackShouldWork(TestContext t)
         {
             //(object awaiter) => (object)((TaskAwaiter<int>)awaiter).GetResult();
 
@@ -64,7 +63,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FastCompiledOK()
+        public void FastCompiledOK(TestContext t)
         {
             var executor = ObjectMethodExecutorCompiledFast.Create(_t.GetMethod(TestMethodName), _ti);
             Asserts.IsNotNull(executor);
@@ -84,13 +83,13 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public async Task AsyncExecutor_CompiledFast_ExecuteAsync_WithAwait()
+        public async Task AsyncExecutor_CompiledFast_ExecuteAsync_WithAwait(TestContext t)
         {
             await _execCompiledFast.ExecuteAsync(this, _parameters);
         }
 
 
-        public void AsyncExecutor_CompiledFast_ExecuteAsync_WithoutAwait()
+        public void AsyncExecutor_CompiledFast_ExecuteAsync_WithoutAwait(TestContext t)
         {
             _execCompiledFast.ExecuteAsync(this, _parameters);
         }

@@ -12,17 +12,16 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue102_Label_and_Goto_Expression : ITest
+    public class Issue102_Label_and_Goto_Expression : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            BlockWithGotoIsSupported();
-            UnknownLabelShouldThrow();
-            return 2;
+            BlockWithGotoIsSupported(t);
+            UnknownLabelShouldThrow(t);
         }
 
 
-        public void BlockWithGotoIsSupported()
+        public void BlockWithGotoIsSupported(TestContext t)
         {
             var returnTarget = Label("aaa");
 
@@ -46,7 +45,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void UnknownLabelShouldThrow()
+        public void UnknownLabelShouldThrow(TestContext t)
         {
             var lambda = Lambda(
                 Return(Label(), Constant(1)));

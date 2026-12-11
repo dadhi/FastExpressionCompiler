@@ -9,17 +9,16 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue197_Operation_could_destabilize_the_runtime : ITest
+    public class Issue197_Operation_could_destabilize_the_runtime : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            Test2();
-            return 2;
+            Test(t);
+            Test2(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             /*
             src =>
@@ -60,7 +59,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test2()
+        public void Test2(TestContext t)
         {
             /*
             src =>

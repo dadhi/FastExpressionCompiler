@@ -4,16 +4,15 @@
 namespace FastExpressionCompiler.LightExpression.IssueTests
 {
 
-    public class Issue231_ExpressionNew_does_not_work_with_struct : ITest
+    public class Issue231_ExpressionNew_does_not_work_with_struct : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            return 1;
+            Test(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             var newExample = Expression.New(typeof(Example));
 

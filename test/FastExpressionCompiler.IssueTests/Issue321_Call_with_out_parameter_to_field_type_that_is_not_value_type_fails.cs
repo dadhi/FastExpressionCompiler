@@ -9,12 +9,11 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue321_Call_with_out_parameter_to_field_type_that_is_not_value_type_fails : ITest
+    public class Issue321_Call_with_out_parameter_to_field_type_that_is_not_value_type_fails : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_outparameter();
-            return 1;
+            Test_outparameter(t);
         }
 
         class TestPOD
@@ -27,7 +26,7 @@ namespace FastExpressionCompiler.IssueTests
         static private void TestIntOutMethod(int input, out int output) => output = input;
 
 
-        public void Test_outparameter()
+        public void Test_outparameter(TestContext t)
         {
             var stringMethod = GetType().GetMethod("TestStringOutMethod", bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)!;
             var intMethod = GetType().GetMethod("TestIntOutMethod", bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)!;

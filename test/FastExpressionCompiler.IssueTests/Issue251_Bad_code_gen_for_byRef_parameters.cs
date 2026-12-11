@@ -10,15 +10,14 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue251_Bad_code_gen_for_byRef_parameters : ITest
+    public class Issue251_Bad_code_gen_for_byRef_parameters : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_1();
-            return 1;
+            Test_1(t);
         }
 
-        public void Test_1()
+        public void Test_1(TestContext t)
         {
             var leftParameterExpr = Parameter(typeof(double).MakeByRefType(), "leftValue");
             var rightParameterExpr = Parameter(typeof(double).MakeByRefType(), "rightValue");

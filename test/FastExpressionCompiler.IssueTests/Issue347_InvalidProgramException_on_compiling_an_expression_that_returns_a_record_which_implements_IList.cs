@@ -17,20 +17,19 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue347_InvalidProgramException_on_compiling_an_expression_that_returns_a_record_which_implements_IList : ITest
+    public class Issue347_InvalidProgramException_on_compiling_an_expression_that_returns_a_record_which_implements_IList : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Issue478_Test_diagnostics();
-            Test_struct_parameter_in_closure_of_the_nested_lambda();
-            Test_passing_struct_item_in_object_array_parameter();
-            Test_nullable_param_in_closure_of_the_nested_lambda();
-            Test_nullable_of_struct_and_struct_field_in_the_nested_lambda();
-            Test_original();
-            return 6;
+            Issue478_Test_diagnostics(t);
+            Test_struct_parameter_in_closure_of_the_nested_lambda(t);
+            Test_passing_struct_item_in_object_array_parameter(t);
+            Test_nullable_param_in_closure_of_the_nested_lambda(t);
+            Test_nullable_of_struct_and_struct_field_in_the_nested_lambda(t);
+            Test_original(t);
         }
 
-        public void Issue478_Test_diagnostics()
+        public void Issue478_Test_diagnostics(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int, Func<int>>> expr = n => () => n + 1;
             var e = expr.FromSysExpression();
@@ -44,7 +43,7 @@ namespace FastExpressionCompiler.IssueTests
             d.PrintIL();
         }
 
-        public void Test_passing_struct_item_in_object_array_parameter()
+        public void Test_passing_struct_item_in_object_array_parameter(TestContext t)
         {
             var incMethod = GetType().GetMethod(nameof(Inc), BindingFlags.Public | BindingFlags.Static);
             var propValue = typeof(NotifyModel).GetProperty(nameof(NotifyModel.Number1));
@@ -75,7 +74,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(42, y);
         }
 
-        public void Test_struct_parameter_in_closure_of_the_nested_lambda()
+        public void Test_struct_parameter_in_closure_of_the_nested_lambda(TestContext t)
         {
             var incMethod = GetType().GetMethod(nameof(Inc), BindingFlags.Public | BindingFlags.Static);
             var propValue = typeof(NotifyModel).GetProperty(nameof(NotifyModel.Number1));
@@ -117,7 +116,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(43, y);
         }
 
-        public void Test_nullable_param_in_closure_of_the_nested_lambda()
+        public void Test_nullable_param_in_closure_of_the_nested_lambda(TestContext t)
         {
             var incMethod = GetType().GetMethod(nameof(Inc), BindingFlags.Public | BindingFlags.Static);
             var propValue = typeof(int?).GetProperty(nameof(Nullable<int>.Value));
@@ -146,7 +145,7 @@ namespace FastExpressionCompiler.IssueTests
 
         public static int Inc(Func<int> f) => f() + 1;
 
-        public void Test_nullable_of_struct_and_struct_field_in_the_nested_lambda()
+        public void Test_nullable_of_struct_and_struct_field_in_the_nested_lambda(TestContext t)
         {
             var incMethod = GetType().GetMethod(nameof(Inc), BindingFlags.Public | BindingFlags.Static);
             var propValue = typeof(NotifyContainer?).GetProperty(nameof(Nullable<NotifyContainer>.Value));
@@ -187,7 +186,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(43, y);
         }
 
-        public void Test_original()
+        public void Test_original(TestContext t)
         {
             // Expression<Func<NotifyContainer?, IReadOnlyListRecord<NotifyModel>>> e =
             //     x => x.Value.collectionA.Where(i => i.Number1 % 2 == 0 || x.Value.model.Number2 == 0).ToReadOnlyRecord();

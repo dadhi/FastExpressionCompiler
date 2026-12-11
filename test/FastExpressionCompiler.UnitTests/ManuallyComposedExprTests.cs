@@ -13,17 +13,16 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ManuallyComposedExprTests : ITest
+    public class ManuallyComposedExprTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Should_compile_manually_composed_expr();
-            Should_compile_manually_composed_expr_with_parameters();
-            return 2;
+            Should_compile_manually_composed_expr(t);
+            Should_compile_manually_composed_expr_with_parameters(t);
         }
 
 
-        public void Should_compile_manually_composed_expr()
+        public void Should_compile_manually_composed_expr(TestContext t)
         {
             var manualExpr = ComposeManualExpr();
 
@@ -44,7 +43,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Should_compile_manually_composed_expr_with_parameters()
+        public void Should_compile_manually_composed_expr_with_parameters(TestContext t)
         {
             var manualExpr = ComposeManualExprWithParams();
 

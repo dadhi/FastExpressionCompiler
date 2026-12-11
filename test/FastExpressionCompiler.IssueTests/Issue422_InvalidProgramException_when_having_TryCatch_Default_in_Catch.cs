@@ -10,18 +10,17 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue422_InvalidProgramException_when_having_TryCatch_Default_in_Catch : ITest
+public class Issue422_InvalidProgramException_when_having_TryCatch_Default_in_Catch : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case_but_comparing_with_non_null_left_operand();
-        Original_case();
-        Original_case_but_comparing_with_nullable_left_operand();
-        Change_comparison_operators_order_as_expected();
-        return 4;
+        Original_case_but_comparing_with_non_null_left_operand(t);
+        Original_case(t);
+        Original_case_but_comparing_with_nullable_left_operand(t);
+        Change_comparison_operators_order_as_expected(t);
     }
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var pEntity = Parameter(typeof(Tuple<object>));
         var lastInstanceAccessor = PropertyOrField(pEntity, "Item1");
@@ -72,7 +71,7 @@ public class Issue422_InvalidProgramException_when_having_TryCatch_Default_in_Ca
         Asserts.IsTrue(ff(null));
     }
 
-    public void Original_case_but_comparing_with_non_null_left_operand()
+    public void Original_case_but_comparing_with_non_null_left_operand(TestContext t)
     {
         var pEntity = Parameter(typeof(Tuple<object>));
         var lastInstanceAccessor = PropertyOrField(pEntity, "Item1");
@@ -93,7 +92,7 @@ public class Issue422_InvalidProgramException_when_having_TryCatch_Default_in_Ca
         Asserts.IsFalse(ff(null));
     }
 
-    public void Original_case_but_comparing_with_nullable_left_operand()
+    public void Original_case_but_comparing_with_nullable_left_operand(TestContext t)
     {
         var pEntity = Parameter(typeof(Tuple<DateTime?>));
         var lastInstanceAccessor = PropertyOrField(pEntity, "Item1");
@@ -115,7 +114,7 @@ public class Issue422_InvalidProgramException_when_having_TryCatch_Default_in_Ca
     }
 
 
-    public void Change_comparison_operators_order_as_expected()
+    public void Change_comparison_operators_order_as_expected(TestContext t)
     {
         var pEntity = Parameter(typeof(Tuple<object>));
         var lastInstanceAccessor = PropertyOrField(pEntity, "Item1");

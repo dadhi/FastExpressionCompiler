@@ -17,21 +17,20 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue353_NullReferenceException_when_calling_CompileFast_results : ITest
+    public class Issue353_NullReferenceException_when_calling_CompileFast_results : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            Test1_simplified();
-            Test1_isolated_assign_int_to_the_array_of_objects_and_use_for_addition();
-            Test1_closure_over_array_and_changing_its_element();
-            Test1_manual_closure();
-            Test2_original_issue_case();
-            return 6;
+            Test1(t);
+            Test1_simplified(t);
+            Test1_isolated_assign_int_to_the_array_of_objects_and_use_for_addition(t);
+            Test1_closure_over_array_and_changing_its_element(t);
+            Test1_manual_closure(t);
+            Test2_original_issue_case(t);
         }
 
 
-        public void Test1_isolated_assign_int_to_the_array_of_objects_and_use_for_addition()
+        public void Test1_isolated_assign_int_to_the_array_of_objects_and_use_for_addition(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var a = Parameter(typeof(object[]), "a");
@@ -70,7 +69,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1_closure_over_array_and_changing_its_element()
+        public void Test1_closure_over_array_and_changing_its_element(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var i = Parameter(typeof(int), "i");
@@ -118,7 +117,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1_manual_closure()
+        public void Test1_manual_closure(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var i = Parameter(typeof(int), "i");
@@ -169,7 +168,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1_simplified()
+        public void Test1_simplified(TestContext t)
         {
             var sumFunc = Parameter(typeof(Func<int, int>), "sumFunc");
             var i = Parameter(typeof(int), "i");
@@ -215,7 +214,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var sumFunc = Parameter(typeof(Func<int, int>), "sumFunc");
             var i = Parameter(typeof(int), "i");
@@ -279,7 +278,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test2_original_issue_case()
+        public void Test2_original_issue_case(TestContext t)
         {
             var sumFunc = Parameter(typeof(Func<int, int>), "sumFunc");
             var i = Parameter(typeof(int), "i");

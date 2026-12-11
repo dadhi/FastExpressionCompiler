@@ -18,61 +18,60 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue352_xxxAssign_does_not_work_with_MemberAccess : ITest
+    public class Issue352_xxxAssign_does_not_work_with_MemberAccess : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Check_ArrayAccess_Add();
-            Check_ArrayAccess_AddAssign_PlusOne();
-            Check_Val_IndexerAccess_Assign_InAction();
-            Check_Val_Ref_IndexerAccess_AddAssign_PlusOne_InAction();
-            Check_Val_IndexerAccess_AddAssign_PlusOne_InAction();
-            Check_Val_Ref_IndexerAccess_Assign_InAction();
-            Check_ArrayAccess_Assign_ParameterByRef_InAction();
+            Check_ArrayAccess_Add(t);
+            Check_ArrayAccess_AddAssign_PlusOne(t);
+            Check_Val_IndexerAccess_Assign_InAction(t);
+            Check_Val_Ref_IndexerAccess_AddAssign_PlusOne_InAction(t);
+            Check_Val_IndexerAccess_AddAssign_PlusOne_InAction(t);
+            Check_Val_Ref_IndexerAccess_Assign_InAction(t);
+            Check_ArrayAccess_Assign_ParameterByRef_InAction(t);
 
-            Check_MultiArrayAccess_AddAssign_PlusOne();
-            Check_IndexerAccess_AddAssign_PlusOne_InAction();
-            Check_ArrayAccess_AddAssign_NullablePlusNullable();
-            Check_Ref_ArrayAccess_AddAssign_PlusOne();
-            Check_Val_Ref_NoIndexer_AddAssign_PlusOne();
+            Check_MultiArrayAccess_AddAssign_PlusOne(t);
+            Check_IndexerAccess_AddAssign_PlusOne_InAction(t);
+            Check_ArrayAccess_AddAssign_NullablePlusNullable(t);
+            Check_Ref_ArrayAccess_AddAssign_PlusOne(t);
+            Check_Val_Ref_NoIndexer_AddAssign_PlusOne(t);
 
-            Check_ArrayAccess_PreIncrement();
-            Check_ArrayAccess_AddAssign_InAction();
-            Check_ArrayAccess_AddAssign_ReturnResultInFunction();
+            Check_ArrayAccess_PreIncrement(t);
+            Check_ArrayAccess_AddAssign_InAction(t);
+            Check_ArrayAccess_AddAssign_ReturnResultInFunction(t);
 
-            Check_MultiArrayAccess_Assign_InAction();
-            Check_IndexerAccess_Assign_InAction();
-            Check_ArrayAccess_Assign_InAction();
+            Check_MultiArrayAccess_Assign_InAction(t);
+            Check_IndexerAccess_Assign_InAction(t);
+            Check_ArrayAccess_Assign_InAction(t);
 
-            Check_MemberAccess_AddAssign_ToNewExpression();
-            Check_MemberAccess_AddAssign_StaticMember();
-            Check_MemberAccess_AddAssign_StaticProp();
-            Check_MemberAccess_AddAssign();
-            Check_MemberAccess_PlusOneAssign();
-            Check_MemberAccess_AddAssign_NullablePlusNullable();
-            Check_MemberAccess_AddAssign_NullablePlusNullable_Prop();
+            Check_MemberAccess_AddAssign_ToNewExpression(t);
+            Check_MemberAccess_AddAssign_StaticMember(t);
+            Check_MemberAccess_AddAssign_StaticProp(t);
+            Check_MemberAccess_AddAssign(t);
+            Check_MemberAccess_PlusOneAssign(t);
+            Check_MemberAccess_AddAssign_NullablePlusNullable(t);
+            Check_MemberAccess_AddAssign_NullablePlusNullable_Prop(t);
 
-            Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable_Prop();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_Prop();
-            Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Returning();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Returning();
-            Check_Ref_ValueType_MemberAccess_PreIncrementAssign();
-            Check_MemberAccess_PreIncrementAssign();
-            Check_MemberAccess_PreIncrementAssign_Returning();
-            Check_MemberAccess_PostIncrementAssign_Returning();
-            Check_MemberAccess_PreDecrementAssign_ToNewExpression();
-            Check_MemberAccess_PreIncrementAssign_Nullable();
-            Check_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable();
-            Check_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable();
+            Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable_Prop(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_Prop(t);
+            Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Returning(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Returning(t);
+            Check_Ref_ValueType_MemberAccess_PreIncrementAssign(t);
+            Check_MemberAccess_PreIncrementAssign(t);
+            Check_MemberAccess_PreIncrementAssign_Returning(t);
+            Check_MemberAccess_PostIncrementAssign_Returning(t);
+            Check_MemberAccess_PreDecrementAssign_ToNewExpression(t);
+            Check_MemberAccess_PreIncrementAssign_Nullable(t);
+            Check_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable(t);
+            Check_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable(t);
 
-            return 40;
         }
 
 
-        public void Check_ArrayAccess_Assign_InAction()
+        public void Check_ArrayAccess_Assign_InAction(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Action<int[]>>(
@@ -111,7 +110,7 @@ namespace FastExpressionCompiler.IssueTests
         public delegate void ArrAndRefParam(int[] a, ref int b);
 
 
-        public void Check_ArrayAccess_Assign_ParameterByRef_InAction()
+        public void Check_ArrayAccess_Assign_ParameterByRef_InAction(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var b = Parameter(typeof(int).MakeByRefType(), "b");
@@ -153,7 +152,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MultiArrayAccess_Assign_InAction()
+        public void Check_MultiArrayAccess_Assign_InAction(TestContext t)
         {
             var a = Parameter(typeof(int[,]), "a");
             var e = Lambda<Action<int[,]>>(
@@ -237,7 +236,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_IndexerAccess_Assign_InAction()
+        public void Check_IndexerAccess_Assign_InAction(TestContext t)
         {
             var a = Parameter(typeof(Arr), "a");
             var e = Lambda<Action<Arr>>(
@@ -277,7 +276,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Val_IndexerAccess_Assign_InAction()
+        public void Check_Val_IndexerAccess_Assign_InAction(TestContext t)
         {
             var a = Parameter(typeof(ArrVal), "a");
             var e = Lambda<Action<ArrVal>>(
@@ -317,7 +316,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate void RefArrVal(ref ArrVal a);
 
 
-        public void Check_Val_Ref_IndexerAccess_Assign_InAction()
+        public void Check_Val_Ref_IndexerAccess_Assign_InAction(TestContext t)
         {
             var a = Parameter(typeof(ArrVal).MakeByRefType(), "a");
             var e = Lambda<RefArrVal>(
@@ -355,7 +354,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_IndexerAccess_AddAssign_PlusOne_InAction()
+        public void Check_IndexerAccess_AddAssign_PlusOne_InAction(TestContext t)
         {
             var a = Parameter(typeof(Arr), "a");
             var e = Lambda<Action<Arr>>(
@@ -387,7 +386,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_AddAssign_InAction()
+        public void Check_ArrayAccess_AddAssign_InAction(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Action<int[]>>(
@@ -418,7 +417,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_AddAssign_ReturnResultInFunction()
+        public void Check_ArrayAccess_AddAssign_ReturnResultInFunction(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Func<int[], int>>(
@@ -455,7 +454,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_PreIncrement()
+        public void Check_ArrayAccess_PreIncrement(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Action<int[]>>(
@@ -487,7 +486,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_AddAssign_PlusOne()
+        public void Check_ArrayAccess_AddAssign_PlusOne(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Action<int[]>>(
@@ -519,7 +518,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MultiArrayAccess_AddAssign_PlusOne()
+        public void Check_MultiArrayAccess_AddAssign_PlusOne(TestContext t)
         {
             var a = Parameter(typeof(int[,]), "a");
             var e = Lambda<Action<int[,]>>(
@@ -553,7 +552,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate void RefArr(ref int[] a);
 
 
-        public void Check_Ref_ArrayAccess_AddAssign_PlusOne()
+        public void Check_Ref_ArrayAccess_AddAssign_PlusOne(TestContext t)
         {
             var a = Parameter(typeof(int[]).MakeByRefType(), "a");
             var e = Lambda<RefArr>(
@@ -601,7 +600,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Val_IndexerAccess_AddAssign_PlusOne_InAction()
+        public void Check_Val_IndexerAccess_AddAssign_PlusOne_InAction(TestContext t)
         {
             var a = Parameter(typeof(ArrVal), "a");
             var e = Lambda<Action<ArrVal>>(
@@ -650,7 +649,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Val_Ref_IndexerAccess_AddAssign_PlusOne_InAction()
+        public void Check_Val_Ref_IndexerAccess_AddAssign_PlusOne_InAction(TestContext t)
         {
             var a = Parameter(typeof(ArrVal).MakeByRefType(), "a");
             var e = Lambda<RefArrVal>(
@@ -701,7 +700,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate void RefArrValNoIndexer(ref ArrValNoIndexer a);
 
 
-        public void Check_Val_Ref_NoIndexer_AddAssign_PlusOne()
+        public void Check_Val_Ref_NoIndexer_AddAssign_PlusOne(TestContext t)
         {
             var a = Parameter(typeof(ArrValNoIndexer).MakeByRefType(), "a");
             var e = Lambda<RefArrValNoIndexer>(
@@ -787,7 +786,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_Add()
+        public void Check_ArrayAccess_Add(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var e = Lambda<Action<int[]>>(
@@ -856,7 +855,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign_StaticMember()
+        public void Check_MemberAccess_AddAssign_StaticMember(TestContext t)
         {
             var bField = typeof(Box).GetField(nameof(Box.StaticField));
             var e = Lambda<Action>(
@@ -894,7 +893,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign_StaticProp()
+        public void Check_MemberAccess_AddAssign_StaticProp(TestContext t)
         {
             var bField = typeof(Box).GetProperty(nameof(Box.StaticProp));
             var e = Lambda<Action>(
@@ -932,7 +931,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign()
+        public void Check_MemberAccess_AddAssign(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.Field));
@@ -974,7 +973,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign_NullablePlusNullable()
+        public void Check_MemberAccess_AddAssign_NullablePlusNullable(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.NullableField));
@@ -1020,7 +1019,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_ArrayAccess_AddAssign_NullablePlusNullable()
+        public void Check_ArrayAccess_AddAssign_NullablePlusNullable(TestContext t)
         {
             var a = Parameter(typeof(int?[]), "a");
             var e = Lambda<Action<int?[]>>(
@@ -1087,7 +1086,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign_NullablePlusNullable_Prop()
+        public void Check_MemberAccess_AddAssign_NullablePlusNullable_Prop(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bProp = typeof(Box).GetProperty(nameof(Box.NullableProp));
@@ -1133,7 +1132,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_AddAssign_ToNewExpression()
+        public void Check_MemberAccess_AddAssign_ToNewExpression(TestContext t)
         {
             Box.CtorCalls = 0;
             var bCtor = typeof(Box).GetConstructor(new[] { typeof(int) });
@@ -1170,7 +1169,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PreIncrementAssign()
+        public void Check_MemberAccess_PreIncrementAssign(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.Field));
@@ -1223,7 +1222,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PlusOneAssign()
+        public void Check_MemberAccess_PlusOneAssign(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.Field));
@@ -1265,7 +1264,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PreIncrementAssign_Returning()
+        public void Check_MemberAccess_PreIncrementAssign_Returning(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.Field));
@@ -1302,7 +1301,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PostIncrementAssign_Returning()
+        public void Check_MemberAccess_PostIncrementAssign_Returning(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.Field));
@@ -1342,7 +1341,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate void RefVal(ref Val v);
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.Field));
@@ -1388,7 +1387,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.NullableField));
@@ -1435,7 +1434,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_Prop()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_Prop(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vProp = typeof(Val).GetProperty(nameof(Val.NullableProp));
@@ -1484,7 +1483,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate int? RefValReturningNullable(ref Val v);
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.NullableField));
@@ -1536,7 +1535,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable_Prop()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable_Prop(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vProp = typeof(Val).GetProperty(nameof(Val.NullableProp));
@@ -1588,7 +1587,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable()
+        public void Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.NullableField));
@@ -1642,7 +1641,7 @@ namespace FastExpressionCompiler.IssueTests
         delegate int RefValReturning(ref Val v);
 
 
-        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Returning()
+        public void Check_Ref_ValueType_MemberAccess_PreIncrementAssign_Returning(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.Field));
@@ -1692,7 +1691,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Returning()
+        public void Check_Ref_ValueType_MemberAccess_PostIncrementAssign_Returning(TestContext t)
         {
             var v = Parameter(typeof(Val).MakeByRefType(), "v");
             var vField = typeof(Val).GetField(nameof(Val.Field));
@@ -1742,7 +1741,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PreIncrementAssign_Nullable()
+        public void Check_MemberAccess_PreIncrementAssign_Nullable(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.NullableField));
@@ -1789,7 +1788,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable()
+        public void Check_MemberAccess_PreIncrementAssign_Nullable_ReturningNullable(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.NullableField));
@@ -1842,7 +1841,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable()
+        public void Check_MemberAccess_PostIncrementAssign_Nullable_ReturningNullable(TestContext t)
         {
             var b = Parameter(typeof(Box), "b");
             var bField = typeof(Box).GetField(nameof(Box.NullableField));
@@ -1890,7 +1889,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Check_MemberAccess_PreDecrementAssign_ToNewExpression()
+        public void Check_MemberAccess_PreDecrementAssign_ToNewExpression(TestContext t)
         {
             Box.CtorCalls = 0; // assuming that the tests are not running in parallel
             var bCtor = typeof(Box).GetConstructor(new[] { typeof(int) });

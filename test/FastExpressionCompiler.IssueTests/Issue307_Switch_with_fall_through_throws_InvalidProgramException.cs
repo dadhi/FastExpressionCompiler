@@ -9,16 +9,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue307_Switch_with_fall_through_throws_InvalidProgramException : ITest
+    public class Issue307_Switch_with_fall_through_throws_InvalidProgramException : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var param = Parameter(typeof(int), "p");
             var label = Label(typeof(string));

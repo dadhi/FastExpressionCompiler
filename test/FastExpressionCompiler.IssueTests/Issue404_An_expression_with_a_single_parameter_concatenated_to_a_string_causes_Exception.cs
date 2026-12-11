@@ -13,16 +13,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue404_String_plus_parameter_causes_Exception_in_target_invocation : ITest
+    public class Issue404_String_plus_parameter_causes_Exception_in_target_invocation : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var param = Parameter(typeof(double));
             Expression sumExpr = Call(

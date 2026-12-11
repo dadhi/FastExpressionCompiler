@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFrameworks Condition="'$(DevMode)' != 'true'">net8.0;net10.0</TargetFrameworks>
+        <TargetFrameworks Condition="'$(DevMode)' == 'true'">net10.0</TargetFrameworks>
+
+        <DefineConstants>$(DefineConstants);FLAT_EXPRESSION</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\FastExpressionCompiler.UnitTests\TestCompile.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\IntAddCompileTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CallTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArithmeticOperationsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\UnaryExpressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\DefaultTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CoalesceTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\TypeBinaryExpressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\EqualityOperatorsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ConditionalOperatorsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\GotoTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\LoopTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArithmeticExceptionOperandsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArrayBoundsExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArrayIndexExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ArrayInitializerExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\AssignmentNullCheckTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\BlockVariableBindingRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\BoxedCaptureRefTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CatchEntryStackTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CheckedFloatingArithmeticRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CompoundAssignmentExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\CompoundIndexExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\DelegateExceptionArgumentsTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ExceptionRegionValidationRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ExcessiveArityRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\FrameworkFilterRejectionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\IndexerExceptionSpillRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\IndexerReadExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\InlinedRethrowBoundaryRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\IntegerSwitchDispatchRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\LiftedOperandEvaluationRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\LocalReturnTargetTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\MethodBasedNotRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\MultidimensionalGetStorageRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\MultiRankArrayReceiverRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\NestedCompoundExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\NestedStructFieldAddressRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\NonVectorArrayRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\NullableCompoundWritebackTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\OperandValueContextRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ReadonlyRefFieldRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ReadonlyValueReceiverRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RefAssignmentExceptionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RefCopybackReceiverReviewTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RefCopybackRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ReferenceInstanceCallRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\ReturnPatternScopeTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RuntimeExpressionInvokeTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RuntimeSwitchCaseRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\RuntimeSwitchExceptionRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\StaticFieldAddressRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\TryResultValueRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\UnaryParameterAssignmentTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\UnboxStorageRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\UserDefinedLogicalRegressionTests.cs" />
+        <Compile Include="..\FastExpressionCompiler.UnitTests\VoidLabelValueRegressionTests.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\FastExpressionCompiler.FlatExpression\FastExpressionCompiler.FlatExpression.csproj" />
+    </ItemGroup>
+</Project>
