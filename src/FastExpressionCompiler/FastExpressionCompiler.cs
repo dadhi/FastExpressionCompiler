@@ -6278,8 +6278,8 @@ namespace FastExpressionCompiler
                 var exprType = context.TypeOf(expr);
                 var leftType = context.TypeOf(left);
                 var rightType = context.TypeOf(right);
-                var underlyingLeftType = Nullable.GetUnderlyingType(leftType);
-                var underlyingExprType = Nullable.GetUnderlyingType(exprType) ?? exprType;
+                var underlyingLeftType = leftType.GetNullableUnderlyingOrNull();
+                var underlyingExprType = exprType.GetNonNullableOrSelf();
                 var conversion = context.BinaryConversion(expr, right);
                 var hasConversion = !CompilerContext.IsNullLambda(conversion);
 
@@ -6418,8 +6418,8 @@ namespace FastExpressionCompiler
             {
                 if (sourceType == targetType)
                     return true;
-                var uSrc = Nullable.GetUnderlyingType(sourceType);
-                var uDst = Nullable.GetUnderlyingType(targetType);
+                var uSrc = sourceType.GetNullableUnderlyingOrNull();
+                var uDst = targetType.GetNullableUnderlyingOrNull();
                 if (uSrc != null && targetType == uSrc)
                 {
                     EmitStoreAndLoadLocalVariableAddress(il, sourceType);
@@ -7053,7 +7053,7 @@ namespace FastExpressionCompiler
                 var opVar = EmitNullableVarAddressAndHasValue(il, operType);
                 il.Demit(OpCodes.Brfalse, nullLabel);
                 EmitLoadNullableVarAddressAndValueOrDefault(il, opVar, operType);
-                if (!EmitUnaryOperation(il, nodeType, Nullable.GetUnderlyingType(operType), method))
+                if (!EmitUnaryOperation(il, nodeType, operType.GetUnderlyingNullableTypeUnsafe(), method))
                     return false;
                 il.Demit(OpCodes.Newobj, exprType.GetNullableConstructor());
                 il.Demit(OpCodes.Br, doneLabel);
@@ -7086,8 +7086,8 @@ namespace FastExpressionCompiler
                 var isTypeIs = context.NodeTypeOf(expr) == ExpressionType.TypeIs;
                 if (operandType.IsValueType)
                 {
-                    var isNullableOperand = operandType.IsNullable();
-                    var underlyingType = isNullableOperand ? Nullable.GetUnderlyingType(operandType) : operandType;
+                    var underlyingType = operandType.GetNonNullableOrSelf();
+                    var isNullableOperand = underlyingType != operandType;
 
                     // the type of the value is known at the compile time, the empty `Nullable<T>` is the only unknown, it is `null` when boxed
                     var matches = isTypeIs
@@ -7200,8 +7200,8 @@ namespace FastExpressionCompiler
                 var opExpr = context.UnaryOperand(convert);
                 var convertMethod = context.UnaryMethod(convert);
                 var sourceType = context.TypeOf(opExpr);
-                var underlyingNullableSourceType = Nullable.GetUnderlyingType(sourceType);
-                var underlyingNullableTargetType = Nullable.GetUnderlyingType(targetType);
+                var underlyingNullableSourceType = sourceType.GetNullableUnderlyingOrNull();
+                var underlyingNullableTargetType = targetType.GetNullableUnderlyingOrNull();
                 if (convertMethod == null)
                 {
                     // Try fast the special cases which does not require searching for the conversion operators in principle:
@@ -7390,7 +7390,7 @@ namespace FastExpressionCompiler
                     }
                     else if (methodParamType != sourceType) // This is an unlikely case of Target(Source? source), or a polymorphic base type
                     {
-                        if (Nullable.GetUnderlyingType(methodParamType) == sourceType)
+                        if (methodParamType.GetNullableUnderlyingOrNull() == sourceType)
                             il.Demit(OpCodes.Newobj, methodParamType.GetNullableConstructor());
                         // else: methodParamType is a base type/interface of sourceType - the value on the stack is already assignment-compatible, no additional emit needed
                         else Debug.Assert(methodParamType.IsAssignableFrom(sourceType),
@@ -7917,7 +7917,7 @@ namespace FastExpressionCompiler
                     var boundType = context.TypeOf(bound);
                     if (boundType != typeof(int))
                     {
-                        var underlyingType = Nullable.GetUnderlyingType(boundType);
+                        var underlyingType = boundType.GetNullableUnderlyingOrNull();
                         if (underlyingType != null)
                         {
                             // Value unwraps the length and throws for null; the HasValue helper leaves only a Boolean.
@@ -10516,7 +10516,7 @@ namespace FastExpressionCompiler
                 FieldInfo switchNullableUnsafeValueField = null;
                 if (switchValueIsNullable)
                 {
-                    switchNullableUnderlyingValueType = Nullable.GetUnderlyingType(switchValueType);
+                    switchNullableUnderlyingValueType = switchValueType.GetUnderlyingNullableTypeUnsafe();
                     switchNullableHasValueMethod = switchValueType.GetNullableHasValueGetterMethod();
                     switchNullableUnsafeValueField = switchValueType.GetNullableValueUnsafeAkaGetValueOrDefaultMethod();
                 }
@@ -10820,7 +10820,7 @@ namespace FastExpressionCompiler
                     else if (leftIsNullable)
                     {
                         lVarIndex = EmitNullableVarAddressAndValueOrDefault(il, leftType);
-                        leftType = Nullable.GetUnderlyingType(leftType);
+                        leftType = leftType.GetUnderlyingNullableTypeUnsafe();
                     }
                 }
 
@@ -10858,7 +10858,7 @@ namespace FastExpressionCompiler
                     else
                     {
                         EmitLoadNullableVarAddressAndValueOrDefault(il, lVarIndex, leftType);
-                        leftType = Nullable.GetUnderlyingType(leftType);
+                        leftType = leftType.GetUnderlyingNullableTypeUnsafe();
                     }
 
                     if (!rightType.IsNullable())
@@ -10866,7 +10866,7 @@ namespace FastExpressionCompiler
                     else
                     {
                         EmitLoadNullableVarAddressAndValueOrDefault(il, rVarIndex, rightType);
-                        rightType = Nullable.GetUnderlyingType(rightType);
+                        rightType = rightType.GetUnderlyingNullableTypeUnsafe();
                     }
                 }
                 else if (leftIsNull)
@@ -10879,7 +10879,7 @@ namespace FastExpressionCompiler
                 else if (rightType.IsNullable())
                 {
                     rVarIndex = EmitNullableVarAddressAndValueOrDefault(il, rightType);
-                    rightType = Nullable.GetUnderlyingType(rightType);
+                    rightType = rightType.GetUnderlyingNullableTypeUnsafe();
                 }
 
                 if (referenceComparison & isEqualityOp)
@@ -11082,7 +11082,7 @@ namespace FastExpressionCompiler
                     EmitLoadNullableVarAddressAndHasValue(il, leftVar, leftType);
                     il.Demit(OpCodes.Brfalse, noNullableValueLabel);
                     EmitLoadNullableVarAddressAndValueOrDefault(il, leftVar, leftType);
-                    leftValueVar = EmitStoreLocalVariable(il, Nullable.GetUnderlyingType(leftType));
+                    leftValueVar = EmitStoreLocalVariable(il, leftType.GetUnderlyingNullableTypeUnsafe());
                 }
                 else if (!TryEmit(left, il, ref context, flags))
                     return false;
@@ -11131,7 +11131,7 @@ namespace FastExpressionCompiler
                         }
                         il.Demit(OpCodes.Brfalse, noNullableValueLabel);
                         EmitLoadNullableVarAddressAndValueOrDefault(il, rightVar, rightType);
-                        rightValueVar = EmitStoreLocalVariable(il, Nullable.GetUnderlyingType(rightType));
+                        rightValueVar = EmitStoreLocalVariable(il, rightType.GetUnderlyingNullableTypeUnsafe());
                     }
                     else if (cachedRight != -1)
                         rightValueVar = cachedRight;
@@ -11220,7 +11220,7 @@ namespace FastExpressionCompiler
             private static bool IsOperandOfOperatorMethod(Type operandType, Type paramType) =>
                 operandType == paramType ||
                 paramType.IsByRef && operandType == paramType.GetElementType() ||
-                operandType.IsNullable() && Nullable.GetUnderlyingType(operandType) == paramType || // lifted
+                operandType.GetNullableUnderlyingOrNull() == paramType || // lifted
                 !operandType.IsValueType && !paramType.IsByRef && paramType.IsAssignableFrom(operandType);
 
             private static bool TryEmitOperatorMethodFromLocals(out bool canEmitOperatorMethod,
@@ -11241,7 +11241,7 @@ namespace FastExpressionCompiler
                 var isLifted = leftIsNullable && leftType != p0 || rightIsNullable && rightType != p1;
                 var isNullableExpr = exprType.IsNullable();
                 canEmitOperatorMethod = (!isLifted | isNullableExpr)
-                    && (exprType == returnType || isNullableExpr && Nullable.GetUnderlyingType(exprType) == returnType);
+                    && (exprType == returnType || isNullableExpr && exprType.GetUnderlyingNullableTypeUnsafe() == returnType);
                 if (!canEmitOperatorMethod)
                     return false;
 
@@ -11310,7 +11310,7 @@ namespace FastExpressionCompiler
                 var isLifted = leftIsNullable && leftType != p0 || rightIsNullable && rightType != p1;
                 var isNullableExpr = exprType.IsNullable();
                 canEmitOperatorMethod = (!isLifted | isNullableExpr) // the null result of the lifted operator needs the nullable type
-                    && (exprType == returnType || isNullableExpr && Nullable.GetUnderlyingType(exprType) == returnType);
+                    && (exprType == returnType || isNullableExpr && exprType.GetUnderlyingNullableTypeUnsafe() == returnType);
                 if (!canEmitOperatorMethod)
                     return false;
 
@@ -11499,7 +11499,7 @@ namespace FastExpressionCompiler
                 if (!exprType.IsPrimitive)
                 {
                     if (exprType.IsNullable())
-                        exprType = Nullable.GetUnderlyingType(exprType);
+                        exprType = exprType.GetUnderlyingNullableTypeUnsafe();
 
                     if (!exprType.IsPrimitive)
                     {
@@ -11511,8 +11511,8 @@ namespace FastExpressionCompiler
                         if (exprType != typeof(string))
                         {
                             // the nullable operands are already unwrapped to the values here
-                            leftType = Nullable.GetUnderlyingType(leftType) ?? leftType;
-                            rightType = Nullable.GetUnderlyingType(rightType) ?? rightType;
+                            leftType = leftType.GetNonNullableOrSelf();
+                            rightType = rightType.GetNonNullableOrSelf();
                             // Note, that the result operation Type may be different from the operand Type,
                             // e.g. `TimeSpan op_Subtraction(DateTime, DateTime)`, that mean we should look
                             // for the specific method in the operand types, then in the result (expr) type.
@@ -11574,11 +11574,11 @@ namespace FastExpressionCompiler
             {
                 var type = context.TypeOf(leftExpr);
                 var rightType = context.TypeOf(rightExpr);
-                var operandType = isLifted ? Nullable.GetUnderlyingType(type) : type;
+                var operandType = isLifted ? type.GetUnderlyingNullableTypeUnsafe() : type;
                 if (method == null)
                     method = FindBinaryOperandMethod(
                         nodeType == ExpressionType.AndAlso ? "op_BitwiseAnd" : "op_BitwiseOr", operandType, operandType,
-                        Nullable.GetUnderlyingType(rightType) ?? rightType, operandType);
+                        rightType.GetNonNullableOrSelf(), operandType);
                 if (operandType == null || method == null || isLifted && method.ContainsGenericParameters)
                     return false;
                 var testType = isLifted ? method.DeclaringType : type;
@@ -13686,15 +13686,41 @@ namespace FastExpressionCompiler
         [RequiresUnreferencedCode(Trimming.Message)]
         [MethodImpl((MethodImplOptions)256)]
         public static bool IsNullable(this Type type) =>
+#if NET11_0_OR_GREATER
+            type.GetNullableUnderlyingType() != null;
+#else
             (type.IsValueType & type.IsGenericType) && type.GetGenericTypeDefinition() == typeof(Nullable<>);
+#endif
+
+        [MethodImpl((MethodImplOptions)256)]
+        internal static Type GetNullableUnderlyingOrNull(this Type type) =>
+#if NET11_0_OR_GREATER
+            type.GetNullableUnderlyingType() is Type u && !type.IsGenericTypeDefinition ? u : null;
+#else
+            Nullable.GetUnderlyingType(type);
+#endif
 
         [RequiresUnreferencedCode(Trimming.Message)]
         [MethodImpl((MethodImplOptions)256)]
-        public static Type GetUnderlyingNullableTypeUnsafe(this Type type) => type.GetGenericArguments()[0];
+        public static Type GetUnderlyingNullableTypeUnsafe(this Type type) =>
+#if NET11_0_OR_GREATER
+            type.GetNullableUnderlyingType();
+#elif NET8_0_OR_GREATER
+            Nullable.GetUnderlyingType(type);
+#else
+            type.GetGenericArguments()[0];
+#endif
 
         [RequiresUnreferencedCode(Trimming.Message)]
         [MethodImpl((MethodImplOptions)256)]
-        public static Type GetNonNullableOrSelf(this Type type) => type.IsNullable() ? type.GetGenericArguments()[0] : type;
+        public static Type GetNonNullableOrSelf(this Type type) =>
+#if NET11_0_OR_GREATER
+            type.GetNullableUnderlyingType() ?? type;
+#elif NET8_0_OR_GREATER
+            Nullable.GetUnderlyingType(type) ?? type;
+#else
+            type.IsNullable() ? type.GetGenericArguments()[0] : type;
+#endif
 
         [RequiresUnreferencedCode(Trimming.Message)]
         [MethodImpl((MethodImplOptions)256)]
@@ -14153,7 +14179,7 @@ namespace FastExpressionCompiler
         // Returns true if the type's default value is null (reference types, interfaces, and Nullable<T>)
         [MethodImpl((MethodImplOptions)256)]
         internal static bool IsNullDefault(Type type) =>
-            type.IsClass || type.IsInterface || Nullable.GetUnderlyingType(type) != null;
+            type.IsClass || type.IsInterface || type.GetNullableUnderlyingOrNull() != null;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
@@ -15196,13 +15222,15 @@ namespace FastExpressionCompiler
             }
 
             ref var localCount = ref GetMLocalCount(il);
-            if (localCount != 0)
+            var localSig = GetMLocalSignature(il);
+            if (localCount != 0 || GetSigDone(localSig))
             {
                 localCount = 0;
-                var localSig = GetMLocalSignature(il);
-                var sigBytes = GetSigBytes(localSig);
+                // GetSignature(true) trims and hands ownership of m_signature to DynamicResolver,
+                // so allocate a fresh 32-byte buffer to avoid corrupting un-JITted lambdas or overflowing InternalAddRuntimeType.
+                var sigBytes = new byte[32];
                 sigBytes[0] = 0x07; // IMAGE_CEE_CS_CALLCONV_LOCAL_SIG
-                sigBytes[1] = 0x00;
+                GetSigBytes(localSig) = sigBytes;
                 GetSigCurrSig(localSig) = 2;
                 GetSigSizeLoc(localSig) = 1;
                 GetSigArgCount(localSig) = 0;
@@ -18423,7 +18451,7 @@ namespace FastExpressionCompiler
             if (type.IsGenericParameter)
                 return !printGenericTypeArgs ? string.Empty : (printType?.Invoke(type, type.Name) ?? type.Name);
 
-            if (Nullable.GetUnderlyingType(type) is Type nullableElementType && !type.IsGenericTypeDefinition)
+            if (type.GetNullableUnderlyingOrNull() is Type nullableElementType)
             {
                 var result = nullableElementType.ToCode(stripNamespace, printType, printGenericTypeArgs) + "?";
                 return printType?.Invoke(type, result) ?? result;

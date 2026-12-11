@@ -1,0 +1,30 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Solution Items/">
+    <File Path="build.bat" />
+    <File Path="Directory.Build.props" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/FastExpressionCompiler.FlatExpression/FastExpressionCompiler.FlatExpression.csproj" />
+    <Project Path="src/FastExpressionCompiler.LightExpression/FastExpressionCompiler.LightExpression.csproj" />
+    <Project Path="src/FastExpressionCompiler/FastExpressionCompiler.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/FastExpressionCompiler.Benchmarks/FastExpressionCompiler.Benchmarks.csproj" />
+    <Project Path="test/FastExpressionCompiler.DotNetRuntimeTests/FastExpressionCompiler.DotNetRuntimeTests.csproj" />
+    <Project Path="test/FastExpressionCompiler.FlatExpression.UnitTests/FastExpressionCompiler.FlatExpression.UnitTests.csproj" />
+    <Project Path="test/FastExpressionCompiler.IssueTests/FastExpressionCompiler.IssueTests.csproj" />
+    <Project Path="test/FastExpressionCompiler.LightExpression.IssueTests/FastExpressionCompiler.LightExpression.IssueTests.csproj" />
+    <Project Path="test/FastExpressionCompiler.LightExpression.UnitTests/FastExpressionCompiler.LightExpression.UnitTests.csproj" />
+    <Project Path="test/FastExpressionCompiler.TestsRunner.Net472/FastExpressionCompiler.TestsRunner.Net472.csproj" />
+    <Project Path="test/FastExpressionCompiler.TestsRunner/FastExpressionCompiler.TestsRunner.csproj" />
+    <Project Path="test/FastExpressionCompiler.UnitTests/FastExpressionCompiler.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -293,12 +293,13 @@ namespace FastExpressionCompiler.IssueTests
             compiled.PrintIL();
 
             var source = new ValueHolder<float> { Value = 3.14f };
-            Asserts.AreEqual(3.14m, compiled(source).Value);
+            var expected = (decimal)source.Value;
+            Asserts.AreEqual(expected, compiled(source).Value);
 
             var fastCompiled = expr.CompileFast(true);
             fastCompiled.PrintIL();
             var result = fastCompiled(source);
-            Asserts.AreEqual(3.14m, result.Value);
+            Asserts.AreEqual(expected, result.Value);
         }
 
 
@@ -512,7 +513,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsNotNull(floatValueOrDefaultFunc);
 
             var result = floatValueOrDefaultFunc.Invoke(source);
-            Asserts.AreEqual(73.62m, result.Value);
+            Asserts.AreEqual((decimal)source.Value.Value, result.Value);
         }
 
 
