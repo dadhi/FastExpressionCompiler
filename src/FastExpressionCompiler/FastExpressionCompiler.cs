@@ -18191,7 +18191,7 @@ namespace FastExpressionCompiler
         [MethodImpl((MethodImplOptions)256)]
         public static ParameterExpression GetParameter(this IReadOnlyList<PE> source, int index) => source[index];
 
-#if NET8_0_OR_GREATER
+#if NET10_0_OR_GREATER
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetParametersAsSpan")]
         internal static extern ReadOnlySpan<ParameterInfo> GetParametersNoCopy(this MethodBase method);
 #else
