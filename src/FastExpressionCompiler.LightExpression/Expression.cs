@@ -92,27 +92,22 @@ public abstract class Expression
     /// <summary>Converts the LightExpression to the System Expression to enable fallback to the System Compile</summary>
     public SysExpr ToExpression()
     {
-        var exprsConverted = new SmallList<LightAndSysExpr>(Tools.Empty<LightAndSysExpr>());
+        SmallMap8<object, object, RefEq<object>> exprsConverted = default;
         return ToExpression(ref exprsConverted);
     }
 
-    internal SysExpr ToExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal SysExpr ToExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].LightObj, this)) --i;
-        if (i != -1)
-            return (SysExpr)exprsConverted.Items[i].SysExpr;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(this, out var found);
+        if (found)
+            return (SysExpr)existing;
 
         var sysExpr = CreateSysExpression(ref exprsConverted);
-
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.LightObj = this;
-        item.SysExpr = sysExpr;
+        exprsConverted.Map.AddOrGetValueRef(this, out _) = sysExpr;
         return sysExpr;
     }
 
-    // todo: @perf can use the SmallMap instead of the SmallList here?
-    internal abstract SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> convertedExpressions);
+    internal abstract SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> convertedExpressions);
 
     /// <summary>Converts to Expression and outputs its as string</summary>
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
@@ -125,7 +120,7 @@ public abstract class Expression
     /// <summary>Reduces the Expression to simple ones</summary>
     public virtual Expression Reduce() => this;
 
-    internal static SysExpr[] ToExpressions(IReadOnlyList<Expression> exprs, ref SmallList<LightAndSysExpr> exprsConverted)
+    internal static SysExpr[] ToExpressions(IReadOnlyList<Expression> exprs, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (exprs.Count == 0)
             return Tools.Empty<SysExpr>();
@@ -2294,14 +2289,14 @@ public static class FromSysExpressionConverter
     [RequiresUnreferencedCode(Trimming.Message)]
     public static Expression ToLightExpression(this SysExpr sysExpr)
     {
-        SmallList<LightAndSysExpr> exprsConverted = default;
+        SmallMap8<object, object, RefEq<object>> exprsConverted = default;
         return sysExpr.ToLightExpression(ref exprsConverted);
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
     public static LambdaExpression ToLightExpression(this System.Linq.Expressions.LambdaExpression sysLambdaExpr)
     {
-        SmallList<LightAndSysExpr> exprsConverted = default;
+        SmallMap8<object, object, RefEq<object>> exprsConverted = default;
         return (LambdaExpression)sysLambdaExpr.ToLightExpression(ref exprsConverted);
     }
 
@@ -2309,35 +2304,30 @@ public static class FromSysExpressionConverter
     public static Expression<TDelegate> ToLightExpression<TDelegate>(this System.Linq.Expressions.Expression<TDelegate> sysExpr)
         where TDelegate : System.Delegate
     {
-        SmallList<LightAndSysExpr> exprsConverted = default;
+        SmallMap8<object, object, RefEq<object>> exprsConverted = default;
         return sysExpr.ToLightExpression(ref exprsConverted);
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static Expression<TDelegate> ToLightExpression<TDelegate>(
-        this System.Linq.Expressions.Expression<TDelegate> sysExpr, ref SmallList<LightAndSysExpr> exprsConverted)
+        this System.Linq.Expressions.Expression<TDelegate> sysExpr, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
         where TDelegate : System.Delegate
     {
         if (sysExpr == null)
             return null;
 
-        // First check for the already converted expressions 
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].SysExpr, sysExpr)) --i;
-        if (i != -1)
-            return (Expression<TDelegate>)exprsConverted.Items[i].LightObj;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(sysExpr, out var found);
+        if (found)
+            return (Expression<TDelegate>)existing;
 
         var lightExpr = ConvertLambdaToLightExpression(sysExpr, ref exprsConverted);
-
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.SysExpr = sysExpr;
-        item.LightObj = lightExpr;
+        exprsConverted.Map.AddOrGetValueRef(sysExpr, out _) = lightExpr;
         return lightExpr;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static Expression<TDelegate> ConvertLambdaToLightExpression<TDelegate>(
-        System.Linq.Expressions.Expression<TDelegate> le, ref SmallList<LightAndSysExpr> exprsConverted)
+        System.Linq.Expressions.Expression<TDelegate> le, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
         where TDelegate : System.Delegate
     {
         var body = le.Body.ToLightExpression(ref exprsConverted);
@@ -2390,46 +2380,36 @@ public static class FromSysExpressionConverter
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
-    internal static Expression ToLightExpression(this SysExpr sysExpr, ref SmallList<LightAndSysExpr> exprsConverted)
+    internal static Expression ToLightExpression(this SysExpr sysExpr, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (sysExpr == null)
             return null;
 
-        // First check for the already converted expressions 
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].SysExpr, sysExpr)) --i;
-        if (i != -1)
-            return (Expression)exprsConverted.Items[i].LightObj;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(sysExpr, out var found);
+        if (found)
+            return (Expression)existing;
 
         var lightExpr = ConvertToLightExpression(sysExpr, ref exprsConverted);
-
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.SysExpr = sysExpr;
-        item.LightObj = lightExpr;
+        exprsConverted.Map.AddOrGetValueRef(sysExpr, out _) = lightExpr;
         return lightExpr;
     }
 
-    internal static LabelTarget ToLightLabelTarget(this System.Linq.Expressions.LabelTarget source, ref SmallList<LightAndSysExpr> exprsConverted)
+    internal static LabelTarget ToLightLabelTarget(this System.Linq.Expressions.LabelTarget source, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (source == null)
             return null;
 
-        // First check for the already converted expressions 
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].SysExpr, source)) --i;
-        if (i != -1)
-            return (LabelTarget)exprsConverted.Items[i].LightObj;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(source, out var found);
+        if (found)
+            return (LabelTarget)existing;
 
         var lightTarget = Expression.Label(source.Type, source.Name);
-
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.SysExpr = source;
-        item.LightObj = lightTarget;
+        exprsConverted.Map.AddOrGetValueRef(source, out _) = lightTarget;
         return lightTarget;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
-    internal static SwitchCase ToLightSwitchCase(this System.Linq.Expressions.SwitchCase source, ref SmallList<LightAndSysExpr> exprsConverted)
+    internal static SwitchCase ToLightSwitchCase(this System.Linq.Expressions.SwitchCase source, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         Debug.Assert(source != null);
         var body = source.Body.ToLightExpression(ref exprsConverted);
@@ -2442,16 +2422,14 @@ public static class FromSysExpressionConverter
 
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static ElementInit ToLightExpression(
-        this System.Linq.Expressions.ElementInit elemInit, ref SmallList<LightAndSysExpr> exprsConverted)
+        this System.Linq.Expressions.ElementInit elemInit, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (elemInit == null)
             return null;
 
-        // First check for the already converted expressions 
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].SysExpr, elemInit)) --i;
-        if (i != -1)
-            return (ElementInit)exprsConverted.Items[i].LightObj;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(elemInit, out var found);
+        if (found)
+            return (ElementInit)existing;
 
         ElementInit lightElemInit = null;
         var args = elemInit.Arguments;
@@ -2468,24 +2446,20 @@ public static class FromSysExpressionConverter
             lightElemInit = new ManyArgumentsElementInit(elemInit.AddMethod, convertedArgs);
         }
 
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.SysExpr = elemInit;
-        item.LightObj = lightElemInit;
+        exprsConverted.Map.AddOrGetValueRef(elemInit, out _) = lightElemInit;
         return lightElemInit;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static MemberBinding ToLightExpression(
-        this System.Linq.Expressions.MemberBinding sysBinding, ref SmallList<LightAndSysExpr> exprsConverted)
+        this System.Linq.Expressions.MemberBinding sysBinding, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (sysBinding == null)
             return null;
 
-        // First check for the already converted expressions 
-        var i = exprsConverted.Count - 1;
-        while (i != -1 && !ReferenceEquals(exprsConverted.Items[i].SysExpr, sysBinding)) --i;
-        if (i != -1)
-            return (MemberBinding)exprsConverted.Items[i].LightObj;
+        ref var existing = ref exprsConverted.Map.TryGetValueRef(sysBinding, out var found);
+        if (found)
+            return (MemberBinding)existing;
 
         MemberBinding lightBinding = null;
         if (sysBinding is System.Linq.Expressions.MemberAssignment sysAssignment)
@@ -2511,14 +2485,12 @@ public static class FromSysExpressionConverter
         }
         else throw new NotSupportedException($"System to LightExpression MemberBinding conversion of {sysBinding.GetType()} is not supported yet");
 
-        ref var item = ref exprsConverted.AddDefaultAndGetRef();
-        item.SysExpr = sysBinding;
-        item.LightObj = lightBinding;
+        exprsConverted.Map.AddOrGetValueRef(sysBinding, out _) = lightBinding;
         return lightBinding;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
-    internal static Expression ConvertToLightExpression(SysExpr sysExpr, ref SmallList<LightAndSysExpr> exprsConverted)
+    internal static Expression ConvertToLightExpression(SysExpr sysExpr, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var nodeType = sysExpr.NodeType;
         var exprType = sysExpr.Type;
@@ -3051,12 +3023,6 @@ public static class FromSysExpressionConverter
     }
 }
 
-internal struct LightAndSysExpr
-{
-    public object LightObj;
-    public object SysExpr;
-}
-
 internal static class TypeTools
 {
     [RequiresUnreferencedCode(Trimming.Message)]
@@ -3438,7 +3404,7 @@ public abstract class UnaryExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitUnary(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         switch (NodeType)
         {
@@ -3649,7 +3615,7 @@ public abstract class BinaryExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitBinary(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeBinary(NodeType, Left.ToExpression(ref exprsConverted), Right.ToExpression(ref exprsConverted),
             false, Method, Conversion?.ToLambdaExpression());
 }
@@ -3690,7 +3656,7 @@ internal sealed class LogicalBinaryExpression : BinaryExpression
         NodeType = nodeType;
         IsReferenceComparison = isReferenceComparison;
     }
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (IsReferenceComparison)
         {
@@ -3752,7 +3718,7 @@ internal sealed class LiftedToNullBinaryExpression : BinaryExpression
     public override ExpressionType NodeType { get; }
     public override Type Type => typeof(bool?);
     internal LiftedToNullBinaryExpression(ExpressionType nodeType, Expression left, Expression right) : base(left, right) => NodeType = nodeType;
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeBinary(NodeType, Left.ToExpression(ref exprsConverted), Right.ToExpression(ref exprsConverted),
             true, null);
 }
@@ -3765,7 +3731,7 @@ internal class CoalesceBinaryExpression : BinaryExpression
     internal CoalesceBinaryExpression(Expression left, Expression right, Type type) : base(left, right) =>
         Type = type;
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Coalesce(Left.ToExpression(ref exprsConverted), Right.ToExpression(ref exprsConverted));
 }
 
@@ -3778,7 +3744,7 @@ internal sealed class CoalesceConversionBinaryExpression : CoalesceBinaryExpress
         : base(left, right, right.Type) =>
         Conversion = conversion;
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Coalesce(Left.ToExpression(ref exprsConverted), Right.ToExpression(ref exprsConverted), Conversion.ToLambdaExpression());
 }
 
@@ -3815,7 +3781,7 @@ public sealed class OpAssignMethodConversionBinaryExpression : OpAssignBinaryExp
         LiftToNull = liftToNull;
     }
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeBinary(NodeType, Left.ToExpression(ref exprsConverted), Right.ToExpression(ref exprsConverted),
             LiftToNull, Method, Conversion?.ToLambdaExpression());
 }
@@ -3862,13 +3828,13 @@ public sealed class ListInitExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitListInit(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.ListInit(
             (System.Linq.Expressions.NewExpression)NewExpression.ToExpression(ref exprsConverted),
             ToElementInits(Initializers, ref exprsConverted));
 
     internal static System.Linq.Expressions.ElementInit[] ToElementInits(IReadOnlyList<ElementInit> elemInits,
-        ref SmallList<LightAndSysExpr> exprsConverted)
+        ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (elemInits.Count == 0)
             return Tools.Empty<System.Linq.Expressions.ElementInit>();
@@ -3896,7 +3862,7 @@ public sealed class TypeBinaryExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitTypeBinary(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         NodeType switch
         {
             ExpressionType.TypeIs =>
@@ -3922,12 +3888,12 @@ public class MemberInitExpression : Expression, IArgumentProvider<MemberBinding>
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitMemberInit(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MemberInit((System.Linq.Expressions.NewExpression)NewExpression.ToExpression(ref exprsConverted),
             BindingsToExpressions(Bindings, ref exprsConverted));
 
     internal static System.Linq.Expressions.MemberBinding[] BindingsToExpressions(
-        IReadOnlyList<MemberBinding> ms, ref SmallList<LightAndSysExpr> exprsConverted)
+        IReadOnlyList<MemberBinding> ms, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (ms.Count == 0)
             return Tools.Empty<System.Linq.Expressions.MemberBinding>();
@@ -4031,11 +3997,11 @@ public class ParameterExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitParameter(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Parameter(IsByRef ? Type.MakeByRefType() : Type, Name);
 
     internal static System.Linq.Expressions.ParameterExpression[] ToParameterExpressions(
-        IReadOnlyList<ParameterExpression> ps, ref SmallList<LightAndSysExpr> exprsConverted)
+        IReadOnlyList<ParameterExpression> ps, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (ps == null || ps.Count == 0)
             return Tools.Empty<System.Linq.Expressions.ParameterExpression>();
@@ -4077,7 +4043,7 @@ public abstract class ConstantExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitConstant(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> _) => SysExpr.Constant(Value, Type);
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> _) => SysExpr.Constant(Value, Type);
 
     /// <summary>I want to see the actual Value not the default one</summary>
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
@@ -4142,7 +4108,7 @@ public class NewExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitNew(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.New(Constructor, ToExpressions(Arguments, ref exprsConverted));
 }
 
@@ -4153,7 +4119,7 @@ public sealed class NewValueTypeExpression : NewExpression
     internal NewValueTypeExpression(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
         Type type) : base(null) => Type = type;
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) => SysExpr.New(Type);
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) => SysExpr.New(Type);
 }
 
 public sealed class NoArgsNewClassIntrinsicExpression : NewExpression
@@ -4543,7 +4509,7 @@ public abstract class NewArrayExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitNewArray(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var elemType = Type.GetElementType();
         var exprs = ToExpressions(Expressions, ref exprsConverted);
@@ -4683,7 +4649,7 @@ public class MethodCallExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitMethodCall(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var objExpr = Object?.ToExpression(ref exprsConverted);
         var expr = SysExpr.Call(objExpr, Method, ToExpressions(Arguments, ref exprsConverted));
@@ -4908,7 +4874,7 @@ public class PropertyExpression : MemberExpression
     public PropertyInfo PropertyInfo => (PropertyInfo)Member;
     internal PropertyExpression(PropertyInfo property) : base(property) { }
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var expr = Expression?.ToExpression(ref exprsConverted);
         return SysExpr.Property(expr, PropertyInfo);
@@ -4928,7 +4894,7 @@ public class FieldExpression : MemberExpression
     public FieldInfo FieldInfo => (FieldInfo)Member;
     internal FieldExpression(FieldInfo field) : base(field) { }
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Field(Expression?.ToExpression(ref exprsConverted), FieldInfo);
 }
 
@@ -4946,7 +4912,7 @@ public abstract class MemberBinding
     public abstract MemberBindingType BindingType { get; }
     internal MemberBinding(MemberInfo member) => Member = member;
 
-    internal abstract System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallList<LightAndSysExpr> exprsConverted);
+    internal abstract System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallMap8<object, object, RefEq<object>> exprsConverted);
 }
 
 public sealed class MemberAssignment : MemberBinding
@@ -4955,7 +4921,7 @@ public sealed class MemberAssignment : MemberBinding
     public override MemberBindingType BindingType => MemberBindingType.Assignment;
     internal MemberAssignment(MemberInfo member, Expression expression) : base(member) => Expression = expression;
 
-    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Bind(Member, Expression.ToExpression(ref exprsConverted));
 }
 
@@ -4967,7 +4933,7 @@ public sealed class MemberMemberBinding : MemberBinding
         Bindings = bindings;
 
     private static System.Linq.Expressions.MemberBinding[] ToMemberBindings(IReadOnlyList<MemberBinding> items,
-        ref SmallList<LightAndSysExpr> exprsConverted)
+        ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (items.Count == 0)
             return Tools.Empty<System.Linq.Expressions.MemberBinding>();
@@ -4978,7 +4944,7 @@ public sealed class MemberMemberBinding : MemberBinding
         return result;
     }
 
-    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MemberBind(Member, ToMemberBindings(Bindings, ref exprsConverted));
 }
 
@@ -4989,7 +4955,7 @@ public sealed class MemberListBinding : MemberBinding
     internal MemberListBinding(MemberInfo member, IReadOnlyList<ElementInit> initializers) : base(member) =>
         Initializers = initializers;
 
-    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override System.Linq.Expressions.MemberBinding ToMemberBinding(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.ListBind(Member, ListInitExpression.ToElementInits(Initializers, ref exprsConverted));
 }
 
@@ -5005,7 +4971,7 @@ public class InvocationExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitInvocation(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var expr = SysExpr.Invoke(Expression.ToExpression(ref exprsConverted), ToExpressions(Arguments, ref exprsConverted));
         return Expression is LambdaExpression ? expr
@@ -5166,7 +5132,7 @@ public sealed class DefaultExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitDefault(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         Type == typeof(void) ? SysExpr.Empty() : SysExpr.Default(Type);
 }
 
@@ -5187,7 +5153,7 @@ public class ConditionalExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitConditional(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Condition(Test.ToExpression(ref exprsConverted), IfTrue.ToExpression(ref exprsConverted), IfFalse.ToExpression(ref exprsConverted), Type);
 }
 
@@ -5231,7 +5197,7 @@ public abstract class IndexExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitIndex(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeIndex(Object.ToExpression(ref exprsConverted), Indexer, ToExpressions(Arguments, ref exprsConverted));
 }
 
@@ -5317,7 +5283,7 @@ public class BlockExpression : Expression, IArgumentProvider
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitBlock(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Block(Type,
             ParameterExpression.ToParameterExpressions(Variables, ref exprsConverted),
             ToExpressions(Expressions.ToArray(), ref exprsConverted));
@@ -5385,7 +5351,7 @@ public sealed class LoopExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitLoop(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         ContinueLabel != null
         ? SysExpr.Loop(Body.ToExpression(ref exprsConverted),
             BreakLabel?.ToSystemLabelTarget(ref exprsConverted),
@@ -5414,7 +5380,7 @@ public class TryExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitTry(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         Finally == null ?
             (Fault == null ?
                 SysExpr.TryCatch(Body.ToExpression(ref exprsConverted), ToCatchBlocks(_handlers, ref exprsConverted)) :
@@ -5426,14 +5392,14 @@ public class TryExpression : Expression
                 Finally.ToExpression(ref exprsConverted), ToCatchBlocks(_handlers, ref exprsConverted));
 
     private static System.Linq.Expressions.CatchBlock ToCatchBlock(
-        ref CatchBlock cb, ref SmallList<LightAndSysExpr> exprsConverted) =>
+        ref CatchBlock cb, ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeCatchBlock(cb.Test,
             (System.Linq.Expressions.ParameterExpression)cb.Variable?.ToExpression(ref exprsConverted),
             cb.Body.ToExpression(ref exprsConverted),
             cb.Filter?.ToExpression(ref exprsConverted));
 
     private static System.Linq.Expressions.CatchBlock[] ToCatchBlocks(
-        CatchBlock[] hs, ref SmallList<LightAndSysExpr> exprsConverted)
+        CatchBlock[] hs, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (hs == null)
             return Tools.Empty<System.Linq.Expressions.CatchBlock>();
@@ -5484,7 +5450,7 @@ public class LabelExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitLabel(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         DefaultValue == null
             ? SysExpr.Label(Target.ToSystemLabelTarget(ref exprsConverted))
             : SysExpr.Label(Target.ToSystemLabelTarget(ref exprsConverted), DefaultValue.ToExpression(ref exprsConverted));
@@ -5502,20 +5468,17 @@ public class LabelTarget
     public virtual Type Type => typeof(void);
     public virtual string Name => null;
 
-    internal System.Linq.Expressions.LabelTarget ToSystemLabelTarget(ref SmallList<LightAndSysExpr> converted)
+    internal System.Linq.Expressions.LabelTarget ToSystemLabelTarget(ref SmallMap8<object, object, RefEq<object>> converted)
     {
-        var i = converted.Count - 1;
-        while (i != -1 && !ReferenceEquals(converted.Items[i].LightObj, this)) --i;
-        if (i != -1)
-            return (System.Linq.Expressions.LabelTarget)converted.Items[i].SysExpr;
+        ref var existing = ref converted.Map.TryGetValueRef(this, out var found);
+        if (found)
+            return (System.Linq.Expressions.LabelTarget)existing;
 
         var sysItem = Name == null
             ? SysExpr.Label(Type)
             : SysExpr.Label(Type, Name);
 
-        ref var item = ref converted.AddDefaultAndGetRef();
-        item.LightObj = this;
-        item.SysExpr = sysItem;
+        converted.Map.AddOrGetValueRef(this, out _) = sysItem;
         return sysItem;
     }
 
@@ -5558,7 +5521,7 @@ public class GotoExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitGoto(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeGoto(Kind, Target.ToSystemLabelTarget(ref exprsConverted), Value?.ToExpression(ref exprsConverted), Type);
 }
 
@@ -5707,7 +5670,7 @@ public class SwitchExpression : Expression // todo: @perf implement IArgumentPro
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitSwitch(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted)
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         var type = Type;
         var value = SwitchValue.ToExpression(ref exprsConverted);
@@ -5726,11 +5689,11 @@ public class SwitchExpression : Expression // todo: @perf implement IArgumentPro
         return SysExpr.Switch(type, value, fallback, comparison, cases);
     }
 
-    internal static System.Linq.Expressions.SwitchCase ToSwitchCase(ref SwitchCase sw, ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal static System.Linq.Expressions.SwitchCase ToSwitchCase(ref SwitchCase sw, ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.SwitchCase(sw.Body.ToExpression(ref exprsConverted), ToExpressions(sw.TestValues, ref exprsConverted));
 
     internal static System.Linq.Expressions.SwitchCase[] ToSwitchCaseExpressions(
-        SwitchCase[] switchCases, ref SmallList<LightAndSysExpr> exprsConverted)
+        SwitchCase[] switchCases, ref SmallMap8<object, object, RefEq<object>> exprsConverted)
     {
         if (switchCases.Length == 0)
             return Tools.Empty<System.Linq.Expressions.SwitchCase>();
@@ -5766,7 +5729,7 @@ public abstract class LambdaExpression : Expression, IParameterProvider
     public System.Linq.Expressions.LambdaExpression ToLambdaExpression() =>
         (System.Linq.Expressions.LambdaExpression)ToExpression();
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Lambda(Type, Body.ToExpression(ref exprsConverted), ParameterExpression.ToParameterExpressions(Parameters, ref exprsConverted));
 }
 
@@ -5939,7 +5902,7 @@ public class Expression<TDelegate> : LambdaExpression where TDelegate : System.D
 #endif
     public new System.Linq.Expressions.Expression<TDelegate> ToLambdaExpression()
     {
-        var exprsConverted = new SmallList<LightAndSysExpr>(Tools.Empty<LightAndSysExpr>());
+        SmallMap8<object, object, RefEq<object>> exprsConverted = default;
         return SysExpr.Lambda<TDelegate>(Body.ToExpression(ref exprsConverted),
             ParameterExpression.ToParameterExpressions(Parameters, ref exprsConverted));
     }
@@ -6099,7 +6062,7 @@ public sealed class DynamicExpression : Expression
         Arguments = arguments;
     }
 
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> exprsConverted) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.MakeDynamic(DelegateType, Binder, ToExpressions(Arguments, ref exprsConverted));
 #if SUPPORTS_VISITOR
     [RequiresUnreferencedCode(Trimming.Message)]
@@ -6118,7 +6081,7 @@ public sealed class RuntimeVariablesExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitRuntimeVariables(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> convertedExpressions) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> convertedExpressions) =>
         SysExpr.RuntimeVariables(ParameterExpression.ToParameterExpressions(Variables, ref convertedExpressions));
 }
 
@@ -6163,7 +6126,7 @@ public class DebugInfoExpression : Expression
     [RequiresUnreferencedCode(Trimming.Message)]
     protected internal override Expression Accept(ExpressionVisitor visitor) => visitor.VisitDebugInfo(this);
 #endif
-    internal override SysExpr CreateSysExpression(ref SmallList<LightAndSysExpr> convertedExpressions) =>
+    internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> convertedExpressions) =>
         SysExpr.DebugInfo(SysExpr.SymbolDocument(Document.FileName), StartLine, StartColumn, EndLine, EndColumn);
 }
 

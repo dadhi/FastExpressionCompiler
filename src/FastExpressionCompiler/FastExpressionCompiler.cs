@@ -2461,7 +2461,7 @@ namespace FastExpressionCompiler
         {
             internal SmallMap4<Expression, System.Linq.Expressions.Expression, RefEq<Expression>> Expressions;
 #if LIGHT_EXPRESSION
-            internal SmallList<LightAndSysExpr> Converted;
+            internal SmallMap8<object, object, RefEq<object>> Converted;
 #endif
         }
 #endif
