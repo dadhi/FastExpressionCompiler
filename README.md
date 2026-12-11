@@ -419,6 +419,23 @@ The Code Generation capabilities are available via the `ToCSharpString` and `ToE
 the `// NOT_SUPPORTED_EXPRESSION` comments marking the not supported yet expressions by FEC. So you may test the presence or absence of this comment.
 
 
+## Upcoming V7 Breaking Changes
+
+The following changes apply to the upcoming FEC V7 release (normal `CompileFast` / `TryCompile*` callers are unaffected unless inspecting compiled delegate internals or low-level compiler types):
+
+1. **Specialized delegate closure targets (`Delegate.Target`)**:
+   - Without `CompilerFlags.EnableDelegateDebugInfo`, compiled delegates no longer wrap every closure in `ExpressionCompiler.ArrayClosure`:
+     - **0 closure items**: binds the shared `ExpressionCompiler.EmptyArrayClosure` (unchanged).
+     - **1 constant or 1 non-capturing nested lambda**: `Delegate.Target` is the item object directly (no closure allocation).
+     - **2+ items or pre-created `object[]` closures**: `Delegate.Target` is the `object[]` directly.
+     - **Captured-variable nested lambdas**: `Delegate.Target` is a merged `ArrayClosureWithNonPassedParams` subclass instead of a `CurryClosureFuncs`/`CurryClosureActions` wrapper holding a separate closure object.
+   - With `CompilerFlags.EnableDelegateDebugInfo`, delegates still bind `DebugArrayClosure`, so `TryGetDebugInfo()` and `EnumerateNestedLambdas()` are unaffected.
+2. **Low-level `ExpressionCompiler` types**:
+   - `CompilerContext` is now a `ref struct`; `Constants` changed from `SmallList<object>` to `SmallList<object, Stack4<object>, NoArrayPool<object>>`, and `ConstantUsageThenVarIndex` widened from `Stack2<short>` to `Stack4<short>` (with negative hoisted local slot encoding `-(varIndex + 1)`).
+   - `NestedLambdaForNonPassedParams.NonPassedParams` (and `NonPassedParamsField`) were removed for thread safety; `ConstantsAndNestedLambdas` moved onto `NestedLambdaForNonPassedParams` (inherited by `NestedLambdaForNonPassedParamsWithConstants`).
+   - `NestedLambdaInfo.LambdaVarIndex` and `EmittingVisitor.TryEmitNonByRefNonValueTypeParameter` were removed.
+
+
 ## Additional optimizations
 
 1. Using `FastExpressionCompiler.LightExpression.Expression` instead of `System.Linq.Expressions.Expression` for the faster expression creation.  
