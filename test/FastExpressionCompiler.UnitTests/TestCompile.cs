@@ -22,7 +22,9 @@ public static class Expr
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Default(Type type) => TestTools.TestTree.Default(type);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ushort Empty() => TestTools.TestTree.Default(typeof(void));
+    public static ushort Empty() => TestTools.TestTree.Empty();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Constant(bool value) => TestTools.TestTree.Constant(value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Constant(object value) => TestTools.TestTree.Constant(value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -31,6 +33,12 @@ public static class Expr
     public static ushort ConstantInt(int value) => TestTools.TestTree.ConstantInt(value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort ConstantNull(Type type = null) => TestTools.TestTree.ConstantNull(type);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort ConstantNull<T>() => TestTools.TestTree.ConstantNull<T>();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Quote(ushort expr) => TestTools.TestTree.Quote(expr);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort RuntimeVariables(params ushort[] vars) => TestTools.TestTree.RuntimeVariables(vars);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static LambdaIdx<TDelegate> Lambda<TDelegate>(ushort body, params ushort[] pars) where TDelegate : Delegate =>
@@ -69,34 +77,12 @@ public static class Expr
     public static ushort Call(MethodInfo method, params ushort[] args) => TestTools.TestTree.Call(method, args);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Call(ushort instance, MethodInfo method, params ushort[] args) => TestTools.TestTree.Call(instance, method, args);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Call(Type type, string methodName, Type[] typeArguments, params ushort[] args) =>
-        TestTools.TestTree.Call(FindMethod(type, methodName, typeArguments, args, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy), args);
+        TestTools.TestTree.Call(type, methodName, typeArguments, args);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Call(ushort instance, string methodName, Type[] typeArguments, params ushort[] args) =>
-        TestTools.TestTree.Call(instance, FindMethod(TestTools.TestTree.Nodes.GetSurePresentRef(instance).Type, methodName, typeArguments, args, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), args);
-    private static MethodInfo FindMethod(Type type, string name, Type[] typeArgs, ushort[] args, BindingFlags flags)
-    {
-        var argTypes = new Type[args.Length];
-        for (var i = 0; i < args.Length; ++i)
-            argTypes[i] = TestTools.TestTree.Nodes.GetSurePresentRef(args[i]).Type;
-        foreach (var m in type.GetMethods(flags))
-        {
-            if (m.Name != name) continue;
-            var candidate = m;
-            if (typeArgs != null && typeArgs.Length != 0)
-            {
-                if (!m.IsGenericMethodDefinition || m.GetGenericArguments().Length != typeArgs.Length) continue;
-                candidate = m.MakeGenericMethod(typeArgs);
-            }
-            else if (m.IsGenericMethodDefinition) continue;
-            var ps = candidate.GetParameters();
-            if (ps.Length != argTypes.Length) continue;
-            var ok = true;
-            for (var i = 0; i < ps.Length; ++i)
-                if (!ps[i].ParameterType.IsAssignableFrom(argTypes[i])) { ok = false; break; }
-            if (ok) return candidate;
-        }
-        throw new InvalidOperationException($"Cannot find method {type}.{name}({string.Join(", ", (object[])argTypes)})");
-    }
+        TestTools.TestTree.Call(instance, methodName, typeArguments, args);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Invoke(ushort expr, params ushort[] args) => TestTools.TestTree.Invoke(expr, args);
 
@@ -111,11 +97,17 @@ public static class Expr
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Field(ushort instance, string fieldName) => TestTools.TestTree.Field(instance, fieldName);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Field(Type type, string fieldName) => TestTools.TestTree.Field(type, fieldName);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Property(PropertyInfo prop) => TestTools.TestTree.Property(prop);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Property(ushort instance, PropertyInfo prop) => TestTools.TestTree.Property(instance, prop);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Property(ushort instance, string propertyName) => TestTools.TestTree.Property(instance, propertyName);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Property(Type type, string propertyName) => TestTools.TestTree.Property(type, propertyName);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Property(ushort instance, MethodInfo propAccessor) => TestTools.TestTree.Property(instance, propAccessor);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Property(ushort instance, PropertyInfo prop, params ushort[] args) => TestTools.TestTree.Property(instance, prop, args);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -297,6 +289,8 @@ public static class Expr
     public static ushort SwitchCase(ushort body, params ushort[] testValues) => TestTools.TestTree.SwitchCase(body, testValues);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Switch(ushort switchValue, params ushort[] cases) => TestTools.TestTree.Switch(switchValue, cases);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort Switch(ushort switchValue, ushort defaultBody, params ushort[] cases) => TestTools.TestTree.Switch(switchValue, defaultBody, cases);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ushort[] cases) =>
         TestTools.TestTree.Switch(type, switchValue, defaultBody, comparison, cases);

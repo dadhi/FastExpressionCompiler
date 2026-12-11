@@ -2,6 +2,9 @@ using System;
 #if LIGHT_EXPRESSION
 using E=FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+using E = FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 using E = System.Linq.Expressions.Expression;
 
@@ -111,7 +114,7 @@ public struct QuoteIdentityRegressionTests : ITestX
     {
         var body = new OpaqueQuoteBody();
         var expression = System.Linq.Expressions.Expression.Lambda<Func<System.Linq.Expressions.Expression<Func<int>>>>(System.Linq.Expressions.Expression.Quote(System.Linq.Expressions.Expression.Lambda<Func<int>>(body)));
-#if LIGHT_EXPRESSION
+#if LIGHT_EXPRESSION || FLAT_EXPRESSION
         // Conversion of opaque System nodes is unsupported and must not reduce the data.
         t.Throws<NotSupportedException>(() => expression.FromSysExpression());
 #else

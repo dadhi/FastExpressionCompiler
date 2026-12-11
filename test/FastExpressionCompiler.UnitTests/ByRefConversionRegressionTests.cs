@@ -4,6 +4,9 @@ using SysExpr = System.Linq.Expressions.Expression;
 #if LIGHT_EXPRESSION
 using Expr = FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+using Expr = FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 using Expr = System.Linq.Expressions.Expression;
 

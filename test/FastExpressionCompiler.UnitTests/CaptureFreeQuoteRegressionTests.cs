@@ -4,6 +4,9 @@ using S = System.Linq.Expressions.Expression;
 #if LIGHT_EXPRESSION
 using E=FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+using E = FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 using E = System.Linq.Expressions.Expression;
 
@@ -23,18 +26,22 @@ public struct CaptureFreeQuoteRegressionTests : ITestX
     {
         var x = E.Parameter(typeof(int), "x");
         var quote = E.Quote(E.Lambda<Func<int, int>>(x, x));
+#if FLAT_EXPRESSION
+        t.AreEqual(typeof(System.Linq.Expressions.Expression<Func<int, int>>), TestTools.TestTree.Nodes[quote].Type);
+#else
         t.AreEqual(typeof(System.Linq.Expressions.Expression<Func<int, int>>), quote.Type);
+#endif
         var compiled = E.Lambda<Func<System.Linq.Expressions.Expression<Func<int, int>>>>(quote).CompileFast(true);
         if (!t.IsNotNull(compiled))
             return;
+        var ignored = E.Lambda<Action>(E.Block(quote, E.Empty())).CompileFast(true);
+        if (t.IsNotNull(ignored))
+            ignored();
         var tree = compiled();
         t.IsTrue(ReferenceEquals(tree.Body, tree.Parameters[0]));
         var inner = tree.FromSysExpression().CompileFast(true);
         if (t.IsNotNull(inner))
             t.AreEqual(42, inner(42));
-        var ignored = E.Lambda<Action>(E.Block(quote, E.Empty())).CompileFast(true);
-        if (t.IsNotNull(ignored))
-            ignored();
     }
 
     public void Quote_preserves_locally_bound_variables(TestContext t)

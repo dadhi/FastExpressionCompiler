@@ -605,6 +605,27 @@ namespace FastExpressionCompiler.UnitTests
             t.Run(new FlatExpression.UnitTests.UnboxStorageRegressionTests());
             t.Run(new FlatExpression.UnitTests.UserDefinedLogicalRegressionTests());
             t.Run(new FlatExpression.UnitTests.VoidLabelValueRegressionTests());
+            t.Run(new FlatExpression.UnitTests.FlatParityTests());
+            t.Run(new FlatExpression.UnitTests.CaptureFreeQuoteRegressionTests());
+            t.Run(new FlatExpression.UnitTests.QuoteIdentityRegressionTests());
+            t.Run(new FlatExpression.UnitTests.DirectQuotedInvocationTests());
+            t.Run(new FlatExpression.UnitTests.EmptyRuntimeVariablesTests());
+            t.Run(new FlatExpression.UnitTests.ComparisonReductionRegressionTests());
+            t.Run(new FlatExpression.UnitTests.ReferenceComparisonExceptionTests());
+            t.Run(new FlatExpression.UnitTests.StringReferenceIdentityTests());
+            t.Run(new FlatExpression.UnitTests.NestedLambdaValidationTests());
+            t.Run(new FlatExpression.UnitTests.AtomicArithmeticSpillTests());
+            t.Run(new FlatExpression.UnitTests.BackwardTypedLabelTests());
+            t.Run(new FlatExpression.UnitTests.FormalReferenceTemporariesTests());
+            t.Run(new FlatExpression.UnitTests.LiftedUserDefinedLogicalRegressionTests());
+            t.Run(new FlatExpression.UnitTests.ConstantAndConversionTests());
+            t.Run(new FlatExpression.UnitTests.HoistedLambdaExprTests());
+            t.Run(new FlatExpression.UnitTests.ByRefConversionRegressionTests());
+            t.Run(new FlatExpression.UnitTests.StructInterfaceSettersTests());
+            t.Run(new FlatExpression.UnitTests.ByrefLambdaInliningTests());
+            t.Run(new FlatExpression.UnitTests.RefDelegateReceiversTests());
+            t.Run(new FlatExpression.UnitTests.RuntimeTypeConstantRegressionTests());
+            t.Run(new FlatExpression.UnitTests.ReadonlyNestedBindingTests());
         }
     }
 }

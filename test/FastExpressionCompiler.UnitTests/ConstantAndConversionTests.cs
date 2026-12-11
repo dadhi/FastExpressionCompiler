@@ -5,6 +5,9 @@ using System.Linq.Expressions;
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests;

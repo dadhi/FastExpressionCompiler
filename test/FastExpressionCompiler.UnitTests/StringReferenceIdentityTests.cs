@@ -3,6 +3,9 @@ using S = System.Linq.Expressions.Expression;
 #if LIGHT_EXPRESSION
 using F = FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+using F = FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 using F = System.Linq.Expressions.Expression;
 
