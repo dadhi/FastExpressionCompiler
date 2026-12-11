@@ -1051,6 +1051,17 @@ public static partial class ToCSharpPrinter
                                 false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(')');
                         }
 
+                        if (n.HasFlag(ExprTree.BinaryReferenceComparisonFlag))
+                        {
+                            if (nodeType == ExpressionType.NotEqual)
+                                sb.Append('!');
+                            sb.Append("object.ReferenceEquals(");
+                            FlatToCSharpExpression(ref tree, left, sb, EnclosedIn.AvoidParens, ref ctx,
+                                false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(", ");
+                            return FlatToCSharpExpression(ref tree, right, sb, EnclosedIn.AvoidParens, ref ctx,
+                                false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(')');
+                        }
+
                         sb.AddParenIfNeeded('(', avoidParens);
                         FlatToCSharpExpression(ref tree, left, sb, EnclosedIn.ParensByDefault, ref ctx,
                             false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);

@@ -337,6 +337,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     internal const byte ParameterByRefFlag = 1;
     internal const byte BinaryLiftedToNullFlag = 1;
     internal const byte BinaryLiftedFlag = 2;
+    internal const byte BinaryReferenceComparisonFlag = 4;
     internal const byte LoopHasBreakFlag = 1;
     internal const byte LoopHasContinueFlag = 2;
     internal const byte CatchHasVariableFlag = 1;
@@ -511,6 +512,23 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a null constant node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort ConstantNull(Type type = null) => AddNode(ExpressionType.Constant, type ?? typeof(object));
+
+    /// <summary>Adds a typed null constant node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ConstantNull<T>() => AddNode(ExpressionType.Constant, typeof(T));
+
+    /// <summary>Adds a <see cref="bool"/> constant node without boxing.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Constant(bool value)
+    {
+        ref var n = ref Nodes.AddDefaultAndGetRef(out var idx);
+        ExprNode.Set(ref n, typeof(bool), value ? 1u : 0u);
+        return idx;
+    }
+
+    /// <summary>Adds an empty (<see cref="void"/> default) node.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Empty() => AddNode(ExpressionType.Default, typeof(void));
 
     /// <summary>Adds an <see cref="int"/> constant node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -776,6 +794,47 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort Call(ushort instance, MethodInfo method, params ReadOnlySpan<ushort> args) =>
         WithOneOrMoreChildren(ExpressionType.Call, method.ReturnType, method, default, default, instance, args);
 
+    /// <summary>Adds a static-call node resolving the method by name, optional type arguments, and argument types.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Call(Type type, string methodName, Type[] typeArguments, params ReadOnlySpan<ushort> args) =>
+        Call(FindMethod(type, methodName, typeArguments, args, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy), args);
+
+    /// <summary>Adds an instance-call node resolving the method by name, optional type arguments, and argument types.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Call(ushort instance, string methodName, Type[] typeArguments, params ReadOnlySpan<ushort> args) =>
+        Call(instance, FindMethod(Nodes.GetSurePresentRef(instance).Type, methodName, typeArguments, args, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), args);
+
+    [RequiresUnreferencedCode(Trimming.Message)]
+    private MethodInfo FindMethod(Type type, string name, Type[] typeArgs, ReadOnlySpan<ushort> args, BindingFlags flags)
+    {
+        var argCount = args.Length;
+        var argTypes = argCount == 0 ? Type.EmptyTypes : new Type[argCount];
+        for (var i = 0; i < argCount; ++i)
+            argTypes[i] = Nodes.GetSurePresentRef(args[i]).Type;
+        foreach (var m in type.GetMethods(flags))
+        {
+            if (m.Name != name) continue;
+            var candidate = m;
+            if (typeArgs != null && typeArgs.Length != 0)
+            {
+                if (!m.IsGenericMethodDefinition || m.GetGenericArguments().Length != typeArgs.Length) continue;
+                candidate = m.MakeGenericMethod(typeArgs);
+            }
+            else if (m.IsGenericMethodDefinition) continue;
+            var ps = candidate.GetParameters();
+            if (ps.Length != argCount) continue;
+            var ok = true;
+            for (var i = 0; i < argCount; ++i)
+            {
+                var pt = ps[i].ParameterType;
+                if (pt.IsByRef) pt = pt.GetElementType();
+                if (!pt.IsAssignableFrom(argTypes[i])) { ok = false; break; }
+            }
+            if (ok) return candidate;
+        }
+        throw new InvalidOperationException($"Cannot find method {type}.{name}({string.Join(", ", (object[])argTypes)})");
+    }
+
     /// <summary>Adds a field or property access node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort MakeMemberAccess(MemberInfo member) =>
@@ -810,6 +869,12 @@ public partial struct ExprTree : IEquatable<ExprTree>
             ?? throw new ArgumentException($"Field '{fieldName}' not found on type '{t}'."));
     }
 
+    /// <summary>Adds a static field-access node by declaring type and field name.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Field(Type type, string fieldName) =>
+        MakeMemberAccess(type.GetField(fieldName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy)
+            ?? throw new ArgumentException($"Static field '{fieldName}' not found on type '{type}'."));
+
     /// <summary>Adds a static property-access node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Property(PropertyInfo prop) => MakeMemberAccess(prop);
@@ -825,6 +890,31 @@ public partial struct ExprTree : IEquatable<ExprTree>
         var t = Nodes.GetSurePresentRef(instance).Type;
         return MakeMemberAccess(instance, t.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new ArgumentException($"Property '{propertyName}' not found on type '{t}'."));
+    }
+
+    /// <summary>Adds a static property-access node by declaring type and property name.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Property(Type type, string propertyName) =>
+        MakeMemberAccess(type.GetProperty(propertyName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy)
+            ?? throw new ArgumentException($"Static property '{propertyName}' not found on type '{type}'."));
+
+    /// <summary>Adds a property-access node from a property getter or setter <see cref="MethodInfo"/>.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Property(ushort instance, MethodInfo propertyAccessor)
+    {
+        var declType = propertyAccessor.DeclaringType;
+        PropertyInfo prop = null;
+        foreach (var p in declType.GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            if (p.GetMethod == propertyAccessor || p.SetMethod == propertyAccessor)
+            {
+                prop = p;
+                break;
+            }
+        }
+        if (prop == null)
+            throw new ArgumentException($"Property for accessor '{propertyAccessor}' not found on type '{declType}'.");
+        return instance != 0 ? MakeMemberAccess(instance, prop) : MakeMemberAccess(prop);
     }
 
     /// <summary>Adds an instance property or field access node by name.</summary>
@@ -853,18 +943,29 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a binary node of the specified kind.</summary>
     public ushort MakeBinary(ExpressionType nodeType, ushort left, ushort right, bool isLiftedToNull = false,
-        MethodInfo method = null, ushort conversion = 0, Type type = null, bool isLifted = false)
+        MethodInfo method = null, ushort conversion = 0, Type type = null, bool isLifted = false, bool referenceComparison = false)
     {
         var leftType = Nodes.GetSurePresentRef(left).Type;
         var rightType = Nodes.GetSurePresentRef(right).Type;
         byte flags = isLiftedToNull ? BinaryLiftedToNullFlag : (byte)0;
+        if (referenceComparison)
+            flags |= BinaryReferenceComparisonFlag;
         if (isLifted)
             flags |= BinaryLiftedFlag;
-        else if (method != null && !isLiftedToNull && (Nullable.GetUnderlyingType(leftType) != null || Nullable.GetUnderlyingType(rightType) != null))
+        else if (!isLiftedToNull && nodeType != ExpressionType.Coalesce && nodeType != ExpressionType.Assign && nodeType != ExpressionType.ArrayIndex &&
+            (Nullable.GetUnderlyingType(leftType) != null || Nullable.GetUnderlyingType(rightType) != null))
         {
-            var pars = method.GetParameters();
-            if (pars.Length == 2 && (leftType != pars[0].ParameterType || rightType != pars[1].ParameterType))
-                flags |= BinaryLiftedFlag;
+            if (method == null)
+            {
+                if (Nullable.GetUnderlyingType(leftType) != null)
+                    flags |= BinaryLiftedFlag;
+            }
+            else
+            {
+                var pars = method.GetParameters();
+                if (pars.Length == 2 && (leftType != pars[0].ParameterType || rightType != pars[1].ParameterType))
+                    flags |= BinaryLiftedFlag;
+            }
         }
         Type resultType = type;
         if (resultType == null)
@@ -886,7 +987,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 resultType = nodeType switch
                 {
                     ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
-                        or ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.AndAlso or ExpressionType.OrElse
+                        or ExpressionType.LessThan or ExpressionType.LessThanOrEqual
                         => isLiftedToNull ? typeof(bool?) : typeof(bool),
                     ExpressionType.ArrayIndex => leftType.GetElementType(),
                     _ => leftType
@@ -1000,6 +1101,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort MakeUnary(ExpressionType nodeType, ushort operand, Type type = null, MethodInfo method = null)
     {
+        if (nodeType == ExpressionType.Quote)
+            _treeFlags |= TreeFlagHasUnsupported;
         if (type == null)
         {
             var operandType = Nodes.GetSurePresentRef(operand).Type;
@@ -1115,11 +1218,22 @@ public partial struct ExprTree : IEquatable<ExprTree>
 
     /// <summary>Adds a reference-equality node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort ReferenceEqual(ushort left, ushort right) => MakeBinary(ExpressionType.Equal, left, right);
+    public ushort ReferenceEqual(ushort left, ushort right) => MakeBinary(ExpressionType.Equal, left, right, referenceComparison: true);
 
     /// <summary>Adds a reference-inequality node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort ReferenceNotEqual(ushort left, ushort right) => MakeBinary(ExpressionType.NotEqual, left, right);
+    public ushort ReferenceNotEqual(ushort left, ushort right) => MakeBinary(ExpressionType.NotEqual, left, right, referenceComparison: true);
+
+    /// <summary>Adds a quote node wrapping a lambda expression.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public ushort Quote(ushort expr)
+    {
+        var operandType = Nodes.GetSurePresentRef(expr).Type;
+        var quoteType = typeof(Delegate).IsAssignableFrom(operandType)
+            ? typeof(System.Linq.Expressions.Expression<>).MakeGenericType(operandType)
+            : typeof(SysExpr);
+        return MakeUnary(ExpressionType.Quote, expr, quoteType);
+    }
 
     /// <summary>Adds a compound addition-assignment node.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1197,7 +1311,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort Block(Type type, ReadOnlySpan<ushort> vars, params ReadOnlySpan<ushort> exprs)
     {
         if (exprs.Length == 0)
-            throw new ArgumentException("Block should contain at least one expression.", nameof(exprs));
+            return Default(type ?? typeof(void));
 
         _treeFlags |= TreeFlagHasControlFlow;
         var exprsSubNode = WithChildren(ExpressionType.Block, null, null, default, ExprNodeKind.BlockExprs, exprs);
@@ -1416,6 +1530,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     public ushort Switch(Type type, ushort switchValue, ushort defaultBody, MethodInfo comparison, params ReadOnlySpan<ushort> cases)
     {
         _treeFlags |= TreeFlagHasControlFlow;
+        type ??= defaultBody != 0 ? Nodes.GetSurePresentRef(defaultBody).Type : typeof(void);
         var casesIdx = cases.Length == 0
             ? (ushort)0
             : WithChildren(ExpressionType.Switch, type, null, default, ExprNodeKind.SwitchCases, cases);
@@ -1425,7 +1540,18 @@ public partial struct ExprTree : IEquatable<ExprTree>
     /// <summary>Adds a switch node without an explicit default case or comparer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort Switch(ushort switchValue, params ReadOnlySpan<ushort> cases) =>
-        Switch(Nodes.GetSurePresentRef(switchValue).Type, switchValue, 0, null, cases);
+        Switch(typeof(void), switchValue, 0, null, cases);
+
+    /// <summary>Adds a switch node, automatically distinguishing <c>Switch(val, defaultBody, cases...)</c> from <c>Switch(val, case0, moreCases...)</c> by node kind.</summary>
+    public ushort Switch(ushort switchValue, ushort defaultBodyOrFirstCase, params ReadOnlySpan<ushort> cases)
+    {
+        if (defaultBodyOrFirstCase == 0 || Nodes.GetSurePresentRef(defaultBodyOrFirstCase).Kind != ExprNodeKind.SwitchCase)
+            return Switch(defaultBodyOrFirstCase != 0 ? Nodes.GetSurePresentRef(defaultBodyOrFirstCase).Type : typeof(void),
+                switchValue, defaultBodyOrFirstCase, null, cases);
+        _treeFlags |= TreeFlagHasControlFlow;
+        var casesIdx = WithOneOrMoreChildren(ExpressionType.Switch, typeof(void), null, default, ExprNodeKind.SwitchCases, defaultBodyOrFirstCase, cases);
+        return WithThreeChildren(ExpressionType.Switch, typeof(void), null, default, default, switchValue, 0, casesIdx);
+    }
 
     /// <summary>Adds a catch block with an exception variable. Layout: variable, body [, filter].</summary>
     public ushort Catch(ushort variable, ushort body) =>
@@ -1504,14 +1630,21 @@ public partial struct ExprTree : IEquatable<ExprTree>
         return WithChildren(ExpressionType.RuntimeVariables, typeof(IRuntimeVariables), null, default, default, vars);
     }
 
-    /// <summary>Adds a debug-info node. Line/column pairs stored as UInt16Pair children.</summary>
+    private sealed record DebugInfoData(string FileName, int StartLine, int StartColumn, int EndLine, int EndColumn);
+
+    /// <summary>Adds a debug-info node. Compact coordinates fit inline in UInt16Pair children; wide coordinates (e.g. ClearDebugInfo 0xfeefee) fall back to DebugInfoData.</summary>
     public ushort DebugInfo(string fileName, int startLine, int startColumn, int endLine, int endColumn)
     {
-        var start = AddNode(ExpressionType.Extension, null, null, 0, ExprNodeKind.UInt16Pair,
-            childIdx: checked((ushort)startLine), childCount: checked((ushort)startColumn));
-        var end = AddNode(ExpressionType.Extension, null, null, 0, ExprNodeKind.UInt16Pair,
-            childIdx: checked((ushort)endLine), childCount: checked((ushort)endColumn));
-        return WithTwoChildren(ExpressionType.DebugInfo, typeof(void), fileName, default, default, start, end);
+        if ((uint)startLine <= ushort.MaxValue && (uint)startColumn <= ushort.MaxValue &&
+            (uint)endLine <= ushort.MaxValue && (uint)endColumn <= ushort.MaxValue)
+        {
+            var start = AddNode(ExpressionType.Extension, null, null, 0, ExprNodeKind.UInt16Pair,
+                childIdx: (ushort)startLine, childCount: (ushort)startColumn);
+            var end = AddNode(ExpressionType.Extension, null, null, 0, ExprNodeKind.UInt16Pair,
+                childIdx: (ushort)endLine, childCount: (ushort)endColumn);
+            return WithTwoChildren(ExpressionType.DebugInfo, typeof(void), fileName, default, default, start, end);
+        }
+        return AddNode(ExpressionType.DebugInfo, typeof(void), new DebugInfoData(fileName, startLine, startColumn, endLine, endColumn));
     }
 
     /// <summary>Flattens a System.Linq expression into this tree and sets <see cref="RootIdx"/>.</summary>
@@ -1529,12 +1662,14 @@ public partial struct ExprTree : IEquatable<ExprTree>
         private ref ExprTree _tree;
         private SmallMap16<object, int, RefEq<object>> _parameterIds;
         private SmallMap16<object, int, RefEq<object>> _labelIds;
+        private SmallMap4<object, ushort, RefEq<object>> _sharedLambdas;
 
         public SysExprImporter(ref ExprTree tree)
         {
             _tree = ref tree;
             _parameterIds = default;
             _labelIds = default;
+            _sharedLambdas = default;
         }
 
         [RequiresUnreferencedCode(Trimming.Message)]
@@ -1564,10 +1699,15 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 case ExpressionType.Lambda:
                     {
                         var lambda = (LambdaExpression)expr;
+                        ref var cached = ref _sharedLambdas.Map.TryGetValueRef(lambda, out var foundLambda);
+                        if (foundLambda)
+                            return cached;
                         var pars = new ushort[lambda.Parameters.Count];
                         for (var i = 0; i < pars.Length; ++i)
                             pars[i] = Add(lambda.Parameters[i]);
-                        return _tree.Lambda(expr.Type, Add(lambda.Body), pars);
+                        var lamIdx = _tree.Lambda(expr.Type, Add(lambda.Body), pars);
+                        _sharedLambdas.Map.AddOrGetValueRef(lambda, out _) = lamIdx;
+                        return lamIdx;
                     }
                 case ExpressionType.Block:
                     {
@@ -1767,6 +1907,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         return _tree.MakeUnary(expr.NodeType, Add(unary.Operand), expr.Type, unary.Method);
 
                     if (expr is BinaryExpression binary)
+                    {
+                        var isRefCmp = (expr.NodeType == ExpressionType.Equal | expr.NodeType == ExpressionType.NotEqual) &&
+                            binary.Method == null && !binary.IsLiftedToNull && binary.Conversion == null &&
+                            !binary.Left.Type.IsValueType && !binary.Right.Type.IsValueType;
                         return _tree.MakeBinary(expr.NodeType,
                             Add(binary.Left),
                             Add(binary.Right),
@@ -1774,7 +1918,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
                             binary.Method,
                             binary.Conversion != null ? Add(binary.Conversion) : (ushort)0,
                             expr.Type,
-                            binary.IsLifted);
+                            binary.IsLifted,
+                            isRefCmp);
+                    }
 
                     throw new NotSupportedException($"Flattening of `ExpressionType.{expr.NodeType}` is not supported yet.");
             }
@@ -1834,6 +1980,57 @@ public partial struct ExprTree : IEquatable<ExprTree>
         Nodes.Count != 0
             ? new SysExprBuilder(ref this).ReadExpression(RootIdx)
             : throw new InvalidOperationException("Flat expression tree is empty.");
+
+    /// <summary>Prints the flat tree in expression construction syntax (delegating to <see cref="ToExpression()"/>).</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public string ToExpressionString(CodePrinter.ObjectToCode notRecognizedToCode = null) =>
+        ToExpression().ToExpressionString(notRecognizedToCode);
+
+    /// <summary>Prints the flat tree in expression construction syntax with formatting options.</summary>
+    [RequiresUnreferencedCode(Trimming.Message)]
+    public string ToExpressionString(
+        out System.Collections.Generic.List<SysParameterExpression> paramsExprs,
+        out System.Collections.Generic.List<SysExpr> uniqueExprs,
+        out System.Collections.Generic.List<SysLabelTarget> lts,
+        bool stripNamespace = false, Func<Type, string, string> printType = null, int indentSpaces = 2,
+        CodePrinter.ObjectToCode notRecognizedToCode = null) =>
+        ToExpression().ToExpressionString(out paramsExprs, out uniqueExprs, out lts, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal object GetConstantValue(ref ExprNode n) =>
+        n.IsClosureConstant ? ClosureConstants.GetSurePresentRef(n.ChildIdx)
+        : n.IsInlineConstant ? ReadInlineValue(n.Type, n.InlineValue)
+        : n.Obj;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int CanonicalNodeKey(ushort idx)
+    {
+        ref var n = ref Nodes.GetSurePresentRef(idx);
+        return n.ChildCount != 0 && n.ChildIdx != 0
+            ? (int)((1u << 31) | ((uint)n.NodeType << 16) | n.ChildIdx)
+            : (int)(((uint)n.NodeType << 16) | idx);
+    }
+
+    [RequiresUnreferencedCode(Trimming.Message)]
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2077",
+        Justification = "Flat expression round-trip stores the runtime type metadata explicitly for reconstruction.")]
+    internal SysExpr ToExpression(int nodeIdx) =>
+        nodeIdx != 0 && Nodes.Count != 0
+            ? new SysExprBuilder(ref this).ReadExpression(nodeIdx)
+            : null;
+
+    [RequiresUnreferencedCode(Trimming.Message)]
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2077",
+        Justification = "Flat expression round-trip stores the runtime type metadata explicitly for reconstruction.")]
+    internal SysExpr ToExpression(int nodeIdx, ref SmallMap4<int, SysExpr, IntEq> converted)
+    {
+        if (nodeIdx == 0 || Nodes.Count == 0)
+            return null;
+        var builder = new SysExprBuilder(ref this, converted);
+        var result = builder.ReadExpression(nodeIdx);
+        converted = builder._converted;
+        return result;
+    }
 
     /// <summary>Structurally compares two flat expression trees.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2262,12 +2459,25 @@ public partial struct ExprTree : IEquatable<ExprTree>
         private ref ExprTree _tree;
         private SmallMap16<int, SysParameterExpression, IntEq> _parametersById;
         private SmallMap16<int, SysLabelTarget, IntEq> _labelsById;
+        internal SmallMap4<int, SysExpr, IntEq> _converted;
+        private readonly bool _cacheLambdas;
 
         public SysExprBuilder(ref ExprTree tree)
         {
             _tree = ref tree;
             _parametersById = default;
             _labelsById = default;
+            _converted = default;
+            _cacheLambdas = false;
+        }
+
+        public SysExprBuilder(ref ExprTree tree, SmallMap4<int, SysExpr, IntEq> converted)
+        {
+            _tree = ref tree;
+            _parametersById = default;
+            _labelsById = default;
+            _converted = converted;
+            _cacheLambdas = true;
         }
 
         [RequiresUnreferencedCode(Trimming.Message)]
@@ -2282,11 +2492,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
             switch (node.NodeType)
             {
                 case ExpressionType.Constant:
-                    if (node.IsClosureConstant)
-                        return SysExpr.Constant(_tree.ClosureConstants.GetSurePresentRef(node.ChildIdx), node.Type);
-                    if (node.IsInlineConstant)
-                        return SysExpr.Constant(ReadInlineValue(node.Type, node.InlineValue), node.Type);
-                    return SysExpr.Constant(node.Obj, node.Type);
+                    return SysExpr.Constant(_tree.GetConstantValue(ref node), node.Type);
                 case ExpressionType.Default:
                     return SysExpr.Default(node.Type);
                 case ExpressionType.Parameter:
@@ -2300,6 +2506,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     }
                 case ExpressionType.Lambda:
                     {
+                        var key = _cacheLambdas ? _tree.CanonicalNodeKey((ushort)idx) : 0;
+                        if (_cacheLambdas)
+                        {
+                            ref var cached = ref _converted.Map.TryGetValueRef(key, out var found);
+                            if (found)
+                                return cached;
+                        }
                         // Layout: children[0] = body, children[1..n] = parameter decl nodes.
                         // Body is read first; parameter refs inside it are resolved via _parametersById
                         // even before the decl nodes at children[1..n] are visited (out-of-order decl).
@@ -2308,7 +2521,10 @@ public partial struct ExprTree : IEquatable<ExprTree>
                         var parameters = new SysParameterExpression[children.Count - 1];
                         for (var i = 1; i < children.Count; ++i)
                             parameters[i - 1] = (SysParameterExpression)ReadExpression(children.GetSurePresentRef(i));
-                        return SysExpr.Lambda(node.Type, body, parameters);
+                        var lambda = SysExpr.Lambda(node.Type, body, parameters);
+                        if (_cacheLambdas)
+                            _converted.Map.AddOrGetValueRef(key, out _) = lambda;
+                        return lambda;
                     }
                 case ExpressionType.Block:
                     {
@@ -2463,6 +2679,8 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     return SysExpr.TypeIs(ReadExpression(GetChildren(idx).GetSurePresentRef0()), (Type)node.Obj);
                 case ExpressionType.TypeEqual:
                     return SysExpr.TypeEqual(ReadExpression(GetChildren(idx).GetSurePresentRef0()), (Type)node.Obj);
+                case ExpressionType.Quote:
+                    return SysExpr.Quote(ReadExpression(node.ChildIdx));
                 case ExpressionType.Throw:
                     return node.ChildCount == 0
                         ? SysExpr.Rethrow(node.Type)
@@ -2488,6 +2706,13 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     }
                 case ExpressionType.DebugInfo:
                     {
+                        if (node.Obj is DebugInfoData d)
+                        {
+                            var doc = SysExpr.SymbolDocument(d.FileName);
+                            return d.StartLine == 0xfeefee && d.StartColumn == 0 && d.EndLine == 0xfeefee && d.EndColumn == 0
+                                ? SysExpr.ClearDebugInfo(doc)
+                                : SysExpr.DebugInfo(doc, d.StartLine, d.StartColumn, d.EndLine, d.EndColumn);
+                        }
                         var children = GetChildren(idx);
                         ReadUInt16Pair(children.GetSurePresentRef0(), out var startLine, out var startColumn);
                         ReadUInt16Pair(children.GetSurePresentRef1(), out var endLine, out var endColumn);
@@ -2503,8 +2728,14 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     if (node.ChildCount >= 2)
                     {
                         var children = GetChildren(idx);
+                        var left = ReadExpression(children.GetSurePresentRef0());
+                        var right = ReadExpression(children.GetSurePresentRef1());
+                        if (node.HasFlag(BinaryReferenceComparisonFlag))
+                            return node.NodeType == ExpressionType.Equal
+                                ? SysExpr.ReferenceEqual(left, right)
+                                : SysExpr.ReferenceNotEqual(left, right);
                         var conversion = children.Count > 2 ? (LambdaExpression)ReadExpression(children.GetSurePresentRef(2)) : null;
-                        return SysExpr.MakeBinary(node.NodeType, ReadExpression(children.GetSurePresentRef0()), ReadExpression(children.GetSurePresentRef1()),
+                        return SysExpr.MakeBinary(node.NodeType, left, right,
                             node.HasFlag(BinaryLiftedToNullFlag), (MethodInfo)node.Obj, conversion);
                     }
 

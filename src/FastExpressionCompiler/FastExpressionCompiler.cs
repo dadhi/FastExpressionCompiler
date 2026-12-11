@@ -275,6 +275,118 @@ namespace FastExpressionCompiler
             bool ifFastFailedReturnNull = false, CompilerFlags flags = CompilerFlags.Default) =>
             CompileFast<Delegate>(ref tree, ifFastFailedReturnNull, flags);
 
+        /// <summary>Compiles a closure-free flat lambda tree directly into an existing <see cref="ILGenerator"/>.</summary>
+        public static bool CompileFastToIL(ref this ExprTree tree, ILGenerator il, CompilerFlags flags = CompilerFlags.Default)
+        {
+            if ((flags & CompilerFlags.EnableDelegateDebugInfo) != 0)
+                throw new NotSupportedException("The `CompilerFlags.EnableDelegateDebugInfo` is not supported because the debug info is gathered into the closure object which is not allowed for static lambda to be compiled to method.");
+            var root = (ushort)tree.RootIdx;
+            if (root == 0)
+                return false;
+            ref var rootNode = ref tree.Nodes.GetSurePresentRef(root);
+            if (rootNode.NodeType != ExpressionType.Lambda)
+                return false;
+            var returnType = rootNode.Type.FindDelegateInvokeMethod()?.ReturnType;
+            if (returnType == null)
+                return false;
+
+            var context = new CompilerContext(ref tree, ClosureStatus.ShouldBeStaticMethod, flags);
+            var collectResult = TryCollectInfo(ref context, ref tree);
+            if (collectResult != Result.OK)
+                return (flags & CompilerFlags.ThrowOnNotSupportedExpression) != 0 && NotSupportedCase<bool>(collectResult);
+            if ((context.Status & ClosureStatus.HasClosure) != 0)
+                return false;
+
+            var bodyIdx = rootNode.ChildIdx;
+            var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
+                : returnType.IsByRef ? ParentFlags.LambdaCall | ParentFlags.ReturnByRef
+                : ParentFlags.LambdaCall;
+            if (!EmittingVisitor.TryFindLastInBlockReturnTargetAndEmitBody(bodyIdx, returnType, il, ref context, parent))
+                return false;
+
+            var bodyType = context.Node(bodyIdx).Type;
+            if (bodyType.IsByRef && !returnType.IsByRef)
+                EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
+            il.Demit(OpCodes.Ret);
+            context.LastEmitIsAddress = false;
+            return true;
+        }
+
+        /// <summary>Tries to compile a flat tree to <typeparamref name="TDelegate"/>, returning null on failure.</summary>
+        public static TDelegate TryCompile<TDelegate>(ref this ExprTree tree, CompilerFlags flags = CompilerFlags.Default)
+            where TDelegate : class =>
+            CompileFast<TDelegate>(ref tree, ifFastFailedReturnNull: true, flags);
+
+        /// <summary>Tries to compile a flat tree with user-provided closure constants, skipping the collection pass.</summary>
+        public static TDelegate TryCompileWithPreCreatedClosure<TDelegate>(ref this ExprTree tree,
+            object[] closureConstants, CompilerFlags flags = CompilerFlags.Default) where TDelegate : class =>
+            TryCompileFlatWithClosure<TDelegate>(ref tree, closureConstants, ClosureStatus.UserProvided | ClosureStatus.HasClosure, flags);
+
+        /// <summary>Tries to compile a flat tree with user-provided constant node indices, skipping the collection pass.</summary>
+        public static TDelegate TryCompileWithPreCreatedClosure<TDelegate>(ref this ExprTree tree,
+            params ushort[] closureConstIdxs) where TDelegate : class =>
+            tree.TryCompileWithPreCreatedClosure<TDelegate>(closureConstIdxs, CompilerFlags.Default);
+
+        /// <summary>Tries to compile a flat tree with user-provided constant node indices, skipping the collection pass.</summary>
+        public static TDelegate TryCompileWithPreCreatedClosure<TDelegate>(ref this ExprTree tree,
+            ushort[] closureConstIdxs, CompilerFlags flags) where TDelegate : class
+        {
+            var vals = new object[closureConstIdxs.Length];
+            for (var i = 0; i < closureConstIdxs.Length; ++i)
+                vals[i] = tree.GetConstantValue(ref tree.Nodes.GetSurePresentRef(closureConstIdxs[i]));
+            return TryCompileFlatWithClosure<TDelegate>(ref tree, vals, ClosureStatus.UserProvided | ClosureStatus.HasClosure, flags);
+        }
+
+        /// <summary>Tries to compile a flat tree without a closure, skipping the collection pass.</summary>
+        public static TDelegate TryCompileWithoutClosure<TDelegate>(ref this ExprTree tree,
+            CompilerFlags flags = CompilerFlags.Default) where TDelegate : class =>
+            TryCompileFlatWithClosure<TDelegate>(ref tree, null, ClosureStatus.UserProvided, flags);
+
+        private static TDelegate TryCompileFlatWithClosure<TDelegate>(ref ExprTree tree,
+            object[] closureConstants, ClosureStatus status, CompilerFlags flags) where TDelegate : class
+        {
+            var root = (ushort)tree.RootIdx;
+            if (root == 0)
+                return null;
+            ref var rootNode = ref tree.Nodes.GetSurePresentRef(root);
+            if (rootNode.NodeType != ExpressionType.Lambda)
+                return null;
+
+            var delegateType = typeof(TDelegate) == typeof(Delegate) ? rootNode.Type : typeof(TDelegate);
+            var returnType = DelegateReturnTypeCache<TDelegate>.ReturnType ?? delegateType.FindDelegateInvokeMethod()?.ReturnType;
+            if (returnType == null)
+                return null;
+
+            var context = closureConstants != null
+                ? new CompilerContext(ref tree, status, closureConstants, flags)
+                : new CompilerContext(ref tree, status, flags);
+            FlatFillArgIds(ref context, root);
+            var paramTypes = RentFlatClosureParamTypes(ref context);
+            var dynMethod = new DynamicMethod(string.Empty, returnType, paramTypes, typeof(ArrayClosure), skipVisibility: true);
+            var il = DynamicMethodHacks.RentPooledOrNewILGenerator(dynMethod, returnType, paramTypes);
+            if (closureConstants != null)
+                EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
+
+            var bodyIdx = rootNode.ChildIdx;
+            var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
+                : returnType.IsByRef ? ParentFlags.LambdaCall | ParentFlags.ReturnByRef
+                : ParentFlags.LambdaCall;
+            TDelegate compiled = null;
+            if (EmittingVisitor.TryFindLastInBlockReturnTargetAndEmitBody(bodyIdx, returnType, il, ref context, parent))
+            {
+                var bodyType = context.Node(bodyIdx).Type;
+                if (bodyType.IsByRef && !returnType.IsByRef)
+                    EmittingVisitor.EmitLoadIndirectlyByRef(il, bodyType);
+                il.Demit(OpCodes.Ret);
+                var closure = closureConstants != null ? new ArrayClosure(context.Constants.Items) : EmptyArrayClosure;
+                compiled = (TDelegate)(object)dynMethod.CreateDelegate(delegateType, closure);
+            }
+
+            DynamicMethodHacks.FreePooledILGenerator(dynMethod, il);
+            FreePooledClosureTypeAndParamTypes(paramTypes);
+            return compiled;
+        }
+
         /// <summary>Compiles a flat tree via System.Linq.Expressions.Expression.Compile.</summary>
         public static TDelegate CompileSys<TDelegate>(ref this ExprTree tree) where TDelegate : Delegate =>
             (TDelegate)((System.Linq.Expressions.LambdaExpression)tree.ToExpression()).Compile();
@@ -300,19 +412,28 @@ namespace FastExpressionCompiler
                 return null;
             }
 
-            var context = new CompilerContext(ref tree, ClosureStatus.ToBeCollected, flags);
-            var collectResult = TryCollectInfo(ref context, ref tree);
-            if (collectResult != Result.OK)
-            {
-                failReason = collectResult;
-                return null;
-            }
-
             var delegateType = requestedDelegateType == typeof(Delegate) ? rootNode.Type : requestedDelegateType;
             var returnType = cachedReturnType ?? delegateType.FindDelegateInvokeMethod()?.ReturnType;
             if (returnType == null)
             {
                 failReason = Result.NotSupported_UnknownExpression;
+                return null;
+            }
+
+            var context = new CompilerContext(ref tree, ClosureStatus.ToBeCollected, flags);
+            var bodyIdx = rootNode.ChildIdx;
+            if (rootNode.ChildCount == 1 & returnType == typeof(bool)
+                && delegateType == typeof(Func<bool>)
+                && (flags & CompilerFlags.EnableDelegateDebugInfo) == 0
+                && context.TypeOf(bodyIdx).IsPrimitive
+                && Interpreter.IsCandidateForInterpretation(bodyIdx, ref context)
+                && context.TryInterpretBool(out var boolResult, bodyIdx))
+                return boolResult ? Interpreter.TrueFunc : Interpreter.FalseFunc;
+
+            var collectResult = TryCollectInfo(ref context, ref tree);
+            if (collectResult != Result.OK)
+            {
+                failReason = collectResult;
                 return null;
             }
             var paramTypes = RentFlatClosureParamTypes(ref context);
@@ -331,7 +452,6 @@ namespace FastExpressionCompiler
             if (constants != null)
                 EmittingVisitor.EmitLoadConstantsAndNestedLambdasIntoVars(il, ref context);
 
-            var bodyIdx = rootNode.ChildIdx;
             var parent = returnType == typeof(void) ? ParentFlags.IgnoreResult
                 : returnType.IsByRef ? ParentFlags.LambdaCall | ParentFlags.ReturnByRef
                 : ParentFlags.LambdaCall;
@@ -401,6 +521,41 @@ namespace FastExpressionCompiler
         public static TDelegate TryCompile<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, CompilerFlags flags = CompilerFlags.Default)
             where TDelegate : System.Delegate =>
             lambdaIdx.CompileFast(true, flags);
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/> into an <see cref="ILGenerator"/>.</summary>
+        public static bool CompileFastToIL<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, ILGenerator il, CompilerFlags flags = CompilerFlags.Default)
+            where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileFastToIL(il, flags);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/> without closure collection.</summary>
+        public static TDelegate TryCompileWithoutClosure<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, CompilerFlags flags = CompilerFlags.Default)
+            where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.TryCompileWithoutClosure<TDelegate>(flags);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaIdx{TDelegate}"/> stored in <see cref="TestTools.TestTree"/> with pre-created closure constant nodes.</summary>
+        public static TDelegate TryCompileWithPreCreatedClosure<TDelegate>(this LambdaIdx<TDelegate> lambdaIdx, params ushort[] closureConstIdxs)
+            where TDelegate : System.Delegate
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.TryCompileWithPreCreatedClosure<TDelegate>(closureConstIdxs);
+        }
+
+        /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/> into an <see cref="ILGenerator"/>.</summary>
+        public static bool CompileFastToIL(this LambdaNodeIdx lambdaIdx, ILGenerator il, CompilerFlags flags = CompilerFlags.Default)
+        {
+            ref var tree = ref TestTools.TestTree;
+            tree.RootIdx = lambdaIdx.Idx;
+            return tree.CompileFastToIL(il, flags);
+        }
 
         /// <summary>Compiles a <see cref="LambdaNodeIdx"/> stored in <see cref="TestTools.TestTree"/>.</summary>
         public static Delegate CompileFast(this LambdaNodeIdx lambdaIdx, bool ifFastFailedReturnNull = false,
@@ -1011,9 +1166,7 @@ namespace FastExpressionCompiler
             /// Constant expressions to find an index (by reference) of constant expression from compiled expression.
             public SmallList<object> Constants;
 
-#if !FLAT_EXPRESSION
             internal CaptureFreeQuoteCache Quotes;
-#endif
 
             /// Constant usage count and variable index.
             /// It is a separate collection from the Constants because we directly convert later into the closure array
@@ -1047,6 +1200,17 @@ namespace FastExpressionCompiler
                 CurrentInlinedLambdaInvokeIndex = -1;
                 HasLabelDefinedTwice = false;
                 MethodReturnTarget = default;
+            }
+
+            /// <summary>Populates info bound to a Flat tree with user-provided closure constants.</summary>
+            public CompilerContext(ref ExprTree tree, ClosureStatus status, object[] constValues, CompilerFlags compilerFlags)
+                : this(ref tree, status, compilerFlags)
+            {
+                if (constValues != null)
+                {
+                    Constants = new SmallList<object>(constValues);
+                    ConstantUsageThenVarIndex.InitCount(constValues.Length);
+                }
             }
 #else
             /// <summary>Populates the info</summary>
@@ -1303,11 +1467,37 @@ namespace FastExpressionCompiler
 
             [MethodImpl((MethodImplOptions)256)]
             internal bool IsReferenceComparison(Expr e) =>
-#if LIGHT_EXPRESSION
+#if FLAT_EXPRESSION
+                Node(e).HasFlag(ExprTree.BinaryReferenceComparisonFlag);
+#elif LIGHT_EXPRESSION
                 e is LogicalBinaryExpression { IsReferenceComparison: true };
 #else
                 false;
 #endif
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal int RuntimeVariablesCount(Expr e) =>
+#if FLAT_EXPRESSION
+                Node(e).ChildCount;
+#else
+                ((RuntimeVariablesExpression)e).Variables.Count;
+#endif
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryGetQuotedExpression(Expr quoteExpr, out System.Linq.Expressions.Expression quoted)
+            {
+                if (Quotes == null)
+                {
+                    quoted = null;
+                    return false;
+                }
+#if FLAT_EXPRESSION
+                quoted = Quotes.Expressions.Map.TryGetValueRef(Tree.CanonicalNodeKey(UnaryOperand(quoteExpr)), out var found);
+#else
+                quoted = Quotes.Expressions.Map.TryGetValueRef(UnaryOperand(quoteExpr), out var found);
+#endif
+                return found;
+            }
 
             [MethodImpl((MethodImplOptions)256)]
             internal Expr TypeBinaryExprOf(Expr e) =>
@@ -2113,53 +2303,207 @@ namespace FastExpressionCompiler
             }
 
             [MethodImpl((MethodImplOptions)256)]
-            internal bool TryInterpretBool(out bool result, Expr expr)
+            internal bool TryGetConstantBool(Expr e, out bool value)
             {
 #if FLAT_EXPRESSION
-                result = false;
-                return false;
+                ref var n = ref Node(e);
+                if (n.NodeType == ExpressionType.Constant && n.Type == typeof(bool) && n.IsInlineConstant)
+                {
+                    value = n.InlineValue != 0;
+                    return true;
+                }
 #else
-                return Interpreter.TryInterpretBool(out result, expr, CompilerFlags);
+                if (e is ConstantExpression c && c.Value is bool b)
+                {
+                    value = b;
+                    return true;
+                }
+#endif
+                value = false;
+                return false;
+            }
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryGetConstantInt(Expr e, out int value)
+            {
+#if FLAT_EXPRESSION
+                ref var n = ref Node(e);
+                if (n.NodeType == ExpressionType.Constant && n.Type == typeof(int) && n.IsInlineConstant)
+                {
+                    value = (int)n.InlineValue;
+                    return true;
+                }
+#else
+                if (e is ConstantExpression c && c.Value is int i)
+                {
+                    value = i;
+                    return true;
+                }
+#endif
+                value = 0;
+                return false;
+            }
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryGetConstantDecimal(Expr e, out decimal value)
+            {
+#if FLAT_EXPRESSION
+                ref var n = ref Node(e);
+                if (n.NodeType == ExpressionType.Constant)
+                {
+                    var obj = n.IsClosureConstant ? Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx) : n.Obj;
+                    if (obj is decimal d) { value = d; return true; }
+                }
+#else
+                if (e is ConstantExpression c && c.Value is decimal d)
+                {
+                    value = d;
+                    return true;
+                }
+#endif
+                value = default;
+                return false;
+            }
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryGetConstantObject(Expr e, out object value)
+            {
+#if FLAT_EXPRESSION
+                ref var n = ref Node(e);
+                if (n.NodeType != ExpressionType.Constant) { value = null; return false; }
+                value = Tree.GetConstantValue(ref n);
+                return true;
+#else
+                if (e is ConstantExpression c) { value = c.Value; return true; }
+                value = null;
+                return false;
 #endif
             }
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryGetConstantPValue(Expr e, TypeCode code, ref Interpreter.PValue pv)
+            {
+#if FLAT_EXPRESSION
+                ref var n = ref Node(e);
+                if (n.NodeType != ExpressionType.Constant) return false;
+                if (n.IsInlineConstant)
+                {
+                    var bits = n.InlineValue;
+                    switch (code)
+                    {
+                        case TypeCode.Char: pv.CharValue = (char)bits; return true;
+                        case TypeCode.SByte: pv.SByteValue = (sbyte)bits; return true;
+                        case TypeCode.Byte: pv.ByteValue = (byte)bits; return true;
+                        case TypeCode.Int16: pv.Int16Value = (short)bits; return true;
+                        case TypeCode.UInt16: pv.UInt16Value = (ushort)bits; return true;
+                        case TypeCode.Int32: pv.Int32Value = (int)bits; return true;
+                        case TypeCode.UInt32: pv.UInt32Value = bits; return true;
+                        case TypeCode.Single: pv.SingleValue = Unsafe.As<uint, float>(ref bits); return true;
+                        default: return false;
+                    }
+                }
+                var obj = n.IsClosureConstant ? Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx) : n.Obj;
+                return Interpreter.TryUnboxToPrimitiveValue(ref pv, obj, code);
+#else
+                return e is ConstantExpression c && Interpreter.TryUnboxToPrimitiveValue(ref pv, c.Value, code);
+#endif
+            }
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryInterpretBool(out bool result, Expr expr) =>
+                Interpreter.TryInterpretBool(out result, expr, ref this);
 
             [MethodImpl((MethodImplOptions)256)]
             [RequiresUnreferencedCode(Trimming.Message)]
-            internal bool TryInterpretAndEmitResult(Expr expr, Type exprType, ILGenerator il, ParentFlags parent)
+            internal bool TryInterpretAndEmitResult(Expr expr, Type exprType, ILGenerator il, ParentFlags parent) =>
+                EmittingVisitor.TryInterpretAndEmitResult(expr, exprType, il, parent, ref this);
+
+            [MethodImpl((MethodImplOptions)256)]
+            internal bool TryFindSwitchBranch(Expr switchExpr, out Expr matchedBody) =>
+                Interpreter.TryFindSwitchBranch(switchExpr, ref this, out matchedBody);
+
+            internal Expr TryReduceConditionalTest(Expr testExpr, ref bool negate)
             {
-#if FLAT_EXPRESSION
-                return false;
-#else
-                return EmittingVisitor.TryInterpretAndEmitResult(expr, exprType, il, parent, CompilerFlags);
-#endif
+                while (true)
+                {
+                    var nt = NodeTypeOf(testExpr);
+                    if (nt == ExpressionType.Not && UnaryMethod(testExpr) == null && TypeOf(testExpr) == typeof(bool))
+                    {
+                        negate = !negate;
+                        testExpr = UnaryOperand(testExpr);
+                        continue;
+                    }
+                    if (nt == ExpressionType.OrElse | nt == ExpressionType.Or)
+                    {
+                        if (BinaryMethod(testExpr) != null) return testExpr;
+                        var l = BinaryLeft(testExpr);
+                        var r = BinaryRight(testExpr, l);
+                        if (TryGetConstantBool(l, out var lcb))
+                        {
+                            if (lcb) return l;
+                            testExpr = r;
+                            continue;
+                        }
+                        if (TryGetConstantBool(r, out var rcb) && !rcb)
+                        {
+                            testExpr = l;
+                            continue;
+                        }
+                    }
+                    else if (nt == ExpressionType.AndAlso | nt == ExpressionType.And)
+                    {
+                        if (BinaryMethod(testExpr) != null) return testExpr;
+                        var l = BinaryLeft(testExpr);
+                        var r = BinaryRight(testExpr, l);
+                        if (TryGetConstantBool(l, out var lcb))
+                        {
+                            if (!lcb) return l;
+                            testExpr = r;
+                            continue;
+                        }
+                        if (TryGetConstantBool(r, out var rcb) && rcb)
+                        {
+                            testExpr = l;
+                            continue;
+                        }
+                    }
+                    return testExpr;
+                }
             }
 
-            [MethodImpl((MethodImplOptions)256)]
-            internal bool TryFindSwitchBranch(Expr switchExpr, out Expr matchedBody)
+            internal Expr TryReduceConditional(Expr condExpr)
             {
-#if FLAT_EXPRESSION
-                matchedBody = 0;
-                return false;
-#else
-                return Interpreter.TryFindSwitchBranch((SwitchExpression)switchExpr, CompilerFlags, out matchedBody);
-#endif
+                var origTest = CondTest(condExpr);
+                var negate = false;
+                var testExpr = TryReduceConditionalTest(origTest, ref negate);
+                var nt = NodeTypeOf(testExpr);
+                if ((nt == ExpressionType.Equal | nt == ExpressionType.NotEqual) && BinaryMethod(testExpr) == null)
+                {
+                    var left = BinaryLeft(testExpr);
+                    var right = BinaryRight(testExpr, left);
+                    if (TryGetConstantObject(left, out var lv) && TryGetConstantObject(right, out var rv))
+                    {
+                        var equals = IsReferenceComparison(testExpr) ? ReferenceEquals(lv, rv) : Equals(lv, rv);
+                        var takeTrue = (nt == ExpressionType.Equal ? equals : !equals) ^ negate;
+                        var ifTrue = CondIfTrue(condExpr, origTest);
+                        return takeTrue ? ifTrue : CondIfFalse(condExpr, ifTrue);
+                    }
+                    var leftIsNull = IsNullConstant(left) || NodeTypeOf(left) == ExpressionType.Default && Tools.IsNullDefault(TypeOf(left));
+                    var rightIsNull = IsNullConstant(right) || NodeTypeOf(right) == ExpressionType.Default && Tools.IsNullDefault(TypeOf(right));
+                    if (leftIsNull & rightIsNull)
+                    {
+                        var takeTrue = (nt == ExpressionType.Equal) ^ negate;
+                        var ifTrue = CondIfTrue(condExpr, origTest);
+                        return takeTrue ? ifTrue : CondIfFalse(condExpr, ifTrue);
+                    }
+                }
+                if (TryGetConstantBool(testExpr, out var testBool))
+                {
+                    var ifTrue = CondIfTrue(condExpr, origTest);
+                    return (testBool ^ negate) ? ifTrue : CondIfFalse(condExpr, ifTrue);
+                }
+                return condExpr;
             }
-
-            [MethodImpl((MethodImplOptions)256)]
-            internal Expr TryReduceConditional(Expr condExpr) =>
-#if FLAT_EXPRESSION
-                condExpr;
-#else
-                Tools.TryReduceConditional((ConditionalExpression)condExpr);
-#endif
-
-            [MethodImpl((MethodImplOptions)256)]
-            internal Expr TryReduceConditionalTest(Expr testExpr) =>
-#if FLAT_EXPRESSION
-                testExpr;
-#else
-                Tools.TryReduceConditionalTest(testExpr);
-#endif
 
             [MethodImpl((MethodImplOptions)256)]
             internal bool IsPrimitiveOrEnumEquality(Expr expr)
@@ -2456,15 +2800,17 @@ namespace FastExpressionCompiler
             return label.Label;
         }
 
-#if !FLAT_EXPRESSION
         internal sealed class CaptureFreeQuoteCache
         {
+#if FLAT_EXPRESSION
+            internal SmallMap4<int, System.Linq.Expressions.Expression, IntEq> Expressions;
+#else
             internal SmallMap4<Expression, System.Linq.Expressions.Expression, RefEq<Expression>> Expressions;
 #if LIGHT_EXPRESSION
             internal SmallMap8<object, object, RefEq<object>> Converted;
 #endif
-        }
 #endif
+        }
 
         private sealed class EmptyRuntimeVariables : System.Runtime.CompilerServices.IRuntimeVariables
         {
@@ -3134,7 +3480,7 @@ namespace FastExpressionCompiler
                         // Quoted data must also validate bindings in branches that code collection can eliminate.
                         if (!quotedData)
                         {
-                            var reducedCond = Tools.TryReduceConditional(condExpr);
+                            var reducedCond = context.TryReduceConditional(condExpr);
                             if (!ReferenceEquals(reducedCond, condExpr))
                             {
                                 expr = reducedCond;
@@ -3269,7 +3615,7 @@ namespace FastExpressionCompiler
                     case ExpressionType.Switch:
                         var switchExpr = ((SwitchExpression)expr);
                         // Compile-time switch branch elimination (#489): if switch value is interpretable, collect only the matching branch
-                        if (!quotedData && Interpreter.TryFindSwitchBranch(switchExpr, context.CompilerFlags, out var switchMatchedBody))
+                        if (!quotedData && context.TryFindSwitchBranch(switchExpr, out var switchMatchedBody))
                         {
                             if (switchMatchedBody != null)
                             {
@@ -3891,12 +4237,33 @@ namespace FastExpressionCompiler
             return false;
         }
 
+        static bool FindAlreadyCompiledFlatNestedLambda(ref ExprTree tree,
+            ref SmallList<NestedLambdaInfo> nestedLambdas, int key, out NestedLambdaInfo found)
+        {
+            var count = nestedLambdas.Count;
+            for (var i = 0; i < count; ++i)
+            {
+                var info = nestedLambdas.Items[i];
+                if (info.LambdaExpression != 0 && tree.CanonicalNodeKey(info.LambdaExpression) == key)
+                {
+                    found = info;
+                    return true;
+                }
+                if (info.NestedLambdas.Count != 0 &&
+                    FindAlreadyCompiledFlatNestedLambda(ref tree, ref info.NestedLambdas, key, out found))
+                    return true;
+            }
+            found = null;
+            return false;
+        }
+
         static Result TryCollectFlat(ref CompilerContext context, ref ExprTree tree, ushort idx, ushort lambdaIdx,
             ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals,
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas,
             short scopeIdx, bool enterable = false)
         {
             var r = Result.OK;
+            var quotedData = (context.Status & ClosureStatus.QuotedData) != 0;
             while (true)
             {
                 if (idx == 0)
@@ -3905,6 +4272,7 @@ namespace FastExpressionCompiler
                 switch (n.NodeType)
                 {
                     case ExpressionType.Constant:
+                        if (quotedData) return Result.OK;
                         // construction already classified; only ConstClosureFlag is per-lambda
                         if (n.IsClosureConstant)
                             context.AddConstantOrIncrementUsageCount(tree.ClosureConstants.GetSurePresentRef(n.ChildIdx));
@@ -3912,6 +4280,8 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Parameter:
                         var parameterId = n.ChildIdx;
+                        if (quotedData)
+                            return FlatIsDeclared(ref context, parameterId, ref locals) ? Result.OK : Result.NotSupported_Quote;
                         if (!FlatIsDeclared(ref context, parameterId, ref locals))
                         {
                             if (nestedLambda == null)
@@ -3932,11 +4302,62 @@ namespace FastExpressionCompiler
                         return r;
 
                     case ExpressionType.Quote:
-                        return Result.NotSupported_Quote;
+                        if (quotedData)
+                        {
+                            idx = n.ChildIdx;
+                            continue;
+                        }
+                        {
+                            var operand = n.ChildIdx;
+                            var operandKey = tree.CanonicalNodeKey(operand);
+                            context.Quotes ??= new CaptureFreeQuoteCache();
+                            ref var quoteEntry = ref context.Quotes.Expressions.Map.TryGetValueRef(operandKey, out var foundQuote);
+                            var quoted = foundQuote ? quoteEntry : null;
+                            if (!foundQuote)
+                            {
+                                var quoteContext = new CompilerContext(ref tree, ClosureStatus.QuotedData, context.CompilerFlags);
+                                SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> quoteLocals = default;
+                                if ((r = TryCollectFlat(ref quoteContext, ref tree, operand, 0, ref quoteLocals, null, ref rootNestedLambdas, 0)) != Result.OK)
+                                    return r;
+                                quoted = tree.ToExpression(operand, ref context.Quotes.Expressions);
+                                context.Quotes.Expressions.Map.AddOrGetValueRef(operandKey, out _) = quoted;
+                            }
+                            context.AddConstantOrIncrementUsageCount(quoted);
+                            return Result.OK;
+                        }
+
                     case ExpressionType.Dynamic:
+                        if (quotedData)
+                        {
+                            var dynCount = n.ChildCount;
+                            var arg = dynCount > 1 ? context.Next(n.ChildIdx, idx) : (ushort)0;
+                            for (var i = 1; i < dynCount && arg != 0; ++i)
+                            {
+                                if ((r = TryCollectFlat(ref context, ref tree, arg, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
+                                    return r;
+                                arg = context.Next(arg, idx);
+                            }
+                            return r;
+                        }
                         return Result.NotSupported_Dynamic;
+
                     case ExpressionType.RuntimeVariables:
-                        return Result.NotSupported_RuntimeVariables;
+                        if (quotedData)
+                        {
+                            var rvCount = n.ChildCount;
+                            var v = n.ChildIdx;
+                            for (var i = 0; i < rvCount && v != 0; ++i)
+                            {
+                                if (!FlatIsDeclared(ref context, context.Node(v).ChildIdx, ref locals))
+                                    return Result.NotSupported_Quote;
+                                v = context.Next(v, idx);
+                            }
+                            return Result.OK;
+                        }
+                        if (n.ChildCount != 0)
+                            return Result.NotSupported_RuntimeVariables;
+                        context.AddConstantOrIncrementUsageCount(EmptyRuntimeVariables.Instance);
+                        return Result.OK;
 
                     case ExpressionType.Throw:
                         if (n.ChildCount == 0)
@@ -3951,12 +4372,8 @@ namespace FastExpressionCompiler
                     case ExpressionType.MemberAccess:
                         if (n.ChildCount == 0)
                             return r;
-                        if (n.Obj is PropertyInfo strLen && strLen.DeclaringType == typeof(string) && strLen.Name == nameof(string.Length))
-                        {
-                            ref var inst = ref context.Node(n.ChildIdx);
-                            if (inst.NodeType == ExpressionType.Constant && inst.Obj is string)
-                                return r;
-                        }
+                        if (!quotedData && context.TryGetConstantStringLength(idx, out _))
+                            return r;
                         idx = n.ChildIdx;
                         enterable = false;
                         continue;
@@ -3977,21 +4394,22 @@ namespace FastExpressionCompiler
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
                                 child = context.Next(child, idx);
+                                --callChildCount;
                             }
                             else if (callChildCount == 0)
                                 return r;
-                            return TryCollectFlatComplexArgs(ref context, ref tree, child, idx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
+                            return TryCollectFlatComplexArgs(ref context, ref tree, child, callChildCount, idx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
                         }
 
                     case ExpressionType.New:
                         if (n.ChildCount == 0)
                             return r;
-                        return TryCollectFlatComplexArgs(ref context, ref tree, n.ChildIdx, idx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
+                        return TryCollectFlatComplexArgs(ref context, ref tree, n.ChildIdx, n.ChildCount, idx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
 
                     case ExpressionType.NewArrayBounds:
                     case ExpressionType.NewArrayInit:
                         var arrayNodeType = n.NodeType;
-                        if (arrayNodeType == ExpressionType.NewArrayInit && n.Type.GetArrayRank() > 1)
+                        if (!quotedData && arrayNodeType == ExpressionType.NewArrayInit && n.Type.GetArrayRank() > 1)
                             return Result.NotSupported_NewArrayInit_MultidimensionalArray;
                         var arrayChildCount = n.ChildCount;
                         if (arrayChildCount == 0)
@@ -4015,11 +4433,12 @@ namespace FastExpressionCompiler
                     case ExpressionType.ListInit:
                         {
                             var child = n.ChildIdx;
+                            var initCount = n.ChildCount;
                             if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
                             var preceding = context.TryExpressionCount;
                             child = context.Next(child, idx);
-                            while (child != 0)
+                            for (var i = 1; i < initCount && child != 0; ++i)
                             {
                                 if ((r = TryCollectFlatBinding(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
@@ -4032,17 +4451,53 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Lambda:
                         {
+                            if (quotedData)
+                            {
+                                var saved = locals.Count;
+                                var lamCount = n.ChildCount;
+                                var par = context.Next(n.ChildIdx, idx);
+                                for (var i = 1; i < lamCount && par != 0; ++i)
+                                {
+                                    locals.Add(context.Node(par).ChildIdx);
+                                    par = context.Next(par, idx);
+                                }
+                                r = TryCollectFlat(ref context, ref tree, n.ChildIdx, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
+                                locals.Count = saved;
+                                return r;
+                            }
                             context.Status |= ClosureStatus.HasClosure;
+                            var lamKey = tree.CanonicalNodeKey(idx);
+                            if (rootNestedLambdas.Count != 0 &&
+                                FindAlreadyCompiledFlatNestedLambda(ref tree, ref rootNestedLambdas, lamKey, out var compiledNestedLambda))
+                            {
+                                var reusedInfo = compiledNestedLambda.LambdaExpression == idx
+                                    ? compiledNestedLambda
+                                    : new NestedLambdaInfo(idx)
+                                    {
+                                        Lambda = compiledNestedLambda.Lambda,
+                                        NonPassedParameters = compiledNestedLambda.NonPassedParameters
+                                    };
+                                if (nestedLambda != null)
+                                    nestedLambda.NestedLambdas.Add(reusedInfo);
+                                else
+                                    rootNestedLambdas.Add(reusedInfo);
+                                if (compiledNestedLambda.NonPassedParameters.Count != 0 &&
+                                    !FlatPropagateNonPassedParams(ref context, nestedLambda, ref locals, ref compiledNestedLambda.NonPassedParameters))
+                                    return Result.ParameterIsNotVariableNorInPassedParameters;
+                                return Result.OK;
+                            }
                             var nestedInfo = new NestedLambdaInfo(idx);
                             if (nestedLambda != null)
                                 nestedLambda.NestedLambdas.Add(nestedInfo);
                             else
                                 rootNestedLambdas.Add(nestedInfo);
                             var nestedCtx = new CompilerContext(ref tree, ClosureStatus.ToBeCollected, context.CompilerFlags);
+                            nestedCtx.Quotes = context.Quotes;
                             FlatFillArgIds(ref nestedCtx, idx);
                             SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> nestedLocals = default;
                             if ((r = TryCollectFlat(ref nestedCtx, ref tree, n.ChildIdx, idx, ref nestedLocals, nestedInfo, ref rootNestedLambdas, 0, true)) != Result.OK)
                                 return r;
+                            context.Quotes = nestedCtx.Quotes;
                             if (nestedInfo.NonPassedParameters.Count != 0 &&
                                 !FlatPropagateNonPassedParams(ref context, nestedLambda, ref locals, ref nestedInfo.NonPassedParameters))
                                 return Result.ParameterIsNotVariableNorInPassedParameters;
@@ -4053,13 +4508,17 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Invoke:
                         {
-                            var invoked = n.ChildIdx;
-                            if ((context.CompilerFlags & CompilerFlags.NoInvocationLambdaInlining) == 0 &&
+                            var origInvoked = n.ChildIdx;
+                            var invokeCount = n.ChildCount;
+                            var invoked = origInvoked;
+                            if (context.Node(invoked).NodeType == ExpressionType.Quote)
+                                invoked = context.Node(invoked).ChildIdx;
+                            if (!quotedData && (context.CompilerFlags & CompilerFlags.NoInvocationLambdaInlining) == 0 &&
                                 context.Node(invoked).NodeType == ExpressionType.Lambda &&
                                 !FlatHasByRefParameters(ref context, invoked))
                             {
-                                var arg = context.Next(invoked, idx);
-                                while (arg != 0)
+                                var arg = context.Next(origInvoked, idx);
+                                for (var i = 1; i < invokeCount && arg != 0; ++i)
                                 {
                                     if ((r = TryCollectFlat(ref context, ref tree, arg, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                         return r;
@@ -4084,21 +4543,33 @@ namespace FastExpressionCompiler
                             }
                             if ((r = TryCollectFlat(ref context, ref tree, invoked, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
-                            var invokeArg = context.Next(invoked, idx);
+                            var invokeArg = context.Next(origInvoked, idx);
                             var precedingTry = context.TryExpressionCount;
-                            while (invokeArg != 0)
+                            var precedingGotos = context._flow?.GotoTargets.Count ?? 0;
+                            for (var i = 1; i < invokeCount && invokeArg != 0; ++i)
                             {
                                 if ((r = TryCollectFlat(ref context, ref tree, invokeArg, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
                                 invokeArg = context.Next(invokeArg, idx);
                             }
-                            if (context.TryExpressionCount != precedingTry)
+                            if (context.TryExpressionCount != precedingTry ||
+                                (context.Node(invoked).Type.FindExpressionCompileMethod() != null &&
+                                 precedingGotos != (context._flow?.GotoTargets.Count ?? 0)))
                                 FlatMarkComplex(ref context, idx);
                             return r;
                         }
 
                     case ExpressionType.Conditional:
                         {
+                            if (!quotedData)
+                            {
+                                var reducedCond = context.TryReduceConditional(idx);
+                                if (reducedCond != idx)
+                                {
+                                    idx = reducedCond;
+                                    continue;
+                                }
+                            }
                             var test = n.ChildIdx;
                             var ifTrue = context.Next(test, idx);
                             var ifFalse = context.Next(ifTrue, idx);
@@ -4193,10 +4664,11 @@ namespace FastExpressionCompiler
                     case ExpressionType.Index:
                         {
                             var child = n.ChildIdx;
+                            var idxCount = n.ChildCount;
                             var preceding = context.TryExpressionCount;
                             var obj = child;
                             child = context.Next(child, idx);
-                            while (child != 0)
+                            for (var i = 1; i < idxCount && child != 0; ++i)
                             {
                                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
@@ -4217,10 +4689,12 @@ namespace FastExpressionCompiler
                             context.HasComplexExpression = false;
                             var tryFlow = context.Flow();
                             var tryScope = (short)tryFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false) });
+                            var tryCount = n.ChildCount;
                             var body = n.ChildIdx;
                             if ((r = TryCollectFlat(ref context, ref tree, body, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, tryScope)) != Result.OK)
                                 return r;
                             var child = context.Next(body, idx);
+                            var childIdxPos = 1;
                             if (n.HasFlag(ExprTree.TryFaultFlag) || n.HasFlag(ExprTree.TryHasFinallyFlag))
                             {
                                 var finallyScope = (short)tryFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, false), ExceptionRegion = ExceptionRegion.FinallyOrFault });
@@ -4232,8 +4706,9 @@ namespace FastExpressionCompiler
                                     return r;
                                 }
                                 child = context.Next(child, idx);
+                                ++childIdxPos;
                             }
-                            while (child != 0)
+                            for (; childIdxPos < tryCount && child != 0; ++childIdxPos)
                             {
                                 if ((r = TryCollectFlatCatch(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                     return r;
@@ -4275,6 +4750,15 @@ namespace FastExpressionCompiler
 
                     case ExpressionType.Switch:
                         {
+                            if (!quotedData && context.TryFindSwitchBranch(idx, out var switchMatchedBody))
+                            {
+                                if (switchMatchedBody != 0)
+                                {
+                                    idx = switchMatchedBody;
+                                    continue;
+                                }
+                                return r;
+                            }
                             var sw = n.ChildIdx;
                             if ((r = TryCollectFlat(ref context, ref tree, sw, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
                                 return r;
@@ -4388,13 +4872,13 @@ namespace FastExpressionCompiler
             }
         }
 
-        static Result TryCollectFlatComplexArgs(ref CompilerContext context, ref ExprTree tree, ushort child, ushort owner,
+        static Result TryCollectFlatComplexArgs(ref CompilerContext context, ref ExprTree tree, ushort child, int count, ushort owner,
             ushort lambdaIdx, ref SmallList<ushort, Stack8<ushort>, NoArrayPool<ushort>> locals,
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas, short scopeIdx)
         {
             var hasComplex = false;
             var r = Result.OK;
-            while (child != 0)
+            for (var i = 0; i < count && child != 0; ++i)
             {
                 context.HasComplexExpression = false;
                 if ((r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx)) != Result.OK)
@@ -4419,10 +4903,11 @@ namespace FastExpressionCompiler
             NestedLambdaInfo nestedLambda, ref SmallList<NestedLambdaInfo> rootNestedLambdas, short scopeIdx)
         {
             ref var n = ref context.Node(idx);
+            var cnt = n.ChildCount;
             if (n.Kind == ExprNodeKind.ElementInit || n.Kind == ExprNodeKind.MemberAssignment)
             {
                 var child = n.ChildIdx;
-                while (child != 0)
+                for (var i = 0; i < cnt && child != 0; ++i)
                 {
                     var preceding = context.TryExpressionCount;
                     var r = TryCollectFlat(ref context, ref tree, child, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
@@ -4434,7 +4919,7 @@ namespace FastExpressionCompiler
                 return Result.OK;
             }
             var sub = n.ChildIdx;
-            while (sub != 0)
+            for (var i = 0; i < cnt && sub != 0; ++i)
             {
                 var r = TryCollectFlatBinding(ref context, ref tree, sub, lambdaIdx, ref locals, nestedLambda, ref rootNestedLambdas, scopeIdx);
                 if (r != Result.OK) return r;
@@ -4686,6 +5171,8 @@ namespace FastExpressionCompiler
                     ok = EmitFlatInline(il, exprType, n.InlineValue);
                 else if (n.IsClosureConstant)
                 {
+                    if (context.Constants.Count == 0)
+                        return false;
                     var value = context.Tree.ClosureConstants.GetSurePresentRef(n.ChildIdx);
                     ok = TryEmitConstant(true, exprType, value.GetType(), value, il, ref context, byRefIndex);
                 }
@@ -5264,22 +5751,13 @@ namespace FastExpressionCompiler
                             return true;               // todo: @unclear - just ignoring the info for now
 
                         case ExpressionType.Quote:
-#if FLAT_EXPRESSION
-                            return false;
-#else
-                            if (context.Quotes == null) return false;
-                            ref var quoteValue = ref context.Quotes.Expressions.Map.TryGetValueRef(((UnaryExpression)expr).Operand, out var foundQuote);
-                            return foundQuote && TryEmitConstant(true, exprType, quoteValue.GetType(), quoteValue, il, ref context) &&
+                            return context.TryGetQuotedExpression(expr, out var quoteValue) &&
+                                TryEmitConstant(true, exprType, quoteValue.GetType(), quoteValue, il, ref context) &&
                                 il.EmitPopIfIgnoreResult(parent);
-#endif
 
                         case ExpressionType.RuntimeVariables:
-#if FLAT_EXPRESSION
-                            return false;
-#else
-                            return ((RuntimeVariablesExpression)expr).Variables.Count == 0 &&
+                            return context.RuntimeVariablesCount(expr) == 0 &&
                                 (parent.IgnoresResult() || TryEmitNotNullConstant(true, EmptyRuntimeVariables.Instance, il, ref context));
-#endif
 
                         default:
 #if !LIGHT_EXPRESSION && !FLAT_EXPRESSION
@@ -9579,10 +10057,8 @@ namespace FastExpressionCompiler
                     parent |= ParentFlags.IgnoreResult;
 
                 // Compile-time switch branch elimination (#489): if the switch value is interpretable, select the matching branch
-#if !FLAT_EXPRESSION
-                if (Interpreter.TryFindSwitchBranch((SwitchExpression)expr, context.CompilerFlags, out var matchedBody))
-                    return matchedBody == null || TryEmit(matchedBody, il, ref context, parent);
-#endif
+                if (context.TryFindSwitchBranch(expr, out var matchedBody))
+                    return CompilerContext.IsNull(matchedBody) || TryEmit(matchedBody, il, ref context, parent);
 
                 // Optimization for the single case (zero AST node allocations)
                 if (caseCount == 1 & !CompilerContext.IsNull(defaultBody))
@@ -11073,13 +11549,7 @@ namespace FastExpressionCompiler
                 // Negate the branch, not the operator. This also avoids constructing an
                 // inverted comparison node and preserves the originally selected method.
                 var negateTest = false;
-                while (context.NodeTypeOf(testExpr) == ExpressionType.Not &&
-                    context.UnaryMethod(testExpr) == null && context.TypeOf(testExpr) == typeof(bool))
-                {
-                    negateTest = !negateTest;
-                    testExpr = context.UnaryOperand(testExpr);
-                }
-                testExpr = context.TryReduceConditionalTest(testExpr);
+                testExpr = context.TryReduceConditionalTest(testExpr, ref negateTest);
                 var testNodeType = context.NodeTypeOf(testExpr);
 
                 // Detect a simplistic case when we can use `Brtrue` or `Brfalse`.
@@ -11512,41 +11982,42 @@ namespace FastExpressionCompiler
             /// <summary>Tries to interpret and emit the result IL
             /// In case of exception return false, to allow FEC emit normally and throw in the invocation phase</summary>
             public static bool TryInterpretAndEmitResult(
-                Expression expr, Type exprType, ILGenerator il, ParentFlags parent, CompilerFlags flags)
+                Expr expr, Type exprType, ILGenerator il, ParentFlags parent, ref CompilerContext context)
             {
                 Debug.Assert(exprType.IsPrimitive);
-                if ((flags & CompilerFlags.DisableInterpreter) != 0)
+                if ((context.CompilerFlags & CompilerFlags.DisableInterpreter) != 0)
                     return false;
 
                 var typeCode = Type.GetTypeCode(exprType);
+                var nodeType = context.NodeTypeOf(expr);
                 try
                 {
                     switch (typeCode)
                     {
                         case TypeCode.Boolean:
                             var resultBool = false;
-                            if (!Interpreter.TryInterpretBool(ref resultBool, expr, expr.NodeType))
+                            if (!Interpreter.TryInterpretBool(ref resultBool, expr, nodeType, ref context))
                                 return false;
                             il.Demit(resultBool ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                             break;
 
                         case TypeCode.Int32:
                             int resultInt = 0;
-                            if (!Interpreter.TryInterpretInt(ref resultInt, expr, expr.NodeType))
+                            if (!Interpreter.TryInterpretInt(ref resultInt, expr, nodeType, ref context))
                                 return false;
                             if ((parent & ParentFlags.IgnoreResult) == 0)
                                 EmitLoadConstantInt(il, resultInt);
                             break;
                         case TypeCode.Decimal:
                             decimal resultDec = default;
-                            if (!Interpreter.TryInterpretDecimal(ref resultDec, expr, expr.NodeType))
+                            if (!Interpreter.TryInterpretDecimal(ref resultDec, expr, nodeType, ref context))
                                 return false;
                             if ((parent & ParentFlags.IgnoreResult) == 0)
                                 EmitDecimalConstant(resultDec, il);
                             break;
                         default:
                             Interpreter.PValue resultVal = default;
-                            if (!Interpreter.TryInterpretPrimitiveValue(ref resultVal, expr, typeCode, expr.NodeType))
+                            if (!Interpreter.TryInterpretPrimitiveValue(ref resultVal, expr, typeCode, nodeType, ref context))
                                 return false;
                             if ((parent & ParentFlags.IgnoreResult) == 0)
                                 switch (typeCode)
@@ -11674,7 +12145,7 @@ namespace FastExpressionCompiler
                     {
                         ArrayClosure nestedClosure = !hasDebugInfo
                             ? (constants == null ? EmptyArrayClosure : new ArrayClosure(constants))
-                            : new DebugArrayClosure(null, constants, null);
+                            : new DebugArrayClosure(null, constants, tree.ToExpression(lambdaIdx) as LambdaExpression);
                         var dlg = method.CreateDelegate(delegateType, nestedClosure);
                         if (nestedClosure is DebugArrayClosure dbg)
                             dbg.ILInstructions = dlg.Method.ReadAllInstructions();
@@ -11689,7 +12160,7 @@ namespace FastExpressionCompiler
                                 : new NestedLambdaForNonPassedParamsWithConstants(open, constants);
                         else
                         {
-                            var dbg = new NestedLambdaForNonPassedParamsWithConstantsWithDebugInfo(open, constants, null);
+                            var dbg = new NestedLambdaForNonPassedParamsWithConstantsWithDebugInfo(open, constants, tree.ToExpression(lambdaIdx) as LambdaExpression);
                             dbg.ILInstructions = open.Method.ReadAllInstructions();
                             info.Lambda = dbg;
                         }
@@ -12297,6 +12768,21 @@ namespace FastExpressionCompiler
             /// <summary>Fast, mostly negative check to skip or proceed with interpretation.
             /// Depending on the context you may avoid calling it because you know the interpreted expression beforehand,</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal static bool IsCandidateForInterpretation(Expr expr, ref CompilerContext context) =>
+                context.NodeTypeOf(expr) is ExpressionType.Constant or ExpressionType.Default or ExpressionType.Convert
+                    or ExpressionType.Not or ExpressionType.Negate
+                    or ExpressionType.AndAlso or ExpressionType.OrElse
+                    or ExpressionType.Equal or ExpressionType.NotEqual
+                    or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
+                    or ExpressionType.LessThan or ExpressionType.LessThanOrEqual
+                    or ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply
+                    or ExpressionType.Divide or ExpressionType.Modulo or ExpressionType.LeftShift
+                    or ExpressionType.RightShift or ExpressionType.And or ExpressionType.Or
+                    or ExpressionType.ExclusiveOr or ExpressionType.Power;
+
+#if !FLAT_EXPRESSION
+            /// <summary>Fast, mostly negative check to skip or proceed with interpretation.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool IsCandidateForInterpretation(Expression expr)
             {
                 var nodeType = expr.NodeType;
@@ -12307,8 +12793,8 @@ namespace FastExpressionCompiler
                     nodeType == ExpressionType.Not |
                     nodeType == ExpressionType.Negate |
                     expr is BinaryExpression;
-                // todo: @wip include conditional?
             }
+#endif
 
 #if INTERPRETATION_DIAGNOSTICS
 
@@ -12356,19 +12842,29 @@ namespace FastExpressionCompiler
             }
 #endif
 
+#if !FLAT_EXPRESSION
             /// <summary>Wraps `TryInterpretPrimitive` in the try catch block.
             /// In case of exception FEC will emit the whole computation to throw exception in the invocation phase</summary>
             public static bool TryInterpretBool(out bool result, Expression expr, CompilerFlags flags)
             {
-                var exprType = expr.Type;
-                Debug.Assert(exprType.IsPrimitive, // todo: @feat nullables are not supported yet // || Nullable.GetUnderlyingType(exprType)?.IsPrimitive == true,
-                    "Can only reduce the boolean for the expressions of primitive type but found " + expr.Type);
+                var ctx = new CompilerContext(ClosureStatus.UserProvided, null, flags);
+                return TryInterpretBool(out result, expr, ref ctx);
+            }
+#endif
+
+            /// <summary>Wraps `TryInterpretPrimitive` in the try catch block.
+            /// In case of exception FEC will emit the whole computation to throw exception in the invocation phase</summary>
+            internal static bool TryInterpretBool(out bool result, Expr expr, ref CompilerContext context)
+            {
+                var exprType = context.TypeOf(expr);
+                Debug.Assert(exprType.IsPrimitive,
+                    "Can only reduce the boolean for the expressions of primitive type but found " + exprType);
                 result = false;
-                if ((flags & CompilerFlags.DisableInterpreter) != 0)
+                if ((context.CompilerFlags & CompilerFlags.DisableInterpreter) != 0)
                     return false;
                 try
                 {
-                    var ok = TryInterpretBool(ref result, expr, expr.NodeType);
+                    var ok = TryInterpretBool(ref result, expr, context.NodeTypeOf(expr), ref context);
 #if INTERPRETATION_DIAGNOSTICS
                     if (ok) CollectCallingTestName();
 #endif
@@ -12385,33 +12881,35 @@ namespace FastExpressionCompiler
             /// Tries to determine at compile time which branch a switch expression will take.
             /// Works for integer/enum and string switch values with no custom equality method.
             /// Returns true when the switch value is deterministic; <paramref name="matchedBody"/> is set to
-            /// the branch body to emit (null means use default body which may itself be null).
+            /// the branch body to emit (default means no default body).
             /// </summary>
-            public static bool TryFindSwitchBranch(SwitchExpression switchExpr, CompilerFlags flags, out Expression matchedBody)
+            internal static bool TryFindSwitchBranch(Expr switchExpr, ref CompilerContext context, out Expr matchedBody)
             {
-                matchedBody = null;
-                if (switchExpr.Comparison != null) return false; // custom equality: can't interpret statically
-                if ((flags & CompilerFlags.DisableInterpreter) != 0) return false;
-                var switchValueExpr = switchExpr.SwitchValue;
-                var switchValueType = switchValueExpr.Type;
-                var cases = switchExpr.Cases;
+                matchedBody = default;
+                if (context.SwitchComparisonOf(switchExpr) != null) return false; // custom equality: can't interpret statically
+                if ((context.CompilerFlags & CompilerFlags.DisableInterpreter) != 0) return false;
+                var switchValueExpr = context.SwitchValueOf(switchExpr);
+                var switchValueType = context.TypeOf(switchValueExpr);
+                var cases = context.GetSwitchCases(switchExpr);
                 try
                 {
                     // String switch: only constant switch values supported
                     if (switchValueType == typeof(string))
                     {
-                        if (switchValueExpr is not ConstantExpression ce) return false;
-                        var switchStr = ce.Value;
+                        if (!context.TryGetConstantObject(switchValueExpr, out var switchStr)) return false;
+                        var caseCursor = cases;
                         for (var i = 0; i < cases.Count; i++)
                         {
-                            var testValues = cases[i].TestValues;
-                            for (var j = 0; j < testValues.Count; j++)
+                            var cs = caseCursor.TakeNext(ref context);
+                            var tvs = context.GetSwitchCaseTestValues(cs);
+                            for (var j = 0; j < tvs.Count; j++)
                             {
-                                if (testValues[j] is not ConstantExpression testConst) return false;
-                                if (Equals(switchStr, testConst.Value)) { matchedBody = cases[i].Body; return true; }
+                                var tv = tvs.TakeNext(ref context);
+                                if (!context.TryGetConstantObject(tv, out var testVal)) return false;
+                                if (Equals(switchStr, testVal)) { matchedBody = context.SwitchCaseBodyOf(cs); return true; }
                             }
                         }
-                        matchedBody = switchExpr.DefaultBody;
+                        matchedBody = context.SwitchDefaultOf(switchExpr);
                         return true;
                     }
 
@@ -12421,32 +12919,38 @@ namespace FastExpressionCompiler
                     if (typeCode < TypeCode.Char || typeCode > TypeCode.UInt64) return false; // non-integral (e.g. float, decimal)
 
                     long switchValLong;
-                    if (switchValueExpr is ConstantExpression switchConst && switchConst.Value != null)
-                        switchValLong = ConvertValueObjectToLong(switchConst.Value);
+                    if (context.NodeTypeOf(switchValueExpr) == ExpressionType.Constant && !context.IsNullConstant(switchValueExpr))
+                    {
+                        if (!context.TryGetConstantOrDefaultLong(switchValueExpr, out switchValLong)) return false;
+                    }
                     else if (typeCode == TypeCode.Int32)
                     {
                         var intVal = 0;
-                        if (!TryInterpretInt(ref intVal, switchValueExpr, switchValueExpr.NodeType)) return false;
+                        if (!TryInterpretInt(ref intVal, switchValueExpr, context.NodeTypeOf(switchValueExpr), ref context)) return false;
                         switchValLong = intVal;
                     }
                     else
                     {
                         PValue pv = default;
-                        if (!TryInterpretPrimitiveValue(ref pv, switchValueExpr, typeCode, switchValueExpr.NodeType)) return false;
+                        if (!TryInterpretPrimitiveValue(ref pv, switchValueExpr, typeCode, context.NodeTypeOf(switchValueExpr), ref context)) return false;
                         switchValLong = PValueToLong(ref pv, typeCode);
                     }
 
+                    var intCaseCursor = cases;
                     for (var i = 0; i < cases.Count; i++)
                     {
-                        var testValues = cases[i].TestValues;
-                        for (var j = 0; j < testValues.Count; j++)
+                        var cs = intCaseCursor.TakeNext(ref context);
+                        var tvs = context.GetSwitchCaseTestValues(cs);
+                        for (var j = 0; j < tvs.Count; j++)
                         {
-                            if (testValues[j] is not ConstantExpression testConst) return false;
-                            if (testConst.Value == null) continue;
-                            if (switchValLong == ConvertValueObjectToLong(testConst.Value)) { matchedBody = cases[i].Body; return true; }
+                            var tv = tvs.TakeNext(ref context);
+                            if (context.NodeTypeOf(tv) != ExpressionType.Constant) return false;
+                            if (context.IsNullConstant(tv)) continue;
+                            if (!context.TryGetConstantOrDefaultLong(tv, out var testLong)) return false;
+                            if (switchValLong == testLong) { matchedBody = context.SwitchCaseBodyOf(cs); return true; }
                         }
                     }
-                    matchedBody = switchExpr.DefaultBody;
+                    matchedBody = context.SwitchDefaultOf(switchExpr);
                     return true;
                 }
                 catch
@@ -12471,25 +12975,22 @@ namespace FastExpressionCompiler
                 _ => 0L,
             };
 
-            // todo: @perf try split to `TryInterpretBinary` overload to streamline the calls for TryEmitConditional and similar
             /// <summary>Tries to interpret the expression of the Primitive type of Constant, Convert, Logical, Comparison, Arithmetic.</summary>
-            internal static bool TryInterpretBool(ref bool resultBool, Expression expr, ExpressionType nodeType)
+            internal static bool TryInterpretBool(ref bool resultBool, Expr expr, ExpressionType nodeType, ref CompilerContext context)
             {
-                if (expr is BinaryExpression binary && binary.Method != null)
-                    return false;
-                // what operations are supported, to get the boolean result?
-                // yes: not, logical, comparison, default
-                // not: negate, arithmetic, convert to bool
                 if (nodeType == ExpressionType.Not)
                 {
-                    if (((UnaryExpression)expr).Method != null)
+                    if (context.UnaryMethod(expr) != null)
                         return false;
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    if (operandExpr.NodeType == ExpressionType.Conditional)
-                        operandExpr = Tools.TryReduceConditional((ConditionalExpression)operandExpr);
-                    if (operandExpr is ConstantExpression co)
-                        resultBool = (bool)co.Value;
-                    else if (!TryInterpretBool(ref resultBool, operandExpr, operandExpr.NodeType))
+                    var operandExpr = context.UnaryOperand(expr);
+                    var opNt = context.NodeTypeOf(operandExpr);
+                    if (opNt == ExpressionType.Conditional)
+                    {
+                        operandExpr = context.TryReduceConditional(operandExpr);
+                        opNt = context.NodeTypeOf(operandExpr);
+                    }
+                    if (!context.TryGetConstantBool(operandExpr, out resultBool) &&
+                        !TryInterpretBool(ref resultBool, operandExpr, opNt, ref context))
                         return false;
 
                     resultBool = !resultBool;
@@ -12499,53 +13000,54 @@ namespace FastExpressionCompiler
                 if (nodeType == ExpressionType.AndAlso |
                     nodeType == ExpressionType.OrElse)
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-
-                    // Interpreting the left part as the first candidate for the result
-                    var left = binaryExpr.Left;
-                    if (left.NodeType == ExpressionType.Conditional)
-                        left = Tools.TryReduceConditional((ConditionalExpression)left);
-                    if (left is ConstantExpression lc)
-                        resultBool = (bool)lc.Value;
-                    else if (!TryInterpretBool(ref resultBool, left, left.NodeType))
+                    if (context.BinaryMethod(expr) != null)
                         return false;
 
-                    // Short circuit the interpretation, because this is an actual logic of these logical operations
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    var leftNt = context.NodeTypeOf(left);
+                    if (leftNt == ExpressionType.Conditional)
+                    {
+                        left = context.TryReduceConditional(left);
+                        leftNt = context.NodeTypeOf(left);
+                    }
+                    if (!context.TryGetConstantBool(left, out resultBool) &&
+                        !TryInterpretBool(ref resultBool, left, leftNt, ref context))
+                        return false;
+
                     if (resultBool & nodeType == ExpressionType.OrElse ||
                         !resultBool & nodeType == ExpressionType.AndAlso)
                         return true;
 
-                    // If the first part is not enough to decide of the expression result, go right
-                    var right = binaryExpr.Right;
-                    if (right.NodeType == ExpressionType.Conditional)
-                        right = Tools.TryReduceConditional((ConditionalExpression)right);
-                    if (right is ConstantExpression rc)
+                    var rightNt = context.NodeTypeOf(right);
+                    if (rightNt == ExpressionType.Conditional)
                     {
-                        resultBool = (bool)rc.Value;
-                        return true;
+                        right = context.TryReduceConditional(right);
+                        rightNt = context.NodeTypeOf(right);
                     }
-                    return TryInterpretBool(ref resultBool, right, right.NodeType);
+                    if (context.TryGetConstantBool(right, out resultBool))
+                        return true;
+                    return TryInterpretBool(ref resultBool, right, rightNt, ref context);
                 }
 
                 if (nodeType == ExpressionType.Equal |
                     nodeType == ExpressionType.NotEqual)
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-                    var right = binaryExpr.Right;
-                    var left = binaryExpr.Left;
-                    var leftCode = Type.GetTypeCode(left.Type);
+                    if (context.BinaryMethod(expr) != null)
+                        return false;
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    var leftCode = Type.GetTypeCode(context.TypeOf(left));
+                    if ((uint)(leftCode - TypeCode.Boolean) > (uint)(TypeCode.Decimal - TypeCode.Boolean))
+                        return false;
                     if (leftCode == TypeCode.Boolean)
                     {
-                        var leftBool = false;
-                        if (left is ConstantExpression lc)
-                            leftBool = (bool)lc.Value;
-                        else if (!TryInterpretBool(ref leftBool, left, left.NodeType))
+                        if (!context.TryGetConstantBool(left, out var leftBool) &&
+                            !TryInterpretBool(ref leftBool, left, context.NodeTypeOf(left), ref context))
                             return false;
 
-                        var rightBool = false;
-                        if (right is ConstantExpression rc)
-                            rightBool = (bool)rc.Value;
-                        else if (!TryInterpretBool(ref rightBool, right, right.NodeType))
+                        if (!context.TryGetConstantBool(right, out var rightBool) &&
+                            !TryInterpretBool(ref rightBool, right, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = nodeType == ExpressionType.Equal ? leftBool == rightBool : leftBool != rightBool;
@@ -12553,16 +13055,12 @@ namespace FastExpressionCompiler
                     }
                     if (leftCode == TypeCode.Int32)
                     {
-                        var leftInt = 0;
-                        if (left is ConstantExpression lc)
-                            leftInt = (int)lc.Value;
-                        else if (!TryInterpretInt(ref leftInt, left, left.NodeType))
+                        if (!context.TryGetConstantInt(left, out var leftInt) &&
+                            !TryInterpretInt(ref leftInt, left, context.NodeTypeOf(left), ref context))
                             return false;
 
-                        var rightInt = 0;
-                        if (right is ConstantExpression rc)
-                            rightInt = (int)rc.Value;
-                        else if (!TryInterpretInt(ref rightInt, right, right.NodeType))
+                        if (!context.TryGetConstantInt(right, out var rightInt) &&
+                            !TryInterpretInt(ref rightInt, right, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = nodeType == ExpressionType.Equal ? leftInt == rightInt : leftInt != rightInt;
@@ -12570,31 +13068,26 @@ namespace FastExpressionCompiler
                     }
                     if (leftCode == TypeCode.Decimal)
                     {
-                        decimal decimalLeft = default;
-                        if (left is ConstantExpression lc)
-                            decimalLeft = (decimal)lc.Value;
-                        else if (!TryInterpretDecimal(ref decimalLeft, left, left.NodeType))
+                        if (!context.TryGetConstantDecimal(left, out var decimalLeft) &&
+                            !TryInterpretDecimal(ref decimalLeft, left, context.NodeTypeOf(left), ref context))
                             return false;
 
-                        decimal rightDec = default;
-                        if (right is ConstantExpression rc)
-                            rightDec = (decimal)rc.Value;
-                        else if (!TryInterpretDecimal(ref rightDec, right, right.NodeType))
+                        if (!context.TryGetConstantDecimal(right, out var rightDec) &&
+                            !TryInterpretDecimal(ref rightDec, right, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = nodeType == ExpressionType.Equal ? decimalLeft == rightDec : decimalLeft != rightDec;
                         return true;
                     }
-                    // not a bool, int, or decimal
                     {
                         PValue leftVal = default;
-                        if (left is ConstantExpression lc && !TryUnboxToPrimitiveValue(ref leftVal, lc.Value, leftCode) ||
-                            !TryInterpretPrimitiveValue(ref leftVal, left, leftCode, left.NodeType))
+                        if (!context.TryGetConstantPValue(left, leftCode, ref leftVal) &&
+                            !TryInterpretPrimitiveValue(ref leftVal, left, leftCode, context.NodeTypeOf(left), ref context))
                             return false;
 
                         PValue rightVal = default;
-                        if (right is ConstantExpression rc && !TryUnboxToPrimitiveValue(ref rightVal, rc.Value, leftCode) ||
-                            !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, right.NodeType))
+                        if (!context.TryGetConstantPValue(right, leftCode, ref rightVal) &&
+                            !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = leftCode switch
@@ -12622,24 +13115,22 @@ namespace FastExpressionCompiler
                     nodeType == ExpressionType.LessThan |
                     nodeType == ExpressionType.LessThanOrEqual)
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-                    var left = binaryExpr.Left;
-                    var right = binaryExpr.Right;
-                    var leftCode = Type.GetTypeCode(left.Type);
-                    Debug.Assert(leftCode != TypeCode.Boolean, "Boolean values are not comparable by less or greater");
+                    if (context.BinaryMethod(expr) != null)
+                        return false;
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    var leftCode = Type.GetTypeCode(context.TypeOf(left));
+                    if (leftCode <= TypeCode.Boolean || leftCode > TypeCode.Decimal)
+                        return false;
 
                     if (leftCode == TypeCode.Int32)
                     {
-                        int intLeft = 0;
-                        if (left is ConstantExpression lc)
-                            intLeft = (int)lc.Value;
-                        else if (!TryInterpretInt(ref intLeft, left, left.NodeType))
+                        if (!context.TryGetConstantInt(left, out var intLeft) &&
+                            !TryInterpretInt(ref intLeft, left, context.NodeTypeOf(left), ref context))
                             return false;
 
-                        int rightInt = 0;
-                        if (right is ConstantExpression rc)
-                            rightInt = (int)rc.Value;
-                        else if (!TryInterpretInt(ref rightInt, right, right.NodeType))
+                        if (!context.TryGetConstantInt(right, out var rightInt) &&
+                            !TryInterpretInt(ref rightInt, right, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = nodeType switch
@@ -12654,16 +13145,12 @@ namespace FastExpressionCompiler
                     }
                     if (leftCode == TypeCode.Decimal)
                     {
-                        decimal leftDec = default;
-                        if (left is ConstantExpression lc)
-                            leftDec = (decimal)lc.Value;
-                        else if (!TryInterpretDecimal(ref leftDec, left, left.NodeType))
+                        if (!context.TryGetConstantDecimal(left, out var leftDec) &&
+                            !TryInterpretDecimal(ref leftDec, left, context.NodeTypeOf(left), ref context))
                             return false;
 
-                        decimal rightDec = default;
-                        if (right is ConstantExpression rc)
-                            rightDec = (decimal)rc.Value;
-                        else if (!TryInterpretDecimal(ref rightDec, right, right.NodeType))
+                        if (!context.TryGetConstantDecimal(right, out var rightDec) &&
+                            !TryInterpretDecimal(ref rightDec, right, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = nodeType switch
@@ -12676,16 +13163,15 @@ namespace FastExpressionCompiler
                         };
                         return true;
                     }
-                    // not a bool, int, or decimal
                     {
                         PValue leftVal = default;
-                        if (left is ConstantExpression lc && !TryUnboxToPrimitiveValue(ref leftVal, lc.Value, leftCode) ||
-                            !TryInterpretPrimitiveValue(ref leftVal, left, leftCode, left.NodeType))
+                        if (!context.TryGetConstantPValue(left, leftCode, ref leftVal) &&
+                            !TryInterpretPrimitiveValue(ref leftVal, left, leftCode, context.NodeTypeOf(left), ref context))
                             return false;
 
                         PValue rightVal = default;
-                        if (right is ConstantExpression rc && !TryUnboxToPrimitiveValue(ref rightVal, rc.Value, leftCode) ||
-                            !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, right.NodeType))
+                        if (!context.TryGetConstantPValue(right, leftCode, ref rightVal) &&
+                            !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, context.NodeTypeOf(right), ref context))
                             return false;
 
                         resultBool = ComparePrimitiveValues(ref leftVal, ref rightVal, leftCode, nodeType);
@@ -12693,11 +13179,8 @@ namespace FastExpressionCompiler
                     }
                 }
 
-                if (expr is ConstantExpression constExpr)
-                {
-                    resultBool = (bool)constExpr.Value;
+                if (context.TryGetConstantBool(expr, out resultBool))
                     return true;
-                }
 
                 if (nodeType == ExpressionType.Default)
                 {
@@ -12709,26 +13192,18 @@ namespace FastExpressionCompiler
             }
 
             /// <summary>Tries to interpret the expression of the Primitive type of Constant, Convert, Logical, Comparison, Arithmetic.</summary>
-            internal static bool TryInterpretDecimal(ref decimal resultDec, Expression expr, ExpressionType nodeType)
+            internal static bool TryInterpretDecimal(ref decimal resultDec, Expr expr, ExpressionType nodeType, ref CompilerContext context)
             {
-                // What operations are supported, to get the decimal result:
-                // yes: arithmetic, negate, default, convert
-                // no: not, logical, comparison
-
                 if (nodeType.IsArithmeticBinary())
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-                    var left = binaryExpr.Left;
-                    if (left is ConstantExpression lc)
-                        resultDec = (decimal)lc.Value;
-                    else if (!TryInterpretDecimal(ref resultDec, left, left.NodeType))
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    if (!context.TryGetConstantDecimal(left, out resultDec) &&
+                        !TryInterpretDecimal(ref resultDec, left, context.NodeTypeOf(left), ref context))
                         return false;
 
-                    decimal rightDec = default;
-                    var right = binaryExpr.Right;
-                    if (right is ConstantExpression rc)
-                        rightDec = (decimal)rc.Value;
-                    else if (!TryInterpretDecimal(ref rightDec, right, right.NodeType))
+                    if (!context.TryGetConstantDecimal(right, out var rightDec) &&
+                        !TryInterpretDecimal(ref rightDec, right, context.NodeTypeOf(right), ref context))
                         return false;
 
                     switch (nodeType)
@@ -12745,21 +13220,17 @@ namespace FastExpressionCompiler
 
                 if (nodeType == ExpressionType.Negate)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    if (operandExpr is ConstantExpression co)
-                        resultDec = (decimal)co.Value;
-                    else if (!TryInterpretDecimal(ref resultDec, operandExpr, operandExpr.NodeType))
+                    var operandExpr = context.UnaryOperand(expr);
+                    if (!context.TryGetConstantDecimal(operandExpr, out resultDec) &&
+                        !TryInterpretDecimal(ref resultDec, operandExpr, context.NodeTypeOf(operandExpr), ref context))
                         return false;
 
                     resultDec = -resultDec;
                     return true;
                 }
 
-                if (expr is ConstantExpression constExpr)
-                {
-                    resultDec = (decimal)constExpr.Value;
+                if (context.TryGetConstantDecimal(expr, out resultDec))
                     return true;
-                }
 
                 if (nodeType == ExpressionType.Default)
                 {
@@ -12769,14 +13240,14 @@ namespace FastExpressionCompiler
 
                 if (nodeType == ExpressionType.Convert)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    var operandCode = Type.GetTypeCode(operandExpr.Type);
-                    Debug.Assert(operandCode != TypeCode.Boolean,
-                        "Operand may be a decimal but cannot be bool, because there is no conversation from bool to the types in UValue");
+                    var operandExpr = context.UnaryOperand(expr);
+                    var operandCode = Type.GetTypeCode(context.TypeOf(operandExpr));
+                    if (operandCode <= TypeCode.Boolean || operandCode >= TypeCode.Decimal)
+                        return false;
 
                     PValue operandVal = default;
-                    if (operandExpr is ConstantExpression co && !TryUnboxToPrimitiveValue(ref operandVal, co.Value, operandCode) ||
-                        !TryInterpretPrimitiveValue(ref operandVal, operandExpr, operandCode, operandExpr.NodeType))
+                    if (!context.TryGetConstantPValue(operandExpr, operandCode, ref operandVal) &&
+                        !TryInterpretPrimitiveValue(ref operandVal, operandExpr, operandCode, context.NodeTypeOf(operandExpr), ref context))
                         return false;
 
                     resultDec = operandCode switch
@@ -12802,25 +13273,18 @@ namespace FastExpressionCompiler
 
             /// <summary>Tries to interpret the expression of the Primitive type of Constant, Convert, Logical, Comparison, Arithmetic.
             /// Returns `false` if it failed to do so.</summary>
-            internal static bool TryInterpretInt(ref int resultInt, Expression expr, ExpressionType nodeType)
+            internal static bool TryInterpretInt(ref int resultInt, Expr expr, ExpressionType nodeType, ref CompilerContext context)
             {
-                // What is supported for the int result
-                // yes: arithmetic, convert, default
-                // no: not, logical, comparison
                 if (nodeType.IsArithmeticBinary())
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-                    var left = binaryExpr.Left;
-                    if (left is ConstantExpression lc)
-                        resultInt = (int)lc.Value;
-                    else if (!TryInterpretInt(ref resultInt, left, left.NodeType))
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    if (!context.TryGetConstantInt(left, out resultInt) &&
+                        !TryInterpretInt(ref resultInt, left, context.NodeTypeOf(left), ref context))
                         return false;
 
-                    int rightVal = 0;
-                    var right = binaryExpr.Right;
-                    if (right is ConstantExpression rc)
-                        rightVal = (int)rc.Value;
-                    else if (!TryInterpretInt(ref rightVal, right, right.NodeType))
+                    if (!context.TryGetConstantInt(right, out var rightVal) &&
+                        !TryInterpretInt(ref rightVal, right, context.NodeTypeOf(right), ref context))
                         return false;
 
                     resultInt = nodeType switch
@@ -12843,21 +13307,17 @@ namespace FastExpressionCompiler
 
                 if (nodeType == ExpressionType.Negate)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    if (operandExpr is ConstantExpression co)
-                        resultInt = (int)co.Value;
-                    else if (!TryInterpretInt(ref resultInt, operandExpr, operandExpr.NodeType))
+                    var operandExpr = context.UnaryOperand(expr);
+                    if (!context.TryGetConstantInt(operandExpr, out resultInt) &&
+                        !TryInterpretInt(ref resultInt, operandExpr, context.NodeTypeOf(operandExpr), ref context))
                         return false;
 
                     resultInt = -resultInt;
                     return true;
                 }
 
-                if (expr is ConstantExpression constExpr)
-                {
-                    resultInt = (int)constExpr.Value;
+                if (context.TryGetConstantInt(expr, out resultInt))
                     return true;
-                }
 
                 if (nodeType == ExpressionType.Default)
                 {
@@ -12867,16 +13327,16 @@ namespace FastExpressionCompiler
 
                 if (nodeType == ExpressionType.Convert)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    var operandCode = Type.GetTypeCode(operandExpr.Type);
-                    Debug.Assert(operandCode != TypeCode.Boolean,
-                        "Operand may be a decimal but cannot be bool, because there is no conversation from bool to the types in PValue");
+                    var operandExpr = context.UnaryOperand(expr);
+                    var operandCode = Type.GetTypeCode(context.TypeOf(operandExpr));
+                    if (operandCode <= TypeCode.Boolean || operandCode > TypeCode.Decimal)
+                        return false;
 
                     if (operandCode != TypeCode.Decimal)
                     {
                         PValue operandVal = default;
-                        if (operandExpr is ConstantExpression co && !TryUnboxToPrimitiveValue(ref operandVal, co.Value, operandCode) ||
-                            !TryInterpretPrimitiveValue(ref operandVal, operandExpr, operandCode, operandExpr.NodeType))
+                        if (!context.TryGetConstantPValue(operandExpr, operandCode, ref operandVal) &&
+                            !TryInterpretPrimitiveValue(ref operandVal, operandExpr, operandCode, context.NodeTypeOf(operandExpr), ref context))
                             return false;
 
                         resultInt = operandCode switch
@@ -12896,12 +13356,9 @@ namespace FastExpressionCompiler
                         };
                         return true;
                     }
-                    // then for the decimal
                     {
-                        decimal resultDec = default;
-                        if (operandExpr is ConstantExpression co)
-                            resultDec = (decimal)co.Value;
-                        else if (!TryInterpretDecimal(ref resultDec, operandExpr, operandExpr.NodeType))
+                        if (!context.TryGetConstantDecimal(operandExpr, out var resultDec) &&
+                            !TryInterpretDecimal(ref resultDec, operandExpr, context.NodeTypeOf(operandExpr), ref context))
                             return false;
 
                         resultInt = (int)resultDec;
@@ -12913,26 +13370,20 @@ namespace FastExpressionCompiler
 
             /// <summary>Tries to interpret the expression of the Primitive type of Constant, Convert, Logical, Comparison, Arithmetic.
             /// Returns `false` if it is failed to do so.</summary>
-            internal static bool TryInterpretPrimitiveValue(ref PValue result, Expression expr, TypeCode exprCode, ExpressionType nodeType)
+            internal static bool TryInterpretPrimitiveValue(ref PValue result, Expr expr, TypeCode exprCode, ExpressionType nodeType, ref CompilerContext context)
             {
-                // What is supported for the non-boolean, non-decimal result
-                // yes: arithmetic, convert, default
-                // no: not, logical, comparison
                 if (nodeType.IsArithmeticBinary())
                 {
-                    var binaryExpr = (BinaryExpression)expr;
-                    var left = binaryExpr.Left;
-                    var leftCode = Type.GetTypeCode(left.Type);
-                    if (left is ConstantExpression lc && !TryUnboxToPrimitiveValue(ref result, lc.Value, leftCode) ||
-                        !TryInterpretPrimitiveValue(ref result, left, leftCode, left.NodeType))
+                    var left = context.BinaryLeft(expr);
+                    var right = context.BinaryRight(expr, left);
+                    var leftCode = Type.GetTypeCode(context.TypeOf(left));
+                    if (!context.TryGetConstantPValue(left, leftCode, ref result) &&
+                        !TryInterpretPrimitiveValue(ref result, left, leftCode, context.NodeTypeOf(left), ref context))
                         return false;
 
                     PValue rightVal = default;
-                    var right = binaryExpr.Right;
-                    // Using the leftCode to interpret the right part of the binary expression,
-                    // because for supported operations left and right types are the same
-                    if (right is ConstantExpression rc && !TryUnboxToPrimitiveValue(ref rightVal, rc.Value, leftCode) ||
-                        !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, right.NodeType))
+                    if (!context.TryGetConstantPValue(right, leftCode, ref rightVal) &&
+                        !TryInterpretPrimitiveValue(ref rightVal, right, leftCode, context.NodeTypeOf(right), ref context))
                         return false;
 
                     DoArithmeticForPrimitiveValues(ref result, ref rightVal, leftCode, nodeType);
@@ -12941,45 +13392,42 @@ namespace FastExpressionCompiler
 
                 if (nodeType == ExpressionType.Negate)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    var operandCode = Type.GetTypeCode(operandExpr.Type);
-                    if (operandExpr is ConstantExpression co && !TryUnboxToPrimitiveValue(ref result, co.Value, operandCode) ||
-                        !TryInterpretPrimitiveValue(ref result, operandExpr, operandCode, operandExpr.NodeType))
+                    var operandExpr = context.UnaryOperand(expr);
+                    var operandCode = Type.GetTypeCode(context.TypeOf(operandExpr));
+                    if (!context.TryGetConstantPValue(operandExpr, operandCode, ref result) &&
+                        !TryInterpretPrimitiveValue(ref result, operandExpr, operandCode, context.NodeTypeOf(operandExpr), ref context))
                         return false;
 
                     NegatePrimitiveValue(ref result, operandCode);
                     return true;
                 }
 
-                if (expr is ConstantExpression constExpr)
-                    return TryUnboxToPrimitiveValue(ref result, constExpr.Value, exprCode);
+                if (context.TryGetConstantPValue(expr, exprCode, ref result))
+                    return true;
 
                 if (nodeType == ExpressionType.Default)
                     return TrySetPrimitiveValueToDefault(ref result, exprCode);
 
                 if (nodeType == ExpressionType.Convert)
                 {
-                    var operandExpr = ((UnaryExpression)expr).Operand;
-                    var operandCode = Type.GetTypeCode(operandExpr.Type);
-                    Debug.Assert(operandCode != TypeCode.Boolean,
-                        "Operand may be a decimal but cannot be bool, because there is no conversation from bool to the types in PValue");
+                    var operandExpr = context.UnaryOperand(expr);
+                    var operandCode = Type.GetTypeCode(context.TypeOf(operandExpr));
+                    if (operandCode <= TypeCode.Boolean || operandCode > TypeCode.Decimal)
+                        return false;
 
                     if (operandCode != TypeCode.Decimal)
                     {
-                        if (operandExpr is ConstantExpression co && !TryUnboxToPrimitiveValue(ref result, co.Value, operandCode) ||
-                            !TryInterpretPrimitiveValue(ref result, operandExpr, operandCode, operandExpr.NodeType))
+                        if (!context.TryGetConstantPValue(operandExpr, operandCode, ref result) &&
+                            !TryInterpretPrimitiveValue(ref result, operandExpr, operandCode, context.NodeTypeOf(operandExpr), ref context))
                             return false;
 
                         if (exprCode != operandCode)
                             ConvertPrimitiveValueFromTo(ref result, operandCode, exprCode);
                         return true;
                     }
-                    // then for the decimal
                     {
-                        decimal operandDec = default;
-                        if (operandExpr is ConstantExpression co)
-                            operandDec = (decimal)co.Value;
-                        else if (!TryInterpretDecimal(ref operandDec, operandExpr, operandExpr.NodeType))
+                        if (!context.TryGetConstantDecimal(operandExpr, out var operandDec) &&
+                            !TryInterpretDecimal(ref operandDec, operandExpr, context.NodeTypeOf(operandExpr), ref context))
                             return false;
 
                         switch (exprCode)
@@ -12996,7 +13444,6 @@ namespace FastExpressionCompiler
                             case TypeCode.Single: result.SingleValue = (float)operandDec; break;
                             case TypeCode.Double: result.DoubleValue = (double)operandDec; break;
                             default:
-                                // todo: @feature #472 support conversion to nullable, put nullable marker into PValue or something
                                 return false;
                         }
                         return true;
@@ -13532,97 +13979,29 @@ namespace FastExpressionCompiler
 
         public static T GetFirst<T>(this T[] source) => source.Length == 0 ? default : source[0];
 
-        // Equality and inequality methods need not be inverses. Rebuilding reference
-        // comparisons can also select an overloaded operator instead of reference identity.
-        [MethodImpl((MethodImplOptions)256)]
-        internal static bool IsPrimitiveOrEnumEquality(BinaryExpression expr)
-        {
-            if (expr.Method != null)
-                return false;
-            var left = expr.Left.Type;
-            var right = expr.Right.Type;
-            return (left.IsPrimitive || left.IsEnum) && (right.IsPrimitive || right.IsEnum);
-        }
-
+#if !FLAT_EXPRESSION
         public static Expression TryReduceConditionalTest(Expression testExpr)
         {
-            // removing Not by turning Equal -> NotEqual, NotEqual -> Equal
-            if (testExpr.NodeType == ExpressionType.Not && ((UnaryExpression)testExpr).Method == null)
+            var ctx = new ExpressionCompiler.CompilerContext(ExpressionCompiler.ClosureStatus.UserProvided, null, CompilerFlags.Default);
+            var negate = false;
+            var reduced = ctx.TryReduceConditionalTest(testExpr, ref negate);
+            if (!negate)
+                return reduced;
+            var nt = reduced.NodeType;
+            if ((nt == ExpressionType.Equal || nt == ExpressionType.NotEqual) && ctx.IsPrimitiveOrEnumEquality(reduced))
             {
-                // simplify the not `==` -> `!=`, `!=` -> `==`
-                var op = TryReduceConditionalTest(((UnaryExpression)testExpr).Operand);
-                var nodeType = op.NodeType;
-                if ((nodeType == ExpressionType.Equal || nodeType == ExpressionType.NotEqual) &&
-                    IsPrimitiveOrEnumEquality((BinaryExpression)op))
-                {
-                    var binOp = (BinaryExpression)op;
-                    return nodeType == ExpressionType.Equal ? NotEqual(binOp.Left, binOp.Right) : Equal(binOp.Left, binOp.Right);
-                }
+                var bin = (BinaryExpression)reduced;
+                return nt == ExpressionType.Equal ? NotEqual(bin.Left, bin.Right) : Equal(bin.Left, bin.Right);
             }
-            else if (testExpr is BinaryExpression b)
-            {
-                var nodeType = b.NodeType;
-                if (nodeType == ExpressionType.OrElse | nodeType == ExpressionType.Or)
-                {
-                    if (b.Left is ConstantExpression lc && lc.Value is bool lcb)
-                        return lcb ? lc : TryReduceConditionalTest(b.Right);
-
-                    if (b.Right is ConstantExpression rc && rc.Value is bool rcb && !rcb)
-                        return TryReduceConditionalTest(b.Left);
-                }
-                else if (nodeType == ExpressionType.AndAlso | nodeType == ExpressionType.And)
-                {
-                    if (b.Left is ConstantExpression lc && lc.Value is bool lcb)
-                        return !lcb ? lc : TryReduceConditionalTest(b.Right);
-
-                    if (b.Right is ConstantExpression rc && rc.Value is bool rcb && rcb)
-                        return TryReduceConditionalTest(b.Left);
-                }
-            }
-
             return testExpr;
         }
 
-        // Does a low-hanging fruit reductions for now @date-20260227
         public static Expression TryReduceConditional(ConditionalExpression condExpr)
         {
-            var testExpr = TryReduceConditionalTest(condExpr.Test);
-            if (testExpr is BinaryExpression bi && bi.Method == null && (bi.NodeType == ExpressionType.Equal || bi.NodeType == ExpressionType.NotEqual))
-            {
-                var left = bi.Left;
-                var right = bi.Right;
-                if (left is ConstantExpression lc && right is ConstantExpression rc)
-                {
-#if INTERPRETATION_DIAGNOSTICS
-                    Console.WriteLine("//Reduced Conditional in Interpretation: " + condExpr);
-#endif
-                    var equals = Equals(lc.Value, rc.Value);
-                    return bi.NodeType == ExpressionType.Equal
-                        ? (equals ? condExpr.IfTrue : condExpr.IfFalse)
-                        : (equals ? condExpr.IfFalse : condExpr.IfTrue);
-                }
-
-                // Handle compile-time branch elimination for null/default equality:
-                // e.g. Constant(null) == Default(typeof(X)) or Default(typeof(X)) == Constant(null)
-                // where X is a reference, interface, or nullable type - both represent null, so they are always equal
-                var leftIsNull = left is ConstantExpression lnc && lnc.Value == null ||
-                                 left is DefaultExpression lde && IsNullDefault(lde.Type);
-                var rightIsNull = right is ConstantExpression rnc && rnc.Value == null ||
-                                  right is DefaultExpression rde && IsNullDefault(rde.Type);
-                if (leftIsNull && rightIsNull)
-                {
-#if INTERPRETATION_DIAGNOSTICS
-                    Console.WriteLine("//Reduced Conditional (null/default equality) in Interpretation: " + condExpr);
-#endif
-                    // both sides represent null, so they are equal
-                    return bi.NodeType == ExpressionType.Equal ? condExpr.IfTrue : condExpr.IfFalse;
-                }
-            }
-
-            return testExpr is ConstantExpression constExpr && constExpr.Value is bool testBool
-                ? (testBool ? condExpr.IfTrue : condExpr.IfFalse)
-                : condExpr;
+            var ctx = new ExpressionCompiler.CompilerContext(ExpressionCompiler.ClosureStatus.UserProvided, null, CompilerFlags.Default);
+            return ctx.TryReduceConditional(condExpr);
         }
+#endif
 
         // Returns true if the type's default value is null (reference types, interfaces, and Nullable<T>)
         [MethodImpl((MethodImplOptions)256)]

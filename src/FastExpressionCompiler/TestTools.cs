@@ -78,6 +78,13 @@ public static class TestTools
         sb.AppendSemicolonOnce();
         EmitPrintCSharp(caller, filePath, sb.ToString());
     }
+
+    public static void PrintExpression(ref this ExprTree tree, bool completeTypeNames = false,
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    {
+        if (!AllowPrintExpression || tree.RootIdx == 0 || tree.Nodes.Count == 0) return;
+        tree.ToExpression().PrintExpression(completeTypeNames, caller, filePath);
+    }
 #endif
 
     static TestTools()
