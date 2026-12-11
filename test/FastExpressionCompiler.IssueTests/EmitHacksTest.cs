@@ -10,20 +10,18 @@ using System.Runtime.CompilerServices;
 namespace FastExpressionCompiler.IssueTests
 {
     
-    public class EmitHacksTest : ITest
+    public class EmitHacksTest : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            DynamicMethod_Emit_Hack();
+            DynamicMethod_Emit_Hack(t);
 #if NET10_0_OR_GREATER
-            DynamicMethod_Emit_Hack_Net10();
-            return 4;
+            DynamicMethod_Emit_Hack_Net10(t);
 #else
-            return 3;
 #endif
         }
 
-        public void DynamicMethod_Emit_Hack()
+        public void DynamicMethod_Emit_Hack(TestContext t)
         {
             var f = Get_DynamicMethod_Emit_Hack();
             var a = f(41);
@@ -188,7 +186,7 @@ namespace FastExpressionCompiler.IssueTests
         private static extern ref List<object> GetMTokens_Net10(
             [UnsafeAccessorType("System.Reflection.Emit.DynamicScope")] object scope);
 
-        public void DynamicMethod_Emit_Hack_Net10()
+        public void DynamicMethod_Emit_Hack_Net10(TestContext t)
         {
             var f = Get_DynamicMethod_Emit_Hack_Net10();
             var a = f(41);

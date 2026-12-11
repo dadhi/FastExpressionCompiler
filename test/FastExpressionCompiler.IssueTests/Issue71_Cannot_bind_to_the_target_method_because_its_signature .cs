@@ -12,19 +12,18 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue71_Cannot_bind_to_the_target_method_because_its_signature : ITest
+    public class Issue71_Cannot_bind_to_the_target_method_because_its_signature : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            MultiplePropertiesFailure();
-            MultiplePropertiesSuccess();
-            SinglePropertyFailure();
-            SinglePropertySuccess();
-            return 4;
+            MultiplePropertiesFailure(t);
+            MultiplePropertiesSuccess(t);
+            SinglePropertyFailure(t);
+            SinglePropertySuccess(t);
         }
 
 
-        public void MultiplePropertiesFailure()
+        public void MultiplePropertiesFailure(TestContext t)
         {
             var expr = BuildExpression<object, object>(typeof(Person), "Boss.Name.First");
             var dlg = expr.CompileFast();
@@ -47,7 +46,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void MultiplePropertiesSuccess()
+        public void MultiplePropertiesSuccess(TestContext t)
         {
             var expr = BuildExpression<object, object>(typeof(Person), "Boss.Name.First");
             var dlg = expr.CompileFast();
@@ -70,7 +69,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void SinglePropertyFailure()
+        public void SinglePropertyFailure(TestContext t)
         {
             var expr = BuildExpression<object, object>(typeof(Person), "Age");
             var dlg = expr.CompileFast();
@@ -85,7 +84,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void SinglePropertySuccess()
+        public void SinglePropertySuccess(TestContext t)
         {
             var expr = BuildExpression<object, object>(typeof(Person), "Age");
             var dlg = expr.CompileFast();

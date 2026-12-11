@@ -12,16 +12,15 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue320_Bad_label_content_in_ILGenerator_when_creating_through_DynamicModule : ITest
+    public class Issue320_Bad_label_content_in_ILGenerator_when_creating_through_DynamicModule : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_instance_call();
-            Test_instance_call_without_ifthen();
-            return 2;
+            Test_instance_call(t);
+            Test_instance_call_without_ifthen(t);
         }
 
-        public void Test_instance_call()
+        public void Test_instance_call(TestContext t)
         {
             var expr = CreateExpression();
 
@@ -52,7 +51,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_instance_call_without_ifthen()
+        public void Test_instance_call_without_ifthen(TestContext t)
         {
             var expr = CreateNonIfThenExpression();
 

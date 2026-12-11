@@ -11,18 +11,17 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue44_Conversion_To_Nullable_Throws_Exception : ITest
+    public class Issue44_Conversion_To_Nullable_Throws_Exception : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Conversion_to_nullable_should_work_with_null_constructed_with_expressions();
-            Conversion_to_nullable_should_work();
-            Conversion_to_nullable_should_work_with_null();
-            return 3;
+            Conversion_to_nullable_should_work_with_null_constructed_with_expressions(t);
+            Conversion_to_nullable_should_work(t);
+            Conversion_to_nullable_should_work_with_null(t);
         }
 
 
-        public void Conversion_to_nullable_should_work()
+        public void Conversion_to_nullable_should_work(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int?>> sExpression = () => 42;
             var expression = sExpression.FromSysExpression();
@@ -33,7 +32,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Conversion_to_nullable_should_work_with_null()
+        public void Conversion_to_nullable_should_work_with_null(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<int?>> sExpression = () => null;
             var expression = sExpression.FromSysExpression();
@@ -43,7 +42,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Conversion_to_nullable_should_work_with_null_constructed_with_expressions()
+        public void Conversion_to_nullable_should_work_with_null_constructed_with_expressions(TestContext t)
         {
             var expr = Lambda<Func<int?>>(Convert(Constant(null), typeof(int?)));
 

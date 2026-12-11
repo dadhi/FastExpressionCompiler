@@ -10,22 +10,21 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ToCSharpStringTests : ITest
+    public class ToCSharpStringTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Outputs_default_null_for_reference_types();
-            Outputs_closed_generic_type_constant_correctly();
-            Outputs_type_equals();
-            Outputs_power_ones_complement_and_unary_plus();
-            Outputs_indexed_property_calls_and_escaped_literals();
-            Outputs_return_block_assign_and_try_finally_without_leaving_finally();
-            TestTools_PrintCSharp_handles_null_and_debug_info();
-            return 7;
+            Outputs_default_null_for_reference_types(t);
+            Outputs_closed_generic_type_constant_correctly(t);
+            Outputs_type_equals(t);
+            Outputs_power_ones_complement_and_unary_plus(t);
+            Outputs_indexed_property_calls_and_escaped_literals(t);
+            Outputs_return_block_assign_and_try_finally_without_leaving_finally(t);
+            TestTools_PrintCSharp_handles_null_and_debug_info(t);
         }
 
 
-        public void Outputs_closed_generic_type_constant_correctly()
+        public void Outputs_closed_generic_type_constant_correctly(TestContext t)
         {
             var e = Lambda<Func<Type>>(Constant(typeof(A<string>)));
 
@@ -38,7 +37,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Outputs_type_equals()
+        public void Outputs_type_equals(TestContext t)
         {
             var p = Parameter(typeof(object), "p");
             var eSealed = TypeEqual(p, typeof(string));
@@ -52,7 +51,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("(p.GetType() == typeof(List<string>))", eOpen.ToCSharpString());
         }
 
-        public void Outputs_default_null_for_reference_types()
+        public void Outputs_default_null_for_reference_types(TestContext t)
         {
             Asserts.AreEqual("(string)null", Constant(null, typeof(string)).ToCSharpString());
             Asserts.AreEqual("(string)null", Default(typeof(string)).ToCSharpString());
@@ -75,7 +74,7 @@ namespace FastExpressionCompiler.UnitTests
                 e.ToCSharpString().Trim());
         }
 
-        public void Outputs_power_ones_complement_and_unary_plus()
+        public void Outputs_power_ones_complement_and_unary_plus(TestContext t)
         {
             var x = Parameter(typeof(double), "x");
             var y = Parameter(typeof(double), "y");
@@ -86,7 +85,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("+n", UnaryPlus(n).ToCSharpString());
         }
 
-        public void Outputs_indexed_property_calls_and_escaped_literals()
+        public void Outputs_indexed_property_calls_and_escaped_literals(TestContext t)
         {
             var list = Parameter(typeof(System.Collections.Generic.List<int>), "list");
             var idx = Parameter(typeof(int), "i");
@@ -109,7 +108,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("1.5f", Constant(1.5f).ToCSharpString());
         }
 
-        public void Outputs_return_block_assign_and_try_finally_without_leaving_finally()
+        public void Outputs_return_block_assign_and_try_finally_without_leaving_finally(TestContext tr)
         {
             var x = Variable(typeof(int), "x");
             var t = Variable(typeof(int), "t");
@@ -139,7 +138,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.IsTrue(blockInExprCs.StartsWith("T __f<T>"));
         }
 
-        public void TestTools_PrintCSharp_handles_null_and_debug_info()
+        public void TestTools_PrintCSharp_handles_null_and_debug_info(TestContext t)
         {
             var prevHook = TestTools.OnPrintCSharp;
             string capturedTag = null, capturedCode = null;

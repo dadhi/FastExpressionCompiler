@@ -12,17 +12,16 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue179_Add_something_like_LambdaExpression_CompileToMethod : ITest
+    public class Issue179_Add_something_like_LambdaExpression_CompileToMethod : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            Void_lambda_has_no_il_after_return();
-            return 2;
+            Test(t);
+            Void_lambda_has_no_il_after_return(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("MyDynamicAssembly"), AssemblyBuilderAccess.Run);
 
@@ -50,7 +49,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(42, func(39, 3));
         }
 
-        public void Void_lambda_has_no_il_after_return()
+        public void Void_lambda_has_no_il_after_return(TestContext t)
         {
             var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("VoidDynamicAssembly"), AssemblyBuilderAccess.Run);
             var moduleBuilder = assemblyBuilder.DefineDynamicModule("VoidDynamicModule");

@@ -9,18 +9,17 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue100_LightExpression_wrong_return_type : ITest
+    public class Issue100_LightExpression_wrong_return_type : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            RefAssignExpression();
-            return 1;
+            RefAssignExpression(t);
         }
 
         delegate void ActionRef<T>(ref T a1);
 
 
-        public void RefAssignExpression()
+        public void RefAssignExpression(TestContext t)
         {
             var objRef = Parameter(typeof(double).MakeByRefType());
             var lambda = Lambda<ActionRef<double>>(Assign(objRef, Add(objRef, Constant((double)3.0))), objRef);

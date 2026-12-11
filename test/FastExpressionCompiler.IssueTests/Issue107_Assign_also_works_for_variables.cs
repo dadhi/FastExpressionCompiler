@@ -11,19 +11,18 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue107_Assign_also_works_for_variables : ITest
+    public class Issue107_Assign_also_works_for_variables : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            VariableAssignIsSupported();
-            VariableAssignIsSupportedWithUneededConstant();
-            VariableAssignIsSupportedWithConstantReturn();
-            VariableAddAssignIsSupported();
-            return 4;
+            VariableAssignIsSupported(t);
+            VariableAssignIsSupportedWithUneededConstant(t);
+            VariableAssignIsSupportedWithConstantReturn(t);
+            VariableAddAssignIsSupported(t);
         }
 
 
-        public void VariableAssignIsSupported()
+        public void VariableAssignIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -39,7 +38,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void VariableAssignIsSupportedWithUneededConstant()
+        public void VariableAssignIsSupportedWithUneededConstant(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -56,7 +55,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void VariableAssignIsSupportedWithConstantReturn()
+        public void VariableAssignIsSupportedWithConstantReturn(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -73,7 +72,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void VariableAddAssignIsSupported()
+        public void VariableAddAssignIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =

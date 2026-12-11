@@ -619,11 +619,6 @@ public static class Asserts
             $"Expected string `StartsWith({expectedName}, {actualName})`, but found expected `{expected.ToCode()}` is not at start of `{actual.ToCode()}`");
 }
 
-public interface ITest
-{
-    int Run();
-}
-
 public interface ITestX
 {
     void Run(TestRun tr);

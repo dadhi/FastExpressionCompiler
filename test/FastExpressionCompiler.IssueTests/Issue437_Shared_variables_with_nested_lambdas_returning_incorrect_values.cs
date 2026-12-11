@@ -11,22 +11,21 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_values : ITest
+public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_values : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        More_simplified_test_no_inlining_for_SystemCompile_with_Execute_no_assigning();
+        More_simplified_test_no_inlining_for_SystemCompile_with_Execute_no_assigning(t);
 
-        More_simplified_test_no_inlining_for_SystemCompile_with_Execute();
-        More_simplified_test_no_inlining();
-        Simplified_test_no_inlining();
-        Simplified_test();
+        More_simplified_test_no_inlining_for_SystemCompile_with_Execute(t);
+        More_simplified_test_no_inlining(t);
+        Simplified_test_no_inlining(t);
+        Simplified_test(t);
 
-        Nested_lambda_with_shared_variable_Workaround_with_struct();
-        Nested_lambda_with_shared_variable();
-        Nested_lambda_with_shared_variable_Workaround();
+        Nested_lambda_with_shared_variable_Workaround_with_struct(t);
+        Nested_lambda_with_shared_variable(t);
+        Nested_lambda_with_shared_variable_Workaround(t);
 
-        return 8;
     }
 
     public class TestClass
@@ -36,7 +35,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void More_simplified_test_no_inlining_for_SystemCompile_with_Execute_no_assigning()
+    public void More_simplified_test_no_inlining_for_SystemCompile_with_Execute_no_assigning(TestContext t)
     {
         var execute = typeof(TestClass).GetMethod(nameof(TestClass.ExecuteFunc));
 
@@ -76,7 +75,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void More_simplified_test_no_inlining_for_SystemCompile_with_Execute()
+    public void More_simplified_test_no_inlining_for_SystemCompile_with_Execute(TestContext t)
     {
         var execute = typeof(TestClass).GetMethod(nameof(TestClass.ExecuteAction));
 
@@ -105,7 +104,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void More_simplified_test_no_inlining()
+    public void More_simplified_test_no_inlining(TestContext t)
     {
         var myVar = Variable(typeof(int), "myVar");
         var expr = Lambda<Func<int>>(
@@ -132,7 +131,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void Simplified_test()
+    public void Simplified_test(TestContext t)
     {
         var myVar = Variable(typeof(int), "myVar");
         var expr = Lambda<Func<int>>(
@@ -160,7 +159,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void Simplified_test_no_inlining()
+    public void Simplified_test_no_inlining(TestContext t)
     {
         var myVar = Variable(typeof(int), "myVar");
         var expr = Lambda<Func<int>>(
@@ -188,7 +187,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void Nested_lambda_with_shared_variable()
+    public void Nested_lambda_with_shared_variable(TestContext t)
     {
         System.Linq.Expressions.Expression<Action<Action>> invokeParamLambda = lambda => lambda();
         var aa = invokeParamLambda.FromSysExpression();
@@ -221,7 +220,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void Nested_lambda_with_shared_variable_Workaround()
+    public void Nested_lambda_with_shared_variable_Workaround(TestContext t)
     {
         System.Linq.Expressions.Expression<Action<Action>> invokeParamLambda = lambda => lambda();
         var aa = invokeParamLambda.FromSysExpression();
@@ -255,7 +254,7 @@ public class Issue437_Shared_variables_with_nested_lambdas_returning_incorrect_v
     }
 
 
-    public void Nested_lambda_with_shared_variable_Workaround_with_struct()
+    public void Nested_lambda_with_shared_variable_Workaround_with_struct(TestContext t)
     {
         System.Linq.Expressions.Expression<Action<Action>> invokeParamLambda = lambda => lambda();
         var aa = invokeParamLambda.FromSysExpression();

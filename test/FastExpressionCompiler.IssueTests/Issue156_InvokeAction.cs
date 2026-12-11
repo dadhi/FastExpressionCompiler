@@ -9,19 +9,18 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue156_InvokeAction : ITest
+    public class Issue156_InvokeAction : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            InvokeActionConstantIsSupported();
-            InvokeFuncConstantIsSupported();
-            return 2;
+            InvokeActionConstantIsSupported(t);
+            InvokeFuncConstantIsSupported(t);
         }
 
         string _result;
         string Join(object x, object y) => _result = ("" + x) + y;
 
-        public void InvokeActionConstantIsSupported()
+        public void InvokeActionConstantIsSupported(TestContext t)
         {
             Action<object, object> testAction = (o1, o2) => Join(o1, o2);
 
@@ -48,7 +47,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeFuncConstantIsSupported()
+        public void InvokeFuncConstantIsSupported(TestContext t)
         {
             Func<int, int, string> testAction = (n1, n2) => "" + n1 + n2;
             var funcConstant = Constant(testAction);

@@ -11,22 +11,21 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
+public class Issue418_Wrong_output_when_comparing_NaN_value : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        Case_with_int();
-        Case_with_Uint();
-        Case_with_less_then();
-        Case_with_one();
-        Case_with_Minus_one();
-        Case_with_lte_instead_of_gte();
-        return 7;
+        Original_case(t);
+        Case_with_int(t);
+        Case_with_Uint(t);
+        Case_with_less_then(t);
+        Case_with_one(t);
+        Case_with_Minus_one(t);
+        Case_with_lte_instead_of_gte(t);
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var p = Parameter(typeof(double));
         var expr = Lambda<Func<double, bool>>(GreaterThanOrEqual(p, Constant(0.0)), p);
@@ -58,7 +57,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_int()
+    public void Case_with_int(TestContext t)
     {
         var p = Parameter(typeof(int));
         var expr = Lambda<Func<int, bool>>(GreaterThanOrEqual(p, Constant(0)), p);
@@ -85,7 +84,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_Uint()
+    public void Case_with_Uint(TestContext t)
     {
         var p = Parameter(typeof(uint));
         var expr = Lambda<Func<uint, bool>>(GreaterThanOrEqual(p, Constant(0u, typeof(uint))), p);
@@ -112,7 +111,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_less_then()
+    public void Case_with_less_then(TestContext t)
     {
         var p = Parameter(typeof(double));
         var expr = Lambda<Func<double, bool>>(LessThan(p, Constant(0.0)), p);
@@ -142,7 +141,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_one()
+    public void Case_with_one(TestContext t)
     {
         var p = Parameter(typeof(double));
         var expr = Lambda<Func<double, bool>>(GreaterThanOrEqual(p, Constant(1.0)), p);
@@ -174,7 +173,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_Minus_one()
+    public void Case_with_Minus_one(TestContext t)
     {
         var p = Parameter(typeof(double));
         var expr = Lambda<Func<double, bool>>(GreaterThanOrEqual(p, Constant(-1.0)), p);
@@ -206,7 +205,7 @@ public class Issue418_Wrong_output_when_comparing_NaN_value : ITest
     }
 
 
-    public void Case_with_lte_instead_of_gte()
+    public void Case_with_lte_instead_of_gte(TestContext t)
     {
         var p = Parameter(typeof(double));
         var expr = Lambda<Func<double, bool>>(LessThanOrEqual(p, Constant(0.0)), p);

@@ -13,7 +13,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests;
 
 public partial class LightExpressionTests
 {
-    public void Can_property_test_generated_flat_expression_roundtrip_structurally()
+    public void Can_property_test_generated_flat_expression_roundtrip_structurally(TestContext t)
     {
         Gen.Int[0, int.MaxValue / 2]
             .Select(seed => new GeneratedCase(seed, GeneratedIntSpecFactory.Create(seed, maxDepth: 3, maxBreadth: 3)))
@@ -44,7 +44,7 @@ public partial class LightExpressionTests
     }
 
     /// <summary>Generated int trees and nested wrappers: Flat TryCollect matches Light on result, constants, nested count, HasClosure.</summary>
-    public void Can_property_test_flat_try_collect_matches_light()
+    public void Can_property_test_flat_try_collect_matches_light(TestContext t)
     {
         Gen.Int[0, int.MaxValue / 2]
             .Select(seed => new CollectCase(seed, GeneratedIntSpecFactory.Create(seed, maxDepth: 3, maxBreadth: 3), Nested: (seed & 1) != 0))
@@ -74,7 +74,7 @@ public partial class LightExpressionTests
     }
 
     /// <summary>Arithmetic, compare, and closure constants emitted from the flat tree match Light compile.</summary>
-    public void Can_property_test_flat_try_emit_matches_light()
+    public void Can_property_test_flat_try_emit_matches_light(TestContext t)
     {
         var pFe = default(ExprTree);
         var p = pFe.ParameterOf<int>("p");
@@ -209,7 +209,7 @@ public partial class LightExpressionTests
 
     /// <summary>Checks every presence/absence combination of the optional children (switch default/cases, try finally/catch, catch variable/filter,
     /// loop break/continue, goto value, label default): the bits decide what is present; the flat tree must report exactly that.</summary>
-    public void Can_fuzz_optional_children_presence_in_flat_expression()
+    public void Can_fuzz_optional_children_presence_in_flat_expression(TestContext t)
     {
         // The input space is finite: exercise every optional-child combination.
         for (var bits = 0; bits < 1 << 10; ++bits)
@@ -324,7 +324,7 @@ public partial class LightExpressionTests
         return true;
     }
 
-    public void Can_compile_complex_flat_expression_like_light()
+    public void Can_compile_complex_flat_expression_like_light(TestContext t)
     {
         var fe = default(ExprTree);
         CreateComplexFlatExpression(ref fe, "state");
@@ -346,7 +346,7 @@ public partial class LightExpressionTests
     }
 
     /// <summary>Flat compile of a generated int tree and of the README complex expression stays ahead of Light.</summary>
-    public void Can_check_flat_compile_is_faster_than_light()
+    public void Can_check_flat_compile_is_faster_than_light(TestContext t)
     {
         var spec = GeneratedIntSpecFactory.Create(1, maxDepth: 3, maxBreadth: 3);
         var lightExpr = CreateGeneratedLightExpression(spec);
@@ -381,7 +381,7 @@ public partial class LightExpressionTests
             threads: 1, repeat: 4, timeout: 15);
     }
 
-    public void Flat_compile_allocates_no_more_than_light()
+    public void Flat_compile_allocates_no_more_than_light(TestContext t)
     {
         var flat = default(ExprTree);
         CreateComplexFlatExpression(ref flat);

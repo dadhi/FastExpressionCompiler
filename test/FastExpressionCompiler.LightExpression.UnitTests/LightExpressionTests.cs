@@ -14,69 +14,64 @@ using SysExpr = System.Linq.Expressions.Expression;
 
 namespace FastExpressionCompiler.LightExpression.UnitTests
 {
-    public partial class LightExpressionTests : ITest
+    public partial class LightExpressionTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Can_roundtrip_compound_assignment_without_conversion();
-            Can_roundtrip_compound_assignment_with_conversion();
-            Can_compile_lambda_without_converting_to_expression();
-            Can_compile_lambda_with_property();
-            Can_compile_lambda_with_call_and_property();
-            Nested_Func_using_outer_parameter();
-            Nested_Action_using_outer_parameter_and_closed_value();
-            Can_compile_complex_expr_with_Arrays_and_Casts();
-            Can_compile_complex_expr_with_perf_tricks_with_Arrays_and_Casts();
-            Can_embed_normal_Expression_into_LightExpression_eg_as_Constructor_argument();
-            Should_output_the_System_and_LightExpression_to_the_identical_construction_syntax();
-            Should_output_the_System_and_LightExpression_to_the_identical_CSharp_syntax();
-            Light_loop_with_continue_label_and_no_break_label_keeps_the_continue_label_in_the_system_expression();
-            Expression_produced_by_ToExpressionString_should_compile();
-            Multiple_methods_in_block_should_be_aligned_when_output_to_csharp();
+            Can_roundtrip_compound_assignment_without_conversion(t);
+            Can_roundtrip_compound_assignment_with_conversion(t);
+            Can_compile_lambda_without_converting_to_expression(t);
+            Can_compile_lambda_with_property(t);
+            Can_compile_lambda_with_call_and_property(t);
+            Nested_Func_using_outer_parameter(t);
+            Nested_Action_using_outer_parameter_and_closed_value(t);
+            Can_compile_complex_expr_with_Arrays_and_Casts(t);
+            Can_compile_complex_expr_with_perf_tricks_with_Arrays_and_Casts(t);
+            Can_embed_normal_Expression_into_LightExpression_eg_as_Constructor_argument(t);
+            Should_output_the_System_and_LightExpression_to_the_identical_construction_syntax(t);
+            Should_output_the_System_and_LightExpression_to_the_identical_CSharp_syntax(t);
+            Light_loop_with_continue_label_and_no_break_label_keeps_the_continue_label_in_the_system_expression(t);
+            Expression_produced_by_ToExpressionString_should_compile(t);
+            Multiple_methods_in_block_should_be_aligned_when_output_to_csharp(t);
 #if NET8_0_OR_GREATER
-            Can_roundtrip_light_expression_through_flat_expression();
-            Flat_expression_preserves_parameter_and_label_identity_and_collects_closure_constants();
-            Can_convert_dynamic_runtime_variables_and_debug_info_to_light_expression_and_flat_expression();
-            Can_build_flat_expression_directly_with_light_expression_like_api();
-            Can_build_flat_expression_control_flow_directly();
-            Can_property_test_generated_flat_expression_roundtrip_structurally();
-            Can_property_test_flat_try_collect_matches_light();
-            Can_property_test_flat_try_emit_matches_light();
-            Can_fuzz_optional_children_presence_in_flat_expression();
-            Can_compile_complex_flat_expression_like_light();
+            Can_roundtrip_light_expression_through_flat_expression(t);
+            Flat_expression_preserves_parameter_and_label_identity_and_collects_closure_constants(t);
+            Can_convert_dynamic_runtime_variables_and_debug_info_to_light_expression_and_flat_expression(t);
+            Can_build_flat_expression_directly_with_light_expression_like_api(t);
+            Can_build_flat_expression_control_flow_directly(t);
+            Can_property_test_generated_flat_expression_roundtrip_structurally(t);
+            Can_property_test_flat_try_collect_matches_light(t);
+            Can_property_test_flat_try_emit_matches_light(t);
+            Can_fuzz_optional_children_presence_in_flat_expression(t);
+            Can_compile_complex_flat_expression_like_light(t);
 #if !DEBUG
-            Can_check_flat_compile_is_faster_than_light();
+            Can_check_flat_compile_is_faster_than_light(t);
 #endif
-            Flat_compile_allocates_no_more_than_light();
+            Flat_compile_allocates_no_more_than_light(t);
 
-            Flat_lambda_parameter_ref_before_decl_preserves_identity();
-            Flat_lambda_multiple_parameter_refs_all_yield_same_identity();
-            Flat_block_variables_and_refs_yield_same_identity();
-            Flat_nested_lambda_captures_outer_parameter_identity();
-            Flat_out_of_order_decl_block_in_lambda_compiles_correctly();
-            Flat_enum_constant_stored_inline_roundtrip();
-            Flat_metadata_uses_16_bit_idx_storage();
-            Flat_equal_lambdas_with_different_parameter_names_are_structurally_equal_and_hash_equal();
-            Flat_equal_nested_lambdas_with_captures_are_structurally_equal_and_hash_equal();
-            Flat_standalone_parameters_use_name_in_structural_equality();
-            Flat_structural_hash_supports_dictionary_lookup();
-            Flat_TryCollect_walks_constants_params_nested_and_unsupported();
-            Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection();
+            Flat_lambda_parameter_ref_before_decl_preserves_identity(t);
+            Flat_lambda_multiple_parameter_refs_all_yield_same_identity(t);
+            Flat_block_variables_and_refs_yield_same_identity(t);
+            Flat_nested_lambda_captures_outer_parameter_identity(t);
+            Flat_out_of_order_decl_block_in_lambda_compiles_correctly(t);
+            Flat_enum_constant_stored_inline_roundtrip(t);
+            Flat_metadata_uses_16_bit_idx_storage(t);
+            Flat_equal_lambdas_with_different_parameter_names_are_structurally_equal_and_hash_equal(t);
+            Flat_equal_nested_lambdas_with_captures_are_structurally_equal_and_hash_equal(t);
+            Flat_standalone_parameters_use_name_in_structural_equality(t);
+            Flat_structural_hash_supports_dictionary_lookup(t);
+            Flat_TryCollect_walks_constants_params_nested_and_unsupported(t);
+            Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection(t);
 #endif
-            Can_round_trip_more_expression_kinds_through_system_expressions();
-            Can_make_goto_of_all_kinds_with_value_and_type();
-            Can_print_new_expression_kinds();
-            Reference_equality_is_converted_to_system_reference_comparison();
-            Can_print_reference_comparison();
-            Can_round_trip_new_expression_kinds_through_system_expressions();
-#if NET8_0_OR_GREATER
-            return 46;
-#else
-            return 21;
-#endif
+            Can_round_trip_more_expression_kinds_through_system_expressions(t);
+            Can_make_goto_of_all_kinds_with_value_and_type(t);
+            Can_print_new_expression_kinds(t);
+            Reference_equality_is_converted_to_system_reference_comparison(t);
+            Can_print_reference_comparison(t);
+            Can_round_trip_new_expression_kinds_through_system_expressions(t);
         }
 
-        public void Can_make_goto_of_all_kinds_with_value_and_type()
+        public void Can_make_goto_of_all_kinds_with_value_and_type(TestContext t)
         {
             var label = Label(typeof(int), "label");
             var voidLabel = Label("voidLabel");
@@ -131,7 +126,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Can_print_new_expression_kinds()
+        public void Can_print_new_expression_kinds(TestContext t)
         {
             var intLabel = Label(typeof(int), "intLabel");
             var voidLabel = Label("voidLabel");
@@ -183,7 +178,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual("!(b)", Not(Parameter(typeof(bool), "b")).ToCSharpString());
         }
 
-        public void Reference_equality_is_converted_to_system_reference_comparison()
+        public void Reference_equality_is_converted_to_system_reference_comparison(TestContext t)
         {
             var a = Parameter(typeof(string), "a");
             var b = Parameter(typeof(string), "b");
@@ -256,7 +251,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual("!object.ReferenceEquals(a, b)", roundTrip.ToCSharpString());
         }
 
-        public void Can_round_trip_new_expression_kinds_through_system_expressions()
+        public void Can_round_trip_new_expression_kinds_through_system_expressions(TestContext t)
         {
             // Light -> Sys -> Light, then the round-tripped lambda must compile and behave like the original
             static Func<T1, T2, R> RoundTrip<T1, T2, R>(LambdaExpression light)
@@ -326,7 +321,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(9, continueWithValue(1, 0));
         }
 
-        public void Can_print_reference_comparison()
+        public void Can_print_reference_comparison(TestContext t)
         {
             var a = Parameter(typeof(string), "a");
             var b = Parameter(typeof(string), "b");
@@ -351,7 +346,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual("a == b", valueEq.ToCSharpString());
         }
 
-        public void Can_round_trip_more_expression_kinds_through_system_expressions()
+        public void Can_round_trip_more_expression_kinds_through_system_expressions(TestContext t)
         {
             var a = Parameter(typeof(int), "a");
             var o = Parameter(typeof(object), "o");
@@ -440,7 +435,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Can_compile_lambda_without_converting_to_expression()
+        public void Can_compile_lambda_without_converting_to_expression(TestContext t)
         {
             var funcExpr = Lambda(
                     New(typeof(X).GetTypeInfo().GetConstructors()[0],
@@ -464,7 +459,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Can_compile_lambda_with_property()
+        public void Can_compile_lambda_with_property(TestContext t)
         {
             var thisType = GetType().GetTypeInfo();
             var funcExpr = Lambda(Property(thisType.GetProperty(nameof(PropX))));
@@ -477,7 +472,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Can_compile_lambda_with_call_and_property()
+        public void Can_compile_lambda_with_call_and_property(TestContext t)
         {
             var thisType = GetType().GetTypeInfo();
             var funcExpr =
@@ -495,7 +490,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         public static X GetX(X x) => x;
 
 
-        public void Nested_Func_using_outer_parameter()
+        public void Nested_Func_using_outer_parameter(TestContext t)
         {
             // The same hoisted expression: 
             //Expression<Func<string, string>> expr = a => GetS(() => a);
@@ -517,7 +512,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Nested_Action_using_outer_parameter_and_closed_value()
+        public void Nested_Action_using_outer_parameter_and_closed_value(TestContext t)
         {
             //Expression<Func<Action<string>>> expr = () => a => s.SetValue(a);
 
@@ -662,7 +657,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 #endif
 
-        public void Can_compile_complex_expr_with_Arrays_and_Casts()
+        public void Can_compile_complex_expr_with_Arrays_and_Casts(TestContext t)
         {
             var expr = CreateComplexLightExpression();
 
@@ -677,7 +672,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Can_compile_complex_expr_with_perf_tricks_with_Arrays_and_Casts()
+        public void Can_compile_complex_expr_with_perf_tricks_with_Arrays_and_Casts(TestContext t)
         {
             var expr = CreateComplexLightExpression_with_intrinsics();
 
@@ -692,7 +687,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Should_output_the_System_and_LightExpression_to_the_identical_construction_syntax()
+        public void Should_output_the_System_and_LightExpression_to_the_identical_construction_syntax(TestContext t)
         {
             var se = CreateComplexExpression("p");
             var le = CreateComplexLightExpression("p");
@@ -705,7 +700,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Light_loop_with_continue_label_and_no_break_label_keeps_the_continue_label_in_the_system_expression()
+        public void Light_loop_with_continue_label_and_no_break_label_keeps_the_continue_label_in_the_system_expression(TestContext t)
         {
             var cont = Label("cont");
             var le = Lambda<Action>(Loop(Block(Continue(cont)), null, cont));
@@ -714,7 +709,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual("cont", loop.ContinueLabel?.Name);
         }
 
-        public void Should_output_the_System_and_LightExpression_to_the_identical_CSharp_syntax()
+        public void Should_output_the_System_and_LightExpression_to_the_identical_CSharp_syntax(TestContext t)
         {
             var se = CreateComplexExpression("p");
             var le = CreateComplexLightExpression("p");
@@ -727,7 +722,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Expression_produced_by_ToExpressionString_should_compile()
+        public void Expression_produced_by_ToExpressionString_should_compile(TestContext t)
         {
             var p = new ParameterExpression[1]; // the parameter expressions 
             var e = new Expression[12]; // the unique expressions 
@@ -768,7 +763,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         }
 
 
-        public void Multiple_methods_in_block_should_be_aligned_when_output_to_csharp()
+        public void Multiple_methods_in_block_should_be_aligned_when_output_to_csharp(TestContext t)
         {
             var sayHi = GetType().GetMethod(nameof(SayHi));
             var p = Parameter(typeof(int), "i");
@@ -781,7 +776,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         public static void SayHi(int i, int j) { }
 
 #if NET8_0_OR_GREATER
-        public void Can_roundtrip_light_expression_through_flat_expression()
+        public void Can_roundtrip_light_expression_through_flat_expression(TestContext t)
         {
             var expr = CreateComplexExpression("state");
 
@@ -802,7 +797,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(2, a.Dop.Count());
         }
 
-        public void Flat_expression_preserves_parameter_and_label_identity_and_collects_closure_constants()
+        public void Flat_expression_preserves_parameter_and_label_identity_and_collects_closure_constants(TestContext t)
         {
             var valueHolder = new S();
             var valueField = typeof(S).GetField(nameof(S.Value));
@@ -815,7 +810,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(null, ((LambdaExpression)constFlat.ToExpression().ToLightExpression()).CompileFast<Func<string>>(true)());
         }
 
-        public void Can_convert_dynamic_runtime_variables_and_debug_info_to_light_expression_and_flat_expression()
+        public void Can_convert_dynamic_runtime_variables_and_debug_info_to_light_expression_and_flat_expression(TestContext t)
         {
             var runtimeParameter = SysExpr.Parameter(typeof(int), "runtime");
             var runtimeVariables = SysExpr.RuntimeVariables(runtimeParameter);
@@ -846,7 +841,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(ExpressionType.Dynamic, dynamicLight.ToExpression().ToFlatExpression().ToExpression().NodeType);
         }
 
-        public void Can_build_flat_expression_directly_with_light_expression_like_api()
+        public void Can_build_flat_expression_directly_with_light_expression_like_api(TestContext t)
         {
             var fe = default(ExprTree);
             CreateComplexFlatExpression(ref fe, "state");
@@ -862,7 +857,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(2, a.Dop.Count());
         }
 
-        public void Can_build_flat_expression_control_flow_directly()
+        public void Can_build_flat_expression_control_flow_directly(TestContext t)
         {
             var fe = default(ExprTree);
             var p = fe.Parameter(typeof(int), "p");
@@ -882,7 +877,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreSame(gotoExpr.Target, label.Target);
         }
 
-        public void Flat_TryCollect_walks_constants_params_nested_and_unsupported()
+        public void Flat_TryCollect_walks_constants_params_nested_and_unsupported(TestContext t)
         {
             FlatCompiler.CompilerContext Ctx(ref ExprTree tree) =>
                 new(ref tree, FlatCompiler.ClosureStatus.ToBeCollected, FastExpressionCompiler.FlatExpression.CompilerFlags.Default);
@@ -972,7 +967,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         public class D2 : ID { }
 
 
-        public void Can_embed_normal_Expression_into_LightExpression_eg_as_Constructor_argument()
+        public void Can_embed_normal_Expression_into_LightExpression_eg_as_Constructor_argument(TestContext t)
         {
             var func = Lambda(New(_ctorOfP, New(_ctorOfB))).CompileFast<Func<P>>();
 
@@ -988,7 +983,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         /// the parameter decl node in the parameter list (out-of-order decl).
         /// Both should resolve to the exact same SysParameterExpression.
         /// </summary>
-        public void Flat_lambda_parameter_ref_before_decl_preserves_identity()
+        public void Flat_lambda_parameter_ref_before_decl_preserves_identity(TestContext t)
         {
             var fe = default(ExprTree);
             var p = fe.ParameterOf<int>("p");
@@ -1007,7 +1002,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         /// out-of-order relative to the single decl at the end of the child list)
         /// must all resolve to the same SysParameterExpression.
         /// </summary>
-        public void Flat_lambda_multiple_parameter_refs_all_yield_same_identity()
+        public void Flat_lambda_multiple_parameter_refs_all_yield_same_identity(TestContext t)
         {
             var fe = default(ExprTree);
             var p = fe.ParameterOf<int>("p");
@@ -1044,7 +1039,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         /// but each variable idx is cloned whenever it appears as a child.
         /// All clones must resolve to the same SysParameterExpression.
         /// </summary>
-        public void Flat_block_variables_and_refs_yield_same_identity()
+        public void Flat_block_variables_and_refs_yield_same_identity(TestContext t)
         {
             var fe = default(ExprTree);
             var p = fe.ParameterOf<int>("p");
@@ -1080,7 +1075,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         /// the outer params list, the inner body, and any outer body usage -
         /// must resolve to the exact same SysParameterExpression.
         /// </summary>
-        public void Flat_nested_lambda_captures_outer_parameter_identity()
+        public void Flat_nested_lambda_captures_outer_parameter_identity(TestContext t)
         {
             var fe = default(ExprTree);
             var x = fe.ParameterOf<int>("x");
@@ -1100,7 +1095,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         /// verifying that out-of-order parameter decls and variable refs produce
         /// a correctly executing delegate.
         /// </summary>
-        public void Flat_out_of_order_decl_block_in_lambda_compiles_correctly()
+        public void Flat_out_of_order_decl_block_in_lambda_compiles_correctly(TestContext t)
         {
             var fe = default(ExprTree);
             var p = fe.ParameterOf<int>("p");
@@ -1128,7 +1123,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
         enum IntEnum : int { A = int.MinValue, B = 42 }
         enum UIntEnum : uint { A = 0, B = uint.MaxValue }
 
-        public void Flat_enum_constant_stored_inline_roundtrip()
+        public void Flat_enum_constant_stored_inline_roundtrip(TestContext t)
         {
             // Verify that enum constants with <=32-bit underlying types are stored inline
             // (no ClosureConstants entry, no boxing) and round-trip correctly.
@@ -1157,7 +1152,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Check(UIntEnum.B);
         }
 
-        public void Flat_metadata_uses_16_bit_idx_storage()
+        public void Flat_metadata_uses_16_bit_idx_storage(TestContext t)
         {
             Asserts.AreEqual(24, typeof(ExprNode).StructLayoutAttribute.Size);
 
@@ -1171,7 +1166,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(ushort.MaxValue, fe.Nodes.Count);
         }
 
-        public void Flat_equal_lambdas_with_different_parameter_names_are_structurally_equal_and_hash_equal()
+        public void Flat_equal_lambdas_with_different_parameter_names_are_structurally_equal_and_hash_equal(TestContext t)
         {
             var x = Parameter(typeof(int), "x");
             var left = Lambda<Func<int, int>>(Add(x, Constant(1)), x).ToExpression().ToFlatExpression();
@@ -1184,7 +1179,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(left.GetHashCode(), right.GetHashCode());
         }
 
-        public void Flat_equal_nested_lambdas_with_captures_are_structurally_equal_and_hash_equal()
+        public void Flat_equal_nested_lambdas_with_captures_are_structurally_equal_and_hash_equal(TestContext t)
         {
             var x = Parameter(typeof(int), "x");
             var left = Lambda<Func<int, Func<int>>>(
@@ -1200,7 +1195,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(left.GetHashCode(), right.GetHashCode());
         }
 
-        public void Flat_standalone_parameters_use_name_in_structural_equality()
+        public void Flat_standalone_parameters_use_name_in_structural_equality(TestContext t)
         {
             var left = Parameter(typeof(int), "x").ToExpression().ToFlatExpression();
             var right = Parameter(typeof(int), "y").ToExpression().ToFlatExpression();
@@ -1208,7 +1203,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.IsFalse(left.Equals(right));
         }
 
-        public void Flat_structural_hash_supports_dictionary_lookup()
+        public void Flat_structural_hash_supports_dictionary_lookup(TestContext t)
         {
             var x = Parameter(typeof(int), "x");
             var key = Lambda<Func<int, int>>(Add(x, Constant(1)), x).ToExpression().ToFlatExpression();
@@ -1222,7 +1217,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual("found", value);
         }
 
-        public void Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection()
+        public void Flat_multilevel_nested_lambdas_with_captures_and_unbound_rejection(TestContext t)
         {
             // 3-level nested lambda capturing parameters from both outer and middle scopes: x => y => () => x + y
             var fe = default(ExprTree);

@@ -10,16 +10,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue209_AutoMapper_Operation_could_destabilize_the_runtime : ITest
+    public class Issue209_AutoMapper_Operation_could_destabilize_the_runtime : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            ShouldAlsoWork();
-            return 1;
+            ShouldAlsoWork(t);
         }
 
 
-        public void ShouldAlsoWork()
+        public void ShouldAlsoWork(TestContext t)
         {
             var srcParam = Parameter(typeof(OrderWithNullableStatus), "src");
             var destParam = Parameter(typeof(OrderDtoWithNullableStatus), "dest");

@@ -9,38 +9,37 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class NestedLambdaTests : ITest
+    public class NestedLambdaTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Issue401_What_happens_if_inlined_invocation_of_lambda_overrides_the_same_parameter();
-            Hmm_I_can_use_the_same_parameter_for_outer_and_nested_lambda();
-            Using_try_finally_as_arithmetic_operand_use_void_block_in_finally();
-            Using_try_finally_as_arithmetic_operand();
-            Nested_lambda_using_outer_parameter();
-            Nested_lambda_using_outer_parameter_and_closed_value();
-            Nested_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda();
-            Given_composed_expr_with_closure_over_parameters_in_nested_lambda_should_work();
-            Given_composed_expr_with_closure_over_parameters_used_in_2_levels_of_nested_lambda();
-            Given_composed_expr_with_closure_over_2_parameters_used_in_2_levels_of_nested_lambda();
-            Given_composed_expr_with_closure_over_2_same_parameters_used_in_2_levels_of_nested_lambda();
-            Two_same_nested_lambdas_should_compile_once();
+            Issue401_What_happens_if_inlined_invocation_of_lambda_overrides_the_same_parameter(t);
+            Hmm_I_can_use_the_same_parameter_for_outer_and_nested_lambda(t);
+            Using_try_finally_as_arithmetic_operand_use_void_block_in_finally(t);
+            Using_try_finally_as_arithmetic_operand(t);
+            Nested_lambda_using_outer_parameter(t);
+            Nested_lambda_using_outer_parameter_and_closed_value(t);
+            Nested_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda(t);
+            Given_composed_expr_with_closure_over_parameters_in_nested_lambda_should_work(t);
+            Given_composed_expr_with_closure_over_parameters_used_in_2_levels_of_nested_lambda(t);
+            Given_composed_expr_with_closure_over_2_parameters_used_in_2_levels_of_nested_lambda(t);
+            Given_composed_expr_with_closure_over_2_same_parameters_used_in_2_levels_of_nested_lambda(t);
+            Two_same_nested_lambdas_should_compile_once(t);
 
-            Nested_Hoisted_Func_using_outer_parameter();
-            Nested_Hoisted_Func_using_outer_parameter_and_closed_value();
-            Nested_Hoisted_Action_using_outer_parameter_and_closed_value();
-            Nested_Hoisted_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda();
-            Given_hoisted_expr_with_closure_over_parameters_in_nested_lambda_should_work();
-            Shared_body_lambdas_with_different_types_do_not_collide();
-            Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling();
-            Concurrent_invocations_with_captured_mutated_variable_do_not_race();
-            Trivial_nested_lambdas_constant_default_and_identity();
+            Nested_Hoisted_Func_using_outer_parameter(t);
+            Nested_Hoisted_Func_using_outer_parameter_and_closed_value(t);
+            Nested_Hoisted_Action_using_outer_parameter_and_closed_value(t);
+            Nested_Hoisted_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda(t);
+            Given_hoisted_expr_with_closure_over_parameters_in_nested_lambda_should_work(t);
+            Shared_body_lambdas_with_different_types_do_not_collide(t);
+            Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling(t);
+            Concurrent_invocations_with_captured_mutated_variable_do_not_race(t);
+            Trivial_nested_lambdas_constant_default_and_identity(t);
 
-            return 21;
         }
 
 
-        public void Nested_Hoisted_Func_using_outer_parameter()
+        public void Nested_Hoisted_Func_using_outer_parameter(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<string, string>> sExpr = a => GetS(() => a);
             var expr = sExpr.FromSysExpression();
@@ -51,7 +50,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Nested_Hoisted_Func_using_outer_parameter_and_closed_value()
+        public void Nested_Hoisted_Func_using_outer_parameter_and_closed_value(TestContext t)
         {
             var b = new S { Value = "b" };
 
@@ -64,7 +63,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Nested_Hoisted_Action_using_outer_parameter_and_closed_value()
+        public void Nested_Hoisted_Action_using_outer_parameter_and_closed_value(TestContext t)
         {
             // The same hoisted expression: 
             var s = new S();
@@ -77,7 +76,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("a", s.Value);
         }
 
-        public void Nested_Hoisted_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda()
+        public void Nested_Hoisted_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda(TestContext t)
         {
             var b = new S { Value = "b" };
 
@@ -93,7 +92,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Given_hoisted_expr_with_closure_over_parameters_in_nested_lambda_should_work()
+        public void Given_hoisted_expr_with_closure_over_parameters_in_nested_lambda_should_work(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<object, object>> sExpr = a =>
                 new Func<object>(() =>
@@ -140,7 +139,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Nested_lambda_using_outer_parameter()
+        public void Nested_lambda_using_outer_parameter(TestContext t)
         {
             // The same hoisted expression: 
             //Expression<Func<string, string>> expr = a => GetS(() => a);
@@ -157,7 +156,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Nested_lambda_using_outer_parameter_and_closed_value()
+        public void Nested_lambda_using_outer_parameter_and_closed_value(TestContext t)
         {
             var b = new S { Value = "b" };
 
@@ -180,7 +179,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Nested_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda()
+        public void Nested_lambda_using_outer_parameter_and_closed_value_deeply_nested_lambda(TestContext t)
         {
             var b = new S { Value = "b" };
 
@@ -210,7 +209,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Given_composed_expr_with_closure_over_parameters_in_nested_lambda_should_work()
+        public void Given_composed_expr_with_closure_over_parameters_in_nested_lambda_should_work(TestContext t)
         {
             var argExpr = Parameter(typeof(object));
             var funcExpr = Lambda(
@@ -230,7 +229,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Given_composed_expr_with_closure_over_parameters_used_in_2_levels_of_nested_lambda()
+        public void Given_composed_expr_with_closure_over_parameters_used_in_2_levels_of_nested_lambda(TestContext t)
         {
             //Func<A, A> funcEthalon = a => a.Increment(() => a.Increment(() => a.Increment(null)));
 
@@ -261,7 +260,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Given_composed_expr_with_closure_over_2_parameters_used_in_2_levels_of_nested_lambda()
+        public void Given_composed_expr_with_closure_over_2_parameters_used_in_2_levels_of_nested_lambda(TestContext t)
         {
             Func<A, A, A> funcEthalon = (a, b) => a.Increment(b, () => a.Increment(b, () => a.Increment(b, null, null), () => a), () => a);
             var aa = new A();
@@ -309,7 +308,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Given_composed_expr_with_closure_over_2_same_parameters_used_in_2_levels_of_nested_lambda()
+        public void Given_composed_expr_with_closure_over_2_same_parameters_used_in_2_levels_of_nested_lambda(TestContext t)
         {
             Func<A, A, A> funcEthalon = (a, b) => a.Increment(b, () => a.Increment(b, () => a.Increment(b, null, null), () => a), () => a);
             var aa = new A();
@@ -373,7 +372,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Two_same_nested_lambdas_should_compile_once()
+        public void Two_same_nested_lambdas_should_compile_once(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var add = Lambda<Func<int, int>>(Add(n, Constant(1)), n);
@@ -393,7 +392,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Hmm_I_can_use_the_same_parameter_for_outer_and_nested_lambda()
+        public void Hmm_I_can_use_the_same_parameter_for_outer_and_nested_lambda(TestContext t)
         {
             var nParam = Parameter(typeof(int), "n");
 
@@ -429,7 +428,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Using_try_finally_as_arithmetic_operand()
+        public void Using_try_finally_as_arithmetic_operand(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var nSaved = Parameter(typeof(int), "nSaved");
@@ -461,7 +460,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Using_try_finally_as_arithmetic_operand_use_void_block_in_finally()
+        public void Using_try_finally_as_arithmetic_operand_use_void_block_in_finally(TestContext t)
         {
             var n = Parameter(typeof(int), "n");
             var nSaved = Parameter(typeof(int), "nSaved");
@@ -495,7 +494,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Issue401_What_happens_if_inlined_invocation_of_lambda_overrides_the_same_parameter()
+        public void Issue401_What_happens_if_inlined_invocation_of_lambda_overrides_the_same_parameter(TestContext t)
         {
             var np = Parameter(typeof(int));
             var e = Lambda<Func<int, int>>(
@@ -533,7 +532,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(42, ff(0));
         }
 
-        public void Shared_body_lambdas_with_different_types_do_not_collide()
+        public void Shared_body_lambdas_with_different_types_do_not_collide(TestContext t)
         {
             var body = Constant(42);
             var p = Parameter(typeof(int), "p");
@@ -548,7 +547,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(84, ff());
         }
 
-        public void Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling()
+        public void Sibling_nested_lambda_dedup_finds_match_after_child_bearing_sibling(TestContext t)
         {
             var shared = Lambda<Func<int>>(Constant(7));
             var outerWithChild = Lambda<Func<Func<int>>>(Lambda<Func<int>>(Constant(3)));
@@ -563,7 +562,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(17, ff());
         }
 
-        public void Concurrent_invocations_with_captured_mutated_variable_do_not_race()
+        public void Concurrent_invocations_with_captured_mutated_variable_do_not_race(TestContext t)
         {
             var x = Parameter(typeof(int), "x");
             var v = Variable(typeof(int), "v");
@@ -587,7 +586,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(0, failures);
         }
 
-        public void Trivial_nested_lambdas_constant_default_and_identity()
+        public void Trivial_nested_lambdas_constant_default_and_identity(TestContext t)
         {
             var marker = new S { Value = "ok" };
             var x = Parameter(typeof(int), "x");

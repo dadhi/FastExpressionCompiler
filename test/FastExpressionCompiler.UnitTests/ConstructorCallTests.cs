@@ -15,58 +15,57 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests;
 #endif
 
-public class ConstructorCallTests : ITest
+public class ConstructorCallTests : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Constructor_ignored_result(TestClass.Ctor);
-        Constructor_ignored_result(TestStruct.Ctor);
+        Constructor_ignored_result(t, TestClass.Ctor);
+        Constructor_ignored_result(t, TestStruct.Ctor);
 
-        Constructor_read_struct_property(TestClass.Ctor, "A");
-        Constructor_read_struct_property(TestClass.Ctor, "PropertyA");
-        Constructor_read_struct_property(TestStruct.Ctor, "A");
-        Constructor_read_struct_property(TestStruct.Ctor, "PropertyA");
+        Constructor_read_struct_property(t, TestClass.Ctor, "A");
+        Constructor_read_struct_property(t, TestClass.Ctor, "PropertyA");
+        Constructor_read_struct_property(t, TestStruct.Ctor, "A");
+        Constructor_read_struct_property(t, TestStruct.Ctor, "PropertyA");
 
-        Constructor_read_reference_property(TestClass.Ctor, "B");
-        Constructor_read_reference_property(TestClass.Ctor, "PropertyB");
-        Constructor_read_reference_property(TestStruct.Ctor, "B");
-        Constructor_read_reference_property(TestStruct.Ctor, "PropertyB");
+        Constructor_read_reference_property(t, TestClass.Ctor, "B");
+        Constructor_read_reference_property(t, TestClass.Ctor, "PropertyB");
+        Constructor_read_reference_property(t, TestStruct.Ctor, "B");
+        Constructor_read_reference_property(t, TestStruct.Ctor, "PropertyB");
 
-        Constructor_assign_ignore_property(TestClass.Ctor);
-        Constructor_assign_ignore_property(TestStruct.Ctor);
-        Constructor_assign_read_property(TestClass.Ctor);
-        Constructor_assign_read_property(TestStruct.Ctor);
-        Constructor_assign_ignore_property_struct_parameter();
+        Constructor_assign_ignore_property(t, TestClass.Ctor);
+        Constructor_assign_ignore_property(t, TestStruct.Ctor);
+        Constructor_assign_read_property(t, TestClass.Ctor);
+        Constructor_assign_read_property(t, TestStruct.Ctor);
+        Constructor_assign_ignore_property_struct_parameter(t);
 
-        Read_field_in_ctor_param();
+        Read_field_in_ctor_param(t);
 
-        Nested_constructor_calls();
-        Condition_in_constructor_arguments();
-        TryCatch_in_constructor_arguments();
-        Constructor_in_array_index();
-        Constructor_in_array_index_argument();
-        Constructor_in_custom_indexer_argument();
-        Constructor_in_indexer_target_struct(TestClass.Ctor);
-        Constructor_in_indexer_target_struct(TestStruct.Ctor);
-        Nullable_constructor_and_conversion();
-        Ctor_in_instance_method_this(TestClass.Ctor);
-        Ctor_in_instance_method_this(TestStruct.Ctor);
-        Ctor_in_static_method_arg(TestClass.Ctor);
-        Ctor_in_static_method_arg(TestStruct.Ctor);
-        Constructor_nested_in_block_member_access();
-        Constructor_conversions_and_boxing();
+        Nested_constructor_calls(t);
+        Condition_in_constructor_arguments(t);
+        TryCatch_in_constructor_arguments(t);
+        Constructor_in_array_index(t);
+        Constructor_in_array_index_argument(t);
+        Constructor_in_custom_indexer_argument(t);
+        Constructor_in_indexer_target_struct(t, TestClass.Ctor);
+        Constructor_in_indexer_target_struct(t, TestStruct.Ctor);
+        Nullable_constructor_and_conversion(t);
+        Ctor_in_instance_method_this(t, TestClass.Ctor);
+        Ctor_in_instance_method_this(t, TestStruct.Ctor);
+        Ctor_in_static_method_arg(t, TestClass.Ctor);
+        Ctor_in_static_method_arg(t, TestStruct.Ctor);
+        Constructor_nested_in_block_member_access(t);
+        Constructor_conversions_and_boxing(t);
 
-        NewArrayBounds_ignored_result();
-        NewArrayInit_ignored_result();
-        NewArrayInit_in_different_parent_contexts();
-        NewArrayInit_with_call_and_nested_init_in_different_parent_contexts();
-        NewArrayBounds_with_call_argument_in_different_parent_contexts();
-        Multidimensional_NewArrayBounds_in_different_parent_contexts();
+        NewArrayBounds_ignored_result(t);
+        NewArrayInit_ignored_result(t);
+        NewArrayInit_in_different_parent_contexts(t);
+        NewArrayInit_with_call_and_nested_init_in_different_parent_contexts(t);
+        NewArrayBounds_with_call_argument_in_different_parent_contexts(t);
+        Multidimensional_NewArrayBounds_in_different_parent_contexts(t);
 
-        return 38;
     }
 
-    public void Constructor_conversions_and_boxing()
+    public void Constructor_conversions_and_boxing(TestContext t)
     {
         var fBox = Lambda<Func<object>>(
             Convert(New(TestStruct.Ctor, Constant(42), Constant("a")), typeof(object))
@@ -89,7 +88,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(45, ((TestClass)fClassBox()).A);
     }
 
-    public void Constructor_ignored_result(ConstructorInfo ctor)
+    public void Constructor_ignored_result(TestContext t, ConstructorInfo ctor)
     {
         var f = Lambda<Action>(New(ctor, Constant(++Ctr), Constant("abc"))).CompileFast(true);
 
@@ -99,7 +98,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(LastA, Ctr);
     }
 
-    public void Constructor_read_struct_property(ConstructorInfo ctor, string prop)
+    public void Constructor_read_struct_property(TestContext t, ConstructorInfo ctor, string prop)
     {
         var f = Lambda<Func<int>>(
             PropertyOrField(New(ctor, Constant(++Ctr), Constant("abc")), prop)
@@ -111,7 +110,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(LastA, Ctr);
     }
 
-    public void Constructor_read_reference_property(ConstructorInfo ctor, string prop)
+    public void Constructor_read_reference_property(TestContext t, ConstructorInfo ctor, string prop)
     {
         var param = Parameter(typeof(string));
         var f = Lambda<Func<string, string>>(
@@ -125,7 +124,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("test2", f("test2"));
     }
 
-    public void Constructor_assign_ignore_property(ConstructorInfo ctor)
+    public void Constructor_assign_ignore_property(TestContext t, ConstructorInfo ctor)
     {
         var param = Parameter(typeof(int));
         var f = Lambda<Action<int>>(
@@ -141,7 +140,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(45, LastA);
     }
 
-    public void Constructor_assign_read_property(ConstructorInfo ctor)
+    public void Constructor_assign_read_property(TestContext t, ConstructorInfo ctor)
     {
         var param = Parameter(typeof(int));
         var f = Lambda<Func<int, int>>(
@@ -157,7 +156,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(47, LastA);
     }
 
-    public void Constructor_assign_ignore_property_struct_parameter()
+    public void Constructor_assign_ignore_property_struct_parameter(TestContext t)
     {
         var structParam = Parameter(typeof(TestStruct));
         var valueParam = Parameter(typeof(int));
@@ -177,7 +176,7 @@ public class ConstructorCallTests : ITest
     }
 
     public TestStruct fieldStruct;
-    public void Read_field_in_ctor_param()
+    public void Read_field_in_ctor_param(TestContext t)
     {
         var param = Parameter(typeof(ConstructorCallTests));
         var f = Lambda<Func<ConstructorCallTests, TestClass>>(
@@ -193,7 +192,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("1", result.B);
     }
 
-    public void Nested_constructor_calls()
+    public void Nested_constructor_calls(TestContext t)
     {
         var f = Lambda<Func<TestClass>>(
             New(TestClass.Ctor, 
@@ -207,7 +206,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("outer", result.B);
     }
 
-    public void Condition_in_constructor_arguments()
+    public void Condition_in_constructor_arguments(TestContext t)
     {
         var param = Parameter(typeof(bool));
         var f = Lambda<Func<bool, TestClass>>(
@@ -225,7 +224,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("b", f(false).B);
     }
 
-    public void TryCatch_in_constructor_arguments()
+    public void TryCatch_in_constructor_arguments(TestContext t)
     {
         var param = Parameter(typeof(int));
         var exVar = Parameter(typeof(Exception));
@@ -254,7 +253,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("caught", resultWithException.B);
     }
 
-    public void Constructor_in_array_index()
+    public void Constructor_in_array_index(TestContext t)
     {
         TestClass[] array = [ new(0, "zero"), new(1, "one"), new(2, "two") ];
         
@@ -271,7 +270,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("one", result.B);
     }
 
-    public void Constructor_in_array_index_argument()
+    public void Constructor_in_array_index_argument(TestContext t)
     {
         TestClass[] array = [ new(0, "zero"), new(1, "one"), new(2, "two") ];
 
@@ -291,7 +290,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual("zero", result.B);
     }
 
-    public void Constructor_in_custom_indexer_argument()
+    public void Constructor_in_custom_indexer_argument(TestContext t)
     {
         var intPtrCtor = typeof(IntPtr).GetConstructor([typeof(int)])!;
 
@@ -305,7 +304,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(42, f(new(40, "x")));
     }
 
-    public void Constructor_in_indexer_target_struct(ConstructorInfo ctor)
+    public void Constructor_in_indexer_target_struct(TestContext t, ConstructorInfo ctor)
     {
         var indexer = ctor.DeclaringType!.GetProperty("Item", [typeof(nint)])!;
 
@@ -319,7 +318,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(42, f());
     }
 
-    public void Nullable_constructor_and_conversion()
+    public void Nullable_constructor_and_conversion(TestContext t)
     {
         var ctor = typeof(int?).GetConstructor([typeof(int)]);
 
@@ -338,7 +337,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(43, fValue());
     }
 
-    private static void Ctor_in_instance_method_this(ConstructorInfo ctor)
+    private static void Ctor_in_instance_method_this(TestContext t, ConstructorInfo ctor)
     {
         var type = ctor.DeclaringType;
 
@@ -353,7 +352,7 @@ public class ConstructorCallTests : ITest
         Asserts.AreEqual(25, f(15));
     }
 
-    private static void Ctor_in_static_method_arg(ConstructorInfo ctor)
+    private static void Ctor_in_static_method_arg(TestContext t, ConstructorInfo ctor)
     {
         var param = Parameter(typeof(int));
         var f = Lambda<Func<int, int>>(
@@ -374,7 +373,7 @@ public class ConstructorCallTests : ITest
     [ThreadStatic]
     static string LastB;
 
-    public void Constructor_nested_in_block_member_access()
+    public void Constructor_nested_in_block_member_access(TestContext t)
     {
         var block = Block(
             New(typeof(TestStruct)),
@@ -444,7 +443,7 @@ public class ConstructorCallTests : ITest
     }
 
 
-    public void NewArrayBounds_ignored_result()
+    public void NewArrayBounds_ignored_result(TestContext t)
     {
         var array = NewArrayBounds(typeof(int), Constant(1));
         var lambda = Lambda<Action>(array);
@@ -459,7 +458,7 @@ public class ConstructorCallTests : ITest
             OpCodes.Ret);
     }
 
-    public void NewArrayInit_ignored_result()
+    public void NewArrayInit_ignored_result(TestContext t)
     {
         var array = NewArrayInit(typeof(int), Constant(1), Constant(2));
         var lambda = Lambda<Action>(array);
@@ -497,21 +496,21 @@ public class ConstructorCallTests : ITest
     private static readonly ConstructorInfo ArrayConsumerConstructor =
         typeof(ArrayConsumer).GetConstructor([ typeof(Array) ]);
 
-    public void NewArrayInit_in_different_parent_contexts() =>
+    public void NewArrayInit_in_different_parent_contexts(TestContext t) =>
         AssertNewArrayInDifferentParentContexts<int[]>(value =>
             NewArrayInit(typeof(int), value, Add(value, Constant(1))));
 
-    public void NewArrayInit_with_call_and_nested_init_in_different_parent_contexts() =>
+    public void NewArrayInit_with_call_and_nested_init_in_different_parent_contexts(TestContext t) =>
         AssertNewArrayInDifferentParentContexts<int[][]>(value =>
             NewArrayInit(typeof(int[]),
                 NewArrayInit(typeof(int), value, Add(value, Constant(1))),
                 Call(CreateArrayMethod, value)));
 
-    public void NewArrayBounds_with_call_argument_in_different_parent_contexts() =>
+    public void NewArrayBounds_with_call_argument_in_different_parent_contexts(TestContext t) =>
         AssertNewArrayInDifferentParentContexts<int[]>(value =>
             NewArrayBounds(typeof(int), Call(PositiveLengthMethod, value)));
 
-    public void Multidimensional_NewArrayBounds_in_different_parent_contexts() =>
+    public void Multidimensional_NewArrayBounds_in_different_parent_contexts(TestContext t) =>
         AssertNewArrayInDifferentParentContexts<int[,]>(value =>
             NewArrayBounds(typeof(int), value, Call(PositiveLengthMethod, value)));
 

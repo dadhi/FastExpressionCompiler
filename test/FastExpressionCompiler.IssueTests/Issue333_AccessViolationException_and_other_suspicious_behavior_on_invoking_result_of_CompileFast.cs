@@ -13,18 +13,17 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue333_AccessViolationException_and_other_suspicious_behavior_on_invoking_result_of_CompileFast : ITest
+    public class Issue333_AccessViolationException_and_other_suspicious_behavior_on_invoking_result_of_CompileFast : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            return 1;
+            Test(t);
         }
 
         private readonly S _foo = "foo";
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<S>> sHoistedExpr = () => new Widget(null, null, null, _foo, null).Dodgy;
             var hoistedExpr = sHoistedExpr.FromSysExpression();
