@@ -2,6 +2,8 @@ using System;
 using E=System.Linq.Expressions.Expression;
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif

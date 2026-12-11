@@ -4,25 +4,26 @@ using System;
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #else
 using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class TypeBinaryExpressionTests : ITest
+    public struct TypeBinaryExpressionTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            TypeEqual_should_work();
-            TypeIs_should_work();
-            TypeIs_more_advanced();
-
-            return 3;
+            TypeEqual_should_work(t);
+            TypeIs_should_work(t);
+            TypeIs_more_advanced(t);
         }
 
 
-        public void TypeEqual_should_work()
+        public void TypeEqual_should_work(TestContext t)
         {
             var sExpr = Parameter(typeof(object), "o");
             var expr = Lambda<Func<object, bool>>(
@@ -41,7 +42,7 @@ namespace FastExpressionCompiler.UnitTests
         class B : A { }
 
 
-        public void TypeIs_should_work()
+        public void TypeIs_should_work(TestContext t)
         {
             var sExpr = Parameter(typeof(object), "o");
             var expr = Lambda<Func<object, bool>>(
@@ -55,7 +56,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void TypeIs_more_advanced()
+        public void TypeIs_more_advanced(TestContext t)
         {
             var fromParam = Parameter(typeof(object));
             var exprInt = Lambda<Func<object, bool>>(TypeIs(fromParam, typeof(int)), fromParam).CompileFast(true);

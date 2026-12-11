@@ -4,22 +4,24 @@
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #else
 using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class GotoTests : ITest
+    public struct GotoTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Can_goto_with_value();
-            return 1;
+            Can_goto_with_value(t);
         }
 
 
-        public void Can_goto_with_value()
+        public void Can_goto_with_value(TestContext t)
         {
             var intParameter = Parameter(typeof(int));
             var returnLabel = Label(typeof(string));

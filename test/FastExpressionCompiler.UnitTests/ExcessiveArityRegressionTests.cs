@@ -3,6 +3,8 @@ using System.Linq;
 using S = System.Linq.Expressions.Expression;
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif
@@ -11,7 +13,9 @@ public struct ExcessiveArityRegressionTests : ITestX
 {
     public void Run(TestRun t)
     {
+#if !FLAT_EXPRESSION
         Unrepresentable_method_signatures_are_rejected_during_compilation(t);
+#endif
         Large_supported_signatures_keep_argument_indices(t);
     }
 

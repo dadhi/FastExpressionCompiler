@@ -16,6 +16,12 @@ using static System.Environment;
 namespace FastExpressionCompiler.LightExpression;
 using FastExpressionCompiler.LightExpression.ILDecoder;
 using FastExpressionCompiler.LightExpression.ImTools;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression;
+using FastExpressionCompiler.FlatExpression.ILDecoder;
+using FastExpressionCompiler.FlatExpression.ImTools;
+using System.Globalization;
+using System.Linq.Expressions;
 #else
 namespace FastExpressionCompiler;
 
@@ -34,6 +40,33 @@ public static class TestTools
     public static bool AllowPrintCS;
     public static bool AllowPrintExpression;
     public static bool DisableAssertOpCodes;
+
+#if FLAT_EXPRESSION
+    /// <summary>Per-thread Flat expression tree used by unified test polyfills; reset automatically per TestContext.</summary>
+    [ThreadStatic]
+    public static ExprTree TestTree;
+
+    public static void PrintCSharp(ref this ExprTree tree, bool completeTypeNames = false, bool stripNamespace = true, string assignToVar = "_",
+        [CallerMemberName] string caller = "", [CallerFilePath] string filePath = "")
+    {
+        if (!AllowPrintCS) return;
+        Console.WriteLine();
+        Console.WriteLine($"//{Path.GetFileNameWithoutExtension(filePath)}.{caller}");
+        if (tree.RootIdx == 0 || tree.Nodes.Count == 0)
+        {
+            Console.WriteLine("<null expression>");
+            return;
+        }
+        var sb = new StringBuilder(1024);
+        var rootType = tree.Nodes[tree.RootIdx].Type;
+        if (rootType != typeof(void) && !string.IsNullOrEmpty(assignToVar))
+            sb.Append($"var {assignToVar} = ");
+        var printType = completeTypeNames ? null : CodePrinter.PrintTypeStripOuterClasses;
+        sb = tree.ToCSharpString(sb, ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: stripNamespace, printType: printType);
+        sb.AppendSemicolonOnce();
+        Console.WriteLine(sb.ToString());
+    }
+#endif
 
     static TestTools()
     {
@@ -688,6 +721,9 @@ public struct TestContext
     public static implicit operator TestContext(TestRun t)
     {
         t.TotalTestCount += 1;
+#if FLAT_EXPRESSION
+        TestTools.TestTree.Reset();
+#endif
         return new TestContext(t);
     }
 

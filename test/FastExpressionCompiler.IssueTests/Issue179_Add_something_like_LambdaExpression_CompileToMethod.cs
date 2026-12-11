@@ -17,7 +17,8 @@ namespace FastExpressionCompiler.IssueTests
         public int Run()
         {
             Test();
-            return 1;
+            Void_lambda_has_no_il_after_return();
+            return 2;
         }
 
 
@@ -47,6 +48,22 @@ namespace FastExpressionCompiler.IssueTests
             var func = (Func<int, int, int>)Delegate.CreateDelegate(funcExpr.Type, myAddMethod);
 
             Asserts.AreEqual(42, func(39, 3));
+        }
+
+        public void Void_lambda_has_no_il_after_return()
+        {
+            var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("VoidDynamicAssembly"), AssemblyBuilderAccess.Run);
+            var moduleBuilder = assemblyBuilder.DefineDynamicModule("VoidDynamicModule");
+            var typeBuilder = moduleBuilder.DefineType("VoidType", TypeAttributes.Public);
+            var methodBuilder = typeBuilder.DefineMethod("Noop", MethodAttributes.Public | MethodAttributes.Static,
+                CallingConventions.Standard, typeof(void), Type.EmptyTypes);
+            var expression = Lambda<Action>(Empty());
+
+            Asserts.IsTrue(expression.CompileFastToIL(methodBuilder.GetILGenerator()));
+
+            var type = typeBuilder.CreateType();
+            var action = (Action)Delegate.CreateDelegate(expression.Type, type.GetMethod("Noop"));
+            action();
         }
     }
 }

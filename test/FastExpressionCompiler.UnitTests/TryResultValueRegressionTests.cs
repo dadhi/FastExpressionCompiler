@@ -3,6 +3,8 @@ using S=System.Linq.Expressions.Expression;
 using E=System.Linq.Expressions;
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.UnitTests;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif

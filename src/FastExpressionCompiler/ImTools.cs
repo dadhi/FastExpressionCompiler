@@ -33,6 +33,8 @@ THE SOFTWARE.
 
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.ImTools;
+#elif FLAT_EXPRESSION
+namespace FastExpressionCompiler.FlatExpression.ImTools;
 #else
 namespace FastExpressionCompiler.ImTools;
 #endif
@@ -146,7 +148,7 @@ public static class SmallList
     }
 
     /// <summary>Appends the new default item at the end of the items. Assumes that `index lte items.Length`, `items` may be null</summary>
-    [MethodImpl((MethodImplOptions)256)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ref T AddDefaultAndGetRef<T>(ref T[] items, int index, int initialCapacity = DefaultInitialCapacity)
     {
         if (items == null)
@@ -159,14 +161,14 @@ public static class SmallList
         Debug.Assert(index <= items.Length);
         if (index == items.Length)
         {
-            var newCount = (items.Length << 1) | 1; // 1 is to account for the empty array, have fun to guess the new length, ha-ha ;-P
+            var newCount = items.Length == 0 ? initialCapacity : items.Length << 1;
             Expand(ref items, new T[newCount]);
         }
         return ref items.GetSurePresentRef(index);
     }
 
     /// <summary>Appends the new default item at the end of the items. Assumes that `index lte items.Length`, `items` may be null</summary>
-    [MethodImpl((MethodImplOptions)256)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ref T AddDefaultAndGetRef<T, TPool>(ref T[] items, ref TPool pool, int index, int initialCapacity = DefaultInitialCapacity)
         where TPool : struct, ISmallArrayPool<T>
     {
@@ -180,7 +182,7 @@ public static class SmallList
         Debug.Assert(index <= items.Length);
         if (index == items.Length)
         {
-            var newCount = (items.Length << 1) | 1; // 1 is to account for the empty array, have fun to guess the new length, ha-ha ;-P
+            var newCount = items.Length == 0 ? initialCapacity : items.Length << 1;
             var newItems = pool.RentMinOrNew(newCount);
             Debug.Assert(newItems != null);
             var oldItems = items;
@@ -908,6 +910,24 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         return ref Rest.GetSurePresentRef(index - Stack.Capacity);
     }
 
+    /// <summary>Index 0 lives in the stack head. No stack-or-heap branch.</summary>
+    [UnscopedRef]
+    [MethodImpl((MethodImplOptions)256)]
+    public ref T GetSurePresentRef0()
+    {
+        Debug.Assert(_count > 0);
+        return ref Stack.GetSurePresentRef(0);
+    }
+
+    /// <summary>Index 1 lives in the stack head. No stack-or-heap branch.</summary>
+    [UnscopedRef]
+    [MethodImpl((MethodImplOptions)256)]
+    public ref T GetSurePresentRef1()
+    {
+        Debug.Assert(_count > 1);
+        return ref Stack.GetSurePresentRef(1);
+    }
+
     /// <summary>Returns surely present item by ref</summary>
     [UnscopedRef]
     public ref T this[int index]
@@ -936,7 +956,8 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         var stackCap = Stack.Capacity;
         if (index < stackCap)
             return ref Stack.GetSurePresentRef(index);
-        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap);
+        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+            stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity);
     }
 
     // todo: @wip add to interface
@@ -946,9 +967,11 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     public ref T AddDefaultAndGetRef(out int index)
     {
         index = _count++;
-        if (index < Stack.Capacity)
+        var stackCap = Stack.Capacity;
+        if (index < stackCap)
             return ref Stack.GetSurePresentRef(index);
-        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - Stack.Capacity);
+        return ref SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+            stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity);
     }
 
     /// <summary>Appends the item to the end of the list aka the Stack.Push. Returns the ref to the added item.</summary>
@@ -970,7 +993,8 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
         if (index < stackCap)
             Stack.GetSurePresentRef(index) = item;
         else
-            SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap) = item;
+            SmallList.AddDefaultAndGetRef(ref Rest, ref Pool, index - stackCap,
+                stackCap >= SmallList.DefaultInitialCapacity ? stackCap : SmallList.DefaultInitialCapacity) = item;
         return index;
     }
 
@@ -978,14 +1002,21 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     [MethodImpl((MethodImplOptions)256)]
     public int TryGetIndex<TEq>(in T item, TEq eq = default) where TEq : struct, IEq<T>
     {
-        if (_count != 0)
+        var count = _count;
+        if (count != 0)
         {
-            var index = 0;
-            foreach (var it in this)
+            var stackCap = Stack.Capacity;
+            var stackLimit = count < stackCap ? count : stackCap;
+            for (var i = 0; i < stackLimit; ++i)
+                if (eq.Equals(item, Stack.GetSurePresentRef(i)))
+                    return i;
+            if (count > stackCap)
             {
-                if (eq.Equals(item, it))
-                    return index;
-                ++index;
+                var rest = Rest;
+                var restCount = count - stackCap;
+                for (var i = 0; i < restCount; ++i)
+                    if (eq.Equals(item, rest.GetSurePresentRef(i)))
+                        return stackCap + i;
             }
         }
         return -1;
@@ -1048,6 +1079,16 @@ public struct SmallList<T, TStack, TPool> : ISmallList<T>
     public void TryRemoveLastNoDrop()
     {
         if (_count > 0) --_count;
+    }
+
+    /// <summary>Pops and returns the last item without clearing the slot. Assumes the list is not empty.</summary>
+    [MethodImpl((MethodImplOptions)256)]
+    public T PopLastNoDrop()
+    {
+        Debug.Assert(_count > 0, "SmallList.PopLastNoDrop: Expecting that the list is not empty");
+        var item = GetSurePresentRef(_count - 1);
+        --_count;
+        return item;
     }
 
     /// <inheritdoc/>
@@ -1236,6 +1277,22 @@ public struct IntEq : IEq<int>
     /// <inheritdoc />
     [MethodImpl((MethodImplOptions)256)]
     public int GetHashCode(int key) => key;
+}
+
+/// <summary>Uses the ushort itself as hash code and `==` for equality</summary>
+public struct UShortEq : IEq<ushort>
+{
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public ushort GetTombstone() => ushort.MaxValue;
+
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public bool Equals(ushort x, ushort y) => x == y;
+
+    /// <inheritdoc />
+    [MethodImpl((MethodImplOptions)256)]
+    public int GetHashCode(ushort key) => key;
 }
 
 /// <summary>Instances of the RefEq for the often used K</summary>

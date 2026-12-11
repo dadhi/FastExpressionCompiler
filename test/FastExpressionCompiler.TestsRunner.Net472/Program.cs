@@ -34,7 +34,18 @@ namespace FastExpressionCompiler.UnitTests
                 var justLightTestsStopwatch = Stopwatch.StartNew();
 
                 var t = (LightExpression.TestRun)state;
-            t.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
+                t.Run(new LightExpression.UnitTests.IntAddCompileTests());
+                t.Run(new LightExpression.UnitTests.CallTests());
+                t.Run(new LightExpression.UnitTests.ArithmeticOperationsTests());
+                t.Run(new LightExpression.UnitTests.UnaryExpressionTests());
+                t.Run(new LightExpression.UnitTests.DefaultTests());
+                t.Run(new LightExpression.UnitTests.CoalesceTests());
+                t.Run(new LightExpression.UnitTests.TypeBinaryExpressionTests());
+                t.Run(new LightExpression.UnitTests.EqualityOperatorsTests());
+                t.Run(new LightExpression.UnitTests.ConditionalOperatorsTests());
+                t.Run(new LightExpression.UnitTests.GotoTests());
+                t.Run(new LightExpression.UnitTests.LoopTests());
+                t.Run(new LightExpression.UnitTests.InvokeRefArgumentRegressionTests());
                 t.Run(new LightExpression.UnitTests.StructInterfaceSettersTests());
                 t.Run(new LightExpression.UnitTests.NullableBoxingRegressionTests());
                 t.Run(new LightExpression.UnitTests.LocalReturnTargetTests());
@@ -135,6 +146,17 @@ namespace FastExpressionCompiler.UnitTests
             var fecTestsStopwatch = Stopwatch.StartNew();
 
             var fecTests = new TestRun();
+            fecTests.Run(new IntAddCompileTests());
+            fecTests.Run(new CallTests());
+            fecTests.Run(new ArithmeticOperationsTests());
+            fecTests.Run(new UnaryExpressionTests());
+            fecTests.Run(new DefaultTests());
+            fecTests.Run(new CoalesceTests());
+            fecTests.Run(new TypeBinaryExpressionTests());
+            fecTests.Run(new EqualityOperatorsTests());
+            fecTests.Run(new ConditionalOperatorsTests());
+            fecTests.Run(new GotoTests());
+            fecTests.Run(new LoopTests());
             fecTests.Run(new InvokeRefArgumentRegressionTests());
             fecTests.Run(new StructInterfaceSettersTests());
             fecTests.Run(new NullableBoxingRegressionTests());
@@ -290,38 +312,22 @@ namespace FastExpressionCompiler.UnitTests
 
             var unitTests = Task.Run(() =>
             {
-                Run(new ArithmeticOperationsTests().Run);
-                Run(new LightExpression.UnitTests.ArithmeticOperationsTests().Run);
                 Run(new AssignTests().Run);
                 Run(new LightExpression.UnitTests.AssignTests().Run);
                 Run(new BinaryExpressionTests().Run);
                 Run(new LightExpression.UnitTests.BinaryExpressionTests().Run);
                 Run(new BlockTests().Run);
                 Run(new LightExpression.UnitTests.BlockTests().Run);
-                Run(new CallTests().Run);
-                Run(new LightExpression.UnitTests.CallTests().Run);
                 Run(new ClosureConstantTests().Run);
                 Run(new LightExpression.UnitTests.ClosureConstantTests().Run);
-                Run(new CoalesceTests().Run);
-                Run(new LightExpression.UnitTests.CoalesceTests().Run);
-                Run(new ConditionalOperatorsTests().Run);
-                Run(new LightExpression.UnitTests.ConditionalOperatorsTests().Run);
                 Run(new ConstantAndConversionTests().Run);
                 Run(new LightExpression.UnitTests.ConstantAndConversionTests().Run);
                 Run(new ConvertOperatorsTests().Run);
                 Run(new LightExpression.UnitTests.ConvertOperatorsTests().Run);
-                Run(new DefaultTests().Run);
-                Run(new LightExpression.UnitTests.DefaultTests().Run);
                 Run(new ConstructorCallTests().Run);
                 Run(new LightExpression.UnitTests.ConstructorCallTests().Run);
-                Run(new EqualityOperatorsTests().Run);
-                Run(new LightExpression.UnitTests.EqualityOperatorsTests().Run);
-                Run(new GotoTests().Run);
-                Run(new LightExpression.UnitTests.GotoTests().Run);
                 Run(new HoistedLambdaExprTests().Run);
                 Run(new LightExpression.UnitTests.HoistedLambdaExprTests().Run);
-                Run(new LoopTests().Run);
-                Run(new LightExpression.UnitTests.LoopTests().Run);
                 Run(new ListInitTests().Run);
                 Run(new LightExpression.UnitTests.ListInitTests().Run);
                 Run(new ManuallyComposedExprTests().Run);
@@ -332,10 +338,6 @@ namespace FastExpressionCompiler.UnitTests
                 Run(new LightExpression.UnitTests.PreConstructedClosureTests().Run);
                 Run(new TryCatchTests().Run);
                 Run(new LightExpression.UnitTests.TryCatchTests().Run);
-                Run(new TypeBinaryExpressionTests().Run);
-                Run(new LightExpression.UnitTests.TypeBinaryExpressionTests().Run);
-                Run(new UnaryExpressionTests().Run);
-                Run(new LightExpression.UnitTests.UnaryExpressionTests().Run);
                 Run(new ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.ValueTypeTests().Run);
                 Run(new LightExpression.UnitTests.NestedLambdasSharedToExpressionCodeStringTest().Run);
