@@ -15,6 +15,9 @@ namespace FastExpressionCompiler.UnitTests
             if (Array.IndexOf(args, "--runtime-accessor-contracts") >= 0)
                 return;
 
+            var csharpValidator = new CSharpOutputValidator();
+            csharpValidator.Attach();
+
             // TestTools.AllowPrintCS = false;
             // TestTools.AllowPrintIL = false;
             // TestTools.AllowPrintExpression = false;
@@ -357,6 +360,9 @@ namespace FastExpressionCompiler.UnitTests
             Console.WriteLine($"//TestX: {st.TotalTestCount + lt.TotalTestCount + ft.TotalTestCount} tests are passing in {testXStopwatch.ElapsedMilliseconds} ms (System: {st.TotalTestCount} in {stTime} ms, Light: {lt.TotalTestCount} in {ltTime} ms, Flat: {ft.TotalTestCount} in {ftTime} ms, in parallel).");
 
             RunAllTests();
+            csharpValidator.Detach();
+            if (!csharpValidator.ReportAndVerify())
+                Environment.ExitCode = 1;
         }
 
         private static void RunRuntimeAccessorContracts()

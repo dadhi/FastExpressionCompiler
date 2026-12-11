@@ -21,9 +21,21 @@ public partial class LightExpressionTests
             {
                 var built = default(ExprTree);
                 FillFlat(ref built, testCase.Spec);
+                var light = CreateGeneratedLightExpression(testCase.Spec);
                 GeneratedExpressionComparer.AreEqual(
-                    CreateGeneratedLightExpression(testCase.Spec),
+                    light,
                     built.ToExpression().ToLightExpression());
+                var lightCs = light.ToCSharpString();
+                var flatCs = built.ToCSharpString();
+                Asserts.AreEqual(lightCs, flatCs);
+                var onPrint = FastExpressionCompiler.FlatExpression.TestTools.OnPrintCSharp;
+                if (onPrint != null)
+                {
+                    var sb = new System.Text.StringBuilder("var _ = ");
+                    built.ToCSharpString(sb, FastExpressionCompiler.FlatExpression.ToCSharpPrinter.EnclosedIn.AvoidParens, stripNamespace: true);
+                    if (sb.Length == 0 || sb[sb.Length - 1] != ';') sb.Append(';');
+                    onPrint("LightExpressionPropertyTests.GeneratedTree", sb.ToString());
+                }
             },
                 iter: 100,
                 threads: 1,
