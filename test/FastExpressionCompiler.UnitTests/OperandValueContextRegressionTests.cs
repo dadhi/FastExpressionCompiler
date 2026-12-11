@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using E = System.Linq.Expressions;
 using S = System.Linq.Expressions.Expression;
+
 #if LIGHT_EXPRESSION
 namespace FastExpressionCompiler.LightExpression.UnitTests;
 #elif FLAT_EXPRESSION
@@ -9,7 +10,6 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif
-
 public struct OperandValueContextRegressionTests : ITestX
 {
     public void Run(TestRun t)
@@ -22,8 +22,12 @@ public struct OperandValueContextRegressionTests : ITestX
         Primitive_and_enum_field_receivers_keep_values(t);
     }
 
-    private static readonly CompilerFlags[] Flags = { CompilerFlags.Default, CompilerFlags.NoInvocationLambdaInlining, CompilerFlags.EnableDelegateDebugInfo };
-
+    private static readonly CompilerFlags[] Flags =
+    {
+        CompilerFlags.Default,
+        CompilerFlags.NoInvocationLambdaInlining,
+        CompilerFlags.EnableDelegateDebugInfo
+    };
     // Exercise the same legal tree with a passed parameter, a local and a captured parameter.
     private static void Check<T>(TestContext t, E.ParameterExpression parameter, E.Expression body, T value, int expected, E.Expression systemOracle = null)
     {
@@ -40,18 +44,26 @@ public struct OperandValueContextRegressionTests : ITestX
         foreach (var flags in Flags)
         {
             var fastDirect = direct.FromSysExpression().CompileFast(true, flags);
-            if (t.IsNotNull(fastDirect)) t.AreEqual(expected, fastDirect(value));
+            if (t.IsNotNull(fastDirect))
+                t.AreEqual(expected, fastDirect(value));
             var fastLocal = withLocal.FromSysExpression().CompileFast(true, flags);
-            if (t.IsNotNull(fastLocal)) t.AreEqual(expected, fastLocal(value));
+            if (t.IsNotNull(fastLocal))
+                t.AreEqual(expected, fastLocal(value));
             var fastCaptured = captured.FromSysExpression().CompileFast(true, flags);
-            if (t.IsNotNull(fastCaptured)) t.AreEqual(expected, fastCaptured(value)());
+            if (t.IsNotNull(fastCaptured))
+                t.AreEqual(expected, fastCaptured(value)());
         }
     }
 
     private sealed class ReplaceParameter : E.ExpressionVisitor
     {
         private readonly E.ParameterExpression _from, _to;
-        public ReplaceParameter(E.ParameterExpression from, E.ParameterExpression to) { _from = from; _to = to; }
+        public ReplaceParameter(E.ParameterExpression from, E.ParameterExpression to)
+        {
+            _from = from;
+            _to = to;
+        }
+
         protected override E.Expression VisitParameter(E.ParameterExpression node) => node == _from ? _to : node;
     }
 
@@ -66,11 +78,11 @@ public struct OperandValueContextRegressionTests : ITestX
 
     public void Lifted_unary_and_type_as_operands_are_values(TestContext t)
     {
-        var nullable = S.Parameter(typeof(int?));
-        var complement = S.Call(S.Not(nullable), typeof(int?).GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes));
-        Check(t, nullable, complement, (int?)7, -8);
-        Check(t, nullable, complement, (int?)null, 0);
-        Check(t, nullable, S.Property(S.Not(nullable), nameof(Nullable<int>.Value)), (int?)7, -8);
+        var nullable = S.Parameter(typeof(int? ));
+        var complement = S.Call(S.Not(nullable), typeof(int? ).GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes));
+        Check(t, nullable, complement, (int? )7, -8);
+        Check(t, nullable, complement, (int? )null, 0);
+        Check(t, nullable, S.Property(S.Not(nullable), nameof(Nullable<int>.Value)), (int? )7, -8);
         var value = S.Parameter(typeof(int));
         var boxedType = S.Call(S.TypeAs(value, typeof(object)), typeof(object).GetMethod(nameof(object.GetType)));
         var body = S.Condition(S.Equal(boxedType, S.Constant(typeof(int))), S.Constant(1), S.Constant(0));
@@ -82,14 +94,22 @@ public struct OperandValueContextRegressionTests : ITestX
     public struct Source
     {
         public int Value;
-        public static explicit operator Target(Source value) => new Target { Value = value.Value + 1 };
+        public static explicit operator Target(Source value) => new Target
+        {
+            Value = value.Value + 1
+        };
     }
-    public struct Target { public int Value; public int Read() => Value; }
+
+    public struct Target
+    {
+        public int Value;
+        public int Read() => Value;
+    }
 
     public void Conversion_operands_are_values(TestContext t)
     {
         var value = S.Parameter(typeof(int));
-        Check(t, value, S.Property(S.Convert(value, typeof(int?)), nameof(Nullable<int>.Value)), 7, 7);
+        Check(t, value, S.Property(S.Convert(value, typeof(int? )), nameof(Nullable<int>.Value)), 7, 7);
         var source = S.Parameter(typeof(Source));
         var converted = S.Convert(source, typeof(Target));
         Check(t, source, S.Field(converted, nameof(Target.Value)), new Source { Value = 7 }, 8);
@@ -101,8 +121,14 @@ public struct OperandValueContextRegressionTests : ITestX
         // Reading Boolean's instance field is a legal field-access tree. It requests an
         // address for the Boolean result, not for the operand of TypeIs/TypeEqual.
         var field = typeof(bool).GetFields(BindingFlags.NonPublic | BindingFlags.Instance)[0];
-        var value = S.Parameter(typeof(int?));
-        foreach (var test in new E.Expression[] { S.TypeIs(value, typeof(int)), S.TypeEqual(value, typeof(int)) })
+        var value = S.Parameter(typeof(int? ));
+        foreach (var test in new E.Expression[]
+        {
+            S.TypeIs(value, typeof(int)),
+            S.TypeEqual(value, typeof(int))
+        }
+
+        )
         {
             var body = S.Condition(S.Field(test, field), S.Constant(1), S.Constant(0));
             E.Expression systemOracle = null;
@@ -113,12 +139,16 @@ public struct OperandValueContextRegressionTests : ITestX
             if (test.NodeType == E.ExpressionType.TypeEqual)
                 systemOracle = S.Condition(S.Field(S.Property(value, nameof(Nullable<int>.HasValue)), field), S.Constant(1), S.Constant(0));
 #endif
-            Check(t, value, body, (int?)7, 1, systemOracle);
-            Check(t, value, body, (int?)null, 0, systemOracle);
+            Check(t, value, body, (int? )7, 1, systemOracle);
+            Check(t, value, body, (int? )null, 0, systemOracle);
         }
     }
 
-    public enum Number { Seven = 7 }
+    public enum Number
+    {
+        Seven = 7
+    }
+
     public void Primitive_and_enum_field_receivers_keep_values(TestContext t)
     {
         var boolean = S.Parameter(typeof(bool));
@@ -132,10 +162,10 @@ public struct OperandValueContextRegressionTests : ITestX
 
     public void Coalesce_operands_are_values(TestContext t)
     {
-        var value = S.Parameter(typeof(int?));
-        var result = S.Coalesce(value, S.Constant((int?)1, typeof(int?)));
+        var value = S.Parameter(typeof(int? ));
+        var result = S.Coalesce(value, S.Constant((int? )1, typeof(int? )));
         var body = S.Property(result, nameof(Nullable<int>.Value));
-        Check(t, value, body, (int?)7, 7);
-        Check(t, value, body, (int?)null, 1);
+        Check(t, value, body, (int? )7, 7);
+        Check(t, value, body, (int? )null, 1);
     }
 }

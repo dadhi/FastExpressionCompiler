@@ -8,7 +8,6 @@ namespace FastExpressionCompiler.FlatExpression.UnitTests;
 #else
 namespace FastExpressionCompiler.UnitTests;
 #endif
-
 public struct ReferenceInstanceCallRegressionTests : ITestX
 {
     public void Run(TestRun t)
@@ -19,10 +18,19 @@ public struct ReferenceInstanceCallRegressionTests : ITestX
 
     public sealed class Receiver
     {
-        public void Empty() { }
+        public void Empty()
+        {
+        }
+
         public int Constant() => 42;
         public int WithArgument(int value) => value;
-        public int Value { get => 42; set { } }
+        public int Value
+        {
+            get => 42;
+            set
+            {
+            }
+        }
     }
 
     public void Non_virtual_methods_throw_for_null_receivers(TestContext t)
@@ -32,7 +40,8 @@ public struct ReferenceInstanceCallRegressionTests : ITestX
         var valueExpression = SysExpr.Lambda<Func<Receiver, int>>(SysExpr.Call(parameter, typeof(Receiver).GetMethod(nameof(Receiver.Constant))), parameter);
         var empty = emptyExpression.FromSysExpression().CompileFast(true);
         var value = valueExpression.FromSysExpression().CompileFast(true);
-        if (!t.IsNotNull(empty) || !t.IsNotNull(value)) return;
+        if (!t.IsNotNull(empty) || !t.IsNotNull(value))
+            return;
         t.Throws<NullReferenceException>(() => empty(null));
         t.Throws<NullReferenceException>(() => value(null));
         t.Throws<NullReferenceException>(() => emptyExpression.Compile()(null));
@@ -45,15 +54,22 @@ public struct ReferenceInstanceCallRegressionTests : ITestX
     {
         var parameter = SysExpr.Parameter(typeof(Receiver));
         var argument = SysExpr.Parameter(typeof(Func<int>));
-        var expression = SysExpr.Lambda<Func<Receiver, Func<int>, int>>(SysExpr.Call(parameter,
-            typeof(Receiver).GetMethod(nameof(Receiver.WithArgument)), SysExpr.Invoke(argument)), parameter, argument);
+        var expression = SysExpr.Lambda<Func<Receiver, Func<int>, int>>(SysExpr.Call(parameter, typeof(Receiver).GetMethod(nameof(Receiver.WithArgument)), SysExpr.Invoke(argument)), parameter, argument);
         var fast = expression.FromSysExpression().CompileFast(true);
-        if (!t.IsNotNull(fast)) return;
+        if (!t.IsNotNull(fast))
+            return;
         var calls = 0;
-        t.Throws<NullReferenceException>(() => fast(null, () => { ++calls; return 42; }));
+        t.Throws<NullReferenceException>(() => fast(null, () =>
+        {
+            ++calls;
+            return 42;
+        }));
         t.AreEqual(1, calls);
-        t.AreEqual(42, fast(new Receiver(), () => { ++calls; return 42; }));
+        t.AreEqual(42, fast(new Receiver(), () =>
+        {
+            ++calls;
+            return 42;
+        }));
         t.AreEqual(2, calls);
     }
-
 }
