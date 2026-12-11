@@ -13190,7 +13190,13 @@ namespace FastExpressionCompiler
             var nodeType = expr.NodeType;
             return expr.Type != typeof(void)
                 && (nodeType == ExpressionType.Call | nodeType == ExpressionType.Invoke
-                    | nodeType == ExpressionType.Conditional | nodeType == ExpressionType.Coalesce);
+                    | nodeType == ExpressionType.Conditional | nodeType == ExpressionType.Coalesce
+                    | nodeType == ExpressionType.MemberAccess | nodeType == ExpressionType.Constant
+                    | nodeType == ExpressionType.Parameter | nodeType == ExpressionType.Index
+                    | nodeType == ExpressionType.Convert | nodeType == ExpressionType.ConvertChecked
+                    | nodeType == ExpressionType.TypeAs | nodeType == ExpressionType.TypeIs
+                    | nodeType == ExpressionType.TypeEqual | nodeType == ExpressionType.Unbox
+                    | nodeType == ExpressionType.ArrayLength);
         }
 
         [MethodImpl((MethodImplOptions)256)]
@@ -16334,7 +16340,7 @@ namespace FastExpressionCompiler
                     .Append(encloseIn == EnclosedIn.Instance ? ")" : "");
 
         internal static StringBuilder InsertTopFFuncDefinitionOnce(StringBuilder sb) =>
-            sb[0] != 'T' || sb[2] != '_' || sb[3] != '_' || sb[4] != 'f' || sb[5] != '<'
+            sb.Length < 6 || sb[0] != 'T' || sb[2] != '_' || sb[3] != '_' || sb[4] != 'f' || sb[5] != '<'
                 ? sb.Insert(0, "T __f<T>(System.Func<T> f) => f();\n")
                 : sb;
 
@@ -16419,17 +16425,47 @@ namespace FastExpressionCompiler
                             sb.Append(method.DeclaringType.ToCode(stripNamespace, printType));
 
                         var name = method.Name;
-                        // check for the special methods, e.g. property access `get_` or `set_` and output them as properties
+                        var args = mc.Arguments;
+                        // check for the special methods, e.g. property access `get_` or `set_` and output them as properties / indexers
                         if (method.IsSpecialName)
                         {
                             if (name.StartsWith("get_"))
-                                return sb.Append('.').Append(name.Substring(4));
-                            if (name.StartsWith("set_"))
                             {
-                                sb.Append('.').Append(name.Substring(4)).Append(" = ");
-                                mc.Arguments[0].ToCSharpExpression(sb, EnclosedIn.AvoidParens, ref ctx,
-                                    false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                                return sb.AppendSemicolonOnce();
+                                if (args.Count == 0)
+                                {
+                                    sb.Append('.').Append(name.Substring(4));
+                                    return diffTypes ? sb.Append("))") : sb;
+                                }
+                                if (name == "get_Item" || (name == "get_Chars" && method.DeclaringType == typeof(string)))
+                                {
+                                    sb.Append('[');
+                                    for (var i = 0; i < args.Count; i++)
+                                        args[i].ToCSharpExpression(i > 0 ? sb.Append(", ") : sb, EnclosedIn.AvoidParens, ref ctx,
+                                            false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    sb.Append(']');
+                                    return diffTypes ? sb.Append("))") : sb;
+                                }
+                            }
+                            else if (name.StartsWith("set_"))
+                            {
+                                if (args.Count == 1)
+                                {
+                                    sb.Append('.').Append(name.Substring(4)).Append(" = ");
+                                    args[0].ToCSharpExpression(sb, EnclosedIn.AvoidParens, ref ctx,
+                                        false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    return diffTypes ? sb.Append("))") : sb.AppendSemicolonOnce();
+                                }
+                                if (name == "set_Item" && args.Count > 1)
+                                {
+                                    sb.Append('[');
+                                    for (var i = 0; i < args.Count - 1; i++)
+                                        args[i].ToCSharpExpression(i > 0 ? sb.Append(", ") : sb, EnclosedIn.AvoidParens, ref ctx,
+                                            false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    sb.Append("] = ");
+                                    args[args.Count - 1].ToCSharpExpression(sb, EnclosedIn.AvoidParens, ref ctx,
+                                        false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    return diffTypes ? sb.Append("))") : sb.AppendSemicolonOnce();
+                                }
                             }
                         }
 
@@ -16445,7 +16481,6 @@ namespace FastExpressionCompiler
 
                         sb.Append('(');
                         var pars = method.GetParameters();
-                        var args = mc.Arguments;
                         if (args.Count == 1)
                         {
                             var p = pars[0];
@@ -16759,20 +16794,22 @@ namespace FastExpressionCompiler
                         lineIndent = sb.GetRealLineIndent(lineIndent);
 
                         var returnsValue = e.Type != typeof(void);
-                        void PrintPart(Expression part, ref PrintContext ctx)
+                        void PrintPart(Expression part, bool partReturnsValue, ref PrintContext ctx)
                         {
                             var incIndent = lineIndent + indentSpaces;
                             if (part is BlockExpression pb)
                                 pb.BlockToCSharpString(sb, ref ctx,
-                                    incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode, inTheLastBlock: true);
+                                    incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode, inTheLastBlock: partReturnsValue);
                             else
                             {
                                 sb.NewLineIndent(incIndent);
-                                var isReturnable = returnsValue && part.IsReturnable() &&
+                                var isReturnable = partReturnsValue && part.IsReturnable() &&
                                     // todo: @improve right now it is a hack - usually to Assign something means no return
                                     !part.NodeType.IsAssignNodeType();
                                 if (isReturnable)
                                     sb.Append("return ");
+                                else if (part.NeedsDiscardWhenUsedAsStatement())
+                                    sb.Append("_ = ");
                                 part.ToCSharpString(sb, EnclosedIn.AvoidParens, ref ctx,
                                     incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                                 sb.AppendSemicolonOnce(part);
@@ -16790,7 +16827,7 @@ namespace FastExpressionCompiler
 
                         sb.Append("try");
                         sb.NewLineIndent(lineIndent).Append('{');
-                        PrintPart(x.Body, ref ctx);
+                        PrintPart(x.Body, returnsValue, ref ctx);
                         sb.NewLineIndent(lineIndent).Append('}');
                         if (isTryFault)
                             sb.NewLineIndent(lineIndent).Append("catch (Exception) when (fault++ != 0) {}");
@@ -16815,7 +16852,7 @@ namespace FastExpressionCompiler
                                 sb.Append(')');
                                 if (h.Filter != null)
                                 {
-                                    sb.Append("when (");
+                                    sb.Append(" when (");
                                     sb.NewLineIndent(lineIndent);
                                     h.Filter.ToCSharpString(sb, EnclosedIn.ParensByDefault, ref ctx,
                                         lineIndent + indentSpaces, stripNamespace, printType, indentSpaces, notRecognizedToCode);
@@ -16823,7 +16860,7 @@ namespace FastExpressionCompiler
                                 }
 
                                 sb.NewLineIndent(lineIndent).Append('{');
-                                PrintPart(h.Body, ref ctx);
+                                PrintPart(h.Body, returnsValue, ref ctx);
                                 sb.NewLineIndent(lineIndent).Append('}');
                             }
                         }
@@ -16835,7 +16872,7 @@ namespace FastExpressionCompiler
                             sb.NewLineIndent(lineIndent).Append('{');
                             if (isTryFault) sb.Append("if (fault != 0) {");
 
-                            PrintPart(faultOrFinally, ref ctx);
+                            PrintPart(faultOrFinally, false, ref ctx);
 
                             sb.NewLineIndent(lineIndent).Append('}');
                             if (isTryFault) sb.Append('}');
@@ -17049,6 +17086,20 @@ namespace FastExpressionCompiler
                                     if (!avoidParens) sb.Append(')');
                                     return sb;
 
+                                case ExpressionType.OnesComplement:
+                                    if (!avoidParens) sb.Append('(');
+                                    op.ToCSharpString(sb.Append('~'), EnclosedIn.ParensByDefault, ref ctx,
+                                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    if (!avoidParens) sb.Append(')');
+                                    return sb;
+
+                                case ExpressionType.UnaryPlus:
+                                    if (!avoidParens) sb.Append('(');
+                                    op.ToCSharpString(sb.Append('+'), EnclosedIn.ParensByDefault, ref ctx,
+                                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    if (!avoidParens) sb.Append(')');
+                                    return sb;
+
                                 case ExpressionType.PostIncrementAssign:
                                 case ExpressionType.PreIncrementAssign:
                                 case ExpressionType.PostDecrementAssign:
@@ -17170,6 +17221,15 @@ namespace FastExpressionCompiler
                                     false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(')');
                             }
 #endif
+
+                            if (nodeType == ExpressionType.Power)
+                            {
+                                sb.Append("System.Math.Pow(");
+                                b.Left.ToCSharpExpression(sb, EnclosedIn.AvoidParens, ref ctx,
+                                    false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(", ");
+                                return b.Right.ToCSharpExpression(sb, EnclosedIn.AvoidParens, ref ctx,
+                                    false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(')');
+                            }
 
                             sb = sb.AddParenIfNeeded('(', avoidParens);
                             b.Left.ToCSharpExpression(sb, EnclosedIn.ParensByDefault, ref ctx,
@@ -17496,16 +17556,18 @@ namespace FastExpressionCompiler
             sb.NewLineIndent(lineIndent);
             var enclosedIn = EnclosedIn.Block;
             var isBraceLikeBlock = lastExpr.NodeType.IsBracedBlockLike();
+            var isBlockAssign = lastExpr.NodeType == ExpressionType.Assign && ((BinaryExpression)lastExpr).Right is BlockExpression;
             if (blockResultAssignment != null)
             {
-                blockResultAssignment.Left.ToCSharpString(sb, enclosedIn, ref ctx,
+                enclosedIn = EnclosedIn.AvoidParens;
+                blockResultAssignment.Left.ToCSharpString(sb, EnclosedIn.Block, ref ctx,
                     lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                 if (blockResultAssignment.NodeType != ExpressionType.PowerAssign)
                     sb.Append(OperatorToCSharpString(blockResultAssignment.NodeType));
                 else
                 {
                     sb.Append(" = System.Math.Pow(");
-                    blockResultAssignment.Left.ToCSharpString(sb, enclosedIn, ref ctx,
+                    blockResultAssignment.Left.ToCSharpString(sb, EnclosedIn.Block, ref ctx,
                         lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(", ");
                 }
             }
@@ -17516,7 +17578,7 @@ namespace FastExpressionCompiler
                 if (!containerIgnoresResult && lastExpr.NodeType != ExpressionType.Throw)
                 {
                     enclosedIn = EnclosedIn.Return;
-                    if (!isBraceLikeBlock) sb.Append("return "); // for the braced block like switch, loop, etc. move the return inside the block, see #440 
+                    if (!isBraceLikeBlock && !isBlockAssign) sb.Append("return "); // for the braced block like switch, loop, etc. move the return inside the block, see #440 
                 }
             }
 
@@ -17525,12 +17587,17 @@ namespace FastExpressionCompiler
                 lastExpr.ToCSharpString(sb, enclosedIn, ref ctx,
                     lineIndent + indentSpaces, stripNamespace, printType, indentSpaces, notRecognizedToCode);
             }
-            else if (lastExpr.NodeType == ExpressionType.Assign && ((BinaryExpression)lastExpr).Right is BlockExpression)
+            else if (isBlockAssign)
             {
                 lastExpr.ToCSharpString(sb, enclosedIn, ref ctx,
                     lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                 if (enclosedIn == EnclosedIn.Return)
+                {
+                    sb.NewLineIndent(lineIndent).Append("return ");
+                    ((BinaryExpression)lastExpr).Left.ToCSharpString(sb, EnclosedIn.Return, ref ctx,
+                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                     sb.AppendSemicolonOnce();
+                }
             }
             else
             {
@@ -17987,7 +18054,7 @@ namespace FastExpressionCompiler
         /// <summary>Prints valid C# String escaping the things</summary>
         public static string ToCode(this string x) =>
             x == null ? "null"
-                : $"\"{x.Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n")}\"";
+                : $"\"{x.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\0", "\\0")}\"";
 
         private static readonly char[] _enumValueSeparators = new[] { ',', ' ' };
 
@@ -18077,16 +18144,34 @@ namespace FastExpressionCompiler
                 return i.ToString();
 
             if (x is double d)
-                return d.ToString();
+                return double.IsNaN(d) ? "double.NaN"
+                    : double.IsPositiveInfinity(d) ? "double.PositiveInfinity"
+                    : double.IsNegativeInfinity(d) ? "double.NegativeInfinity"
+                    : d.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            if (x is float fl)
+                return float.IsNaN(fl) ? "float.NaN"
+                    : float.IsPositiveInfinity(fl) ? "float.PositiveInfinity"
+                    : float.IsNegativeInfinity(fl) ? "float.NegativeInfinity"
+                    : fl.ToString(System.Globalization.CultureInfo.InvariantCulture) + "f";
 
             if (x is string s)
                 return s.ToCode();
 
             if (x is char c)
-                return "'" + c + "'";
+                return c switch
+                {
+                    '\\' => "'\\\\'",
+                    '\'' => "'\\''",
+                    '\r' => "'\\r'",
+                    '\n' => "'\\n'",
+                    '\0' => "'\\0'",
+                    '\t' => "'\\t'",
+                    _ => "'" + c + "'"
+                };
 
             if (x is Decimal m)
-                return $"{m}m";
+                return m.ToString(System.Globalization.CultureInfo.InvariantCulture) + "m";
 
             if (x is Type t)
                 return t.ToCode(stripNamespace, printType);
@@ -18126,7 +18211,7 @@ namespace FastExpressionCompiler
                 return x.GetType().ToEnumValueCode(x, stripNamespace, printType);
 
             if (xTypeInfo.IsPrimitive) // output the primitive casted to the type
-                return "(" + x.GetType().ToCode(true, null) + ")" + x.ToString();
+                return "(" + x.GetType().ToCode(true, null) + ")" + (x is IFormattable fmt ? fmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : x.ToString());
 
             return notRecognizedToCode?.Invoke(x, stripNamespace, printType) ?? x.ToString();
         }

@@ -312,13 +312,50 @@ public static partial class ToCSharpPrinter
                     if (method.IsSpecialName)
                     {
                         if (name.StartsWith("get_"))
-                            return sb.Append('.').Append(name.Substring(4));
-                        if (name.StartsWith("set_"))
                         {
-                            sb.Append('.').Append(name.Substring(4)).Append(" = ");
-                            FlatToCSharpExpression(ref tree, firstArg, sb, EnclosedIn.AvoidParens, ref ctx,
-                                false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                            return sb.AppendSemicolonOnce();
+                            if (argCount == 0)
+                            {
+                                sb.Append('.').Append(name.Substring(4));
+                                return diffTypes ? sb.Append("))") : sb;
+                            }
+                            if (name == "get_Item" || (name == "get_Chars" && method.DeclaringType == typeof(string)))
+                            {
+                                sb.Append('[');
+                                var a = firstArg;
+                                for (var i = 0; i < argCount && a != 0; ++i)
+                                {
+                                    FlatToCSharpExpression(ref tree, a, i > 0 ? sb.Append(", ") : sb, EnclosedIn.AvoidParens, ref ctx,
+                                        false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    a = FlatNext(ref tree, a, idx);
+                                }
+                                sb.Append(']');
+                                return diffTypes ? sb.Append("))") : sb;
+                            }
+                        }
+                        else if (name.StartsWith("set_"))
+                        {
+                            if (argCount == 1)
+                            {
+                                sb.Append('.').Append(name.Substring(4)).Append(" = ");
+                                FlatToCSharpExpression(ref tree, firstArg, sb, EnclosedIn.AvoidParens, ref ctx,
+                                    false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                return diffTypes ? sb.Append("))") : sb.AppendSemicolonOnce();
+                            }
+                            if (name == "set_Item" && argCount > 1)
+                            {
+                                sb.Append('[');
+                                var a = firstArg;
+                                for (var i = 0; i < argCount - 1 && a != 0; ++i)
+                                {
+                                    FlatToCSharpExpression(ref tree, a, i > 0 ? sb.Append(", ") : sb, EnclosedIn.AvoidParens, ref ctx,
+                                        false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    a = FlatNext(ref tree, a, idx);
+                                }
+                                sb.Append("] = ");
+                                FlatToCSharpExpression(ref tree, a, sb, EnclosedIn.AvoidParens, ref ctx,
+                                    false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                return diffTypes ? sb.Append("))") : sb.AppendSemicolonOnce();
+                            }
                         }
                     }
 
@@ -678,7 +715,7 @@ public static partial class ToCSharpPrinter
                             if (hn.HasFlag(ExprTree.CatchHasFilterFlag))
                             {
                                 var hFilter = FlatNext(ref tree, hBody, h);
-                                sb.Append("when (");
+                                sb.Append(" when (");
                                 sb.NewLineIndent(lineIndent);
                                 FlatToCSharpString(ref tree, hFilter, sb, EnclosedIn.ParensByDefault, ref ctx,
                                     lineIndent + indentSpaces, stripNamespace, printType, indentSpaces, notRecognizedToCode);
@@ -1017,6 +1054,15 @@ public static partial class ToCSharpPrinter
                         if (containerIgnoresResult | enclosedIn == EnclosedIn.Block)
                             sb.Append("_ = ");
 
+                        if (nodeType == ExpressionType.Power)
+                        {
+                            sb.Append("System.Math.Pow(");
+                            FlatToCSharpExpression(ref tree, left, sb, EnclosedIn.AvoidParens, ref ctx,
+                                false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(", ");
+                            return FlatToCSharpExpression(ref tree, right, sb, EnclosedIn.AvoidParens, ref ctx,
+                                false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(')');
+                        }
+
                         sb.AddParenIfNeeded('(', avoidParens);
                         FlatToCSharpExpression(ref tree, left, sb, EnclosedIn.ParensByDefault, ref ctx,
                             false, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
@@ -1057,13 +1103,14 @@ public static partial class ToCSharpPrinter
         var incIndent = lineIndent + indentSpaces;
         if (tree.Nodes.GetSurePresentRef(partIdx).NodeType == ExpressionType.Block)
             FlatBlockToCSharpString(ref tree, partIdx, sb, ref ctx,
-                incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode, inTheLastBlock: true);
+                incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode, inTheLastBlock: returnsValue);
         else
         {
             sb.NewLineIndent(incIndent);
             var isRet = returnsValue && FlatIsReturnable(ref tree, partIdx) &&
                 !tree.Nodes.GetSurePresentRef(partIdx).NodeType.IsAssignNodeType();
             if (isRet) sb.Append("return ");
+            else if (FlatNeedsDiscard(ref tree, partIdx)) sb.Append("_ = ");
             FlatToCSharpString(ref tree, partIdx, sb, EnclosedIn.AvoidParens, ref ctx,
                 incIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
             AppendFlatSemicolonOnce(sb, ref tree, partIdx);
@@ -1314,12 +1361,15 @@ public static partial class ToCSharpPrinter
         sb.NewLineIndent(lineIndent);
         var enclosedIn = EnclosedIn.Block;
         var isBraceLike = ln.NodeType.IsBracedBlockLike();
+        var isBlockAssign = ln.NodeType == ExpressionType.Assign &&
+            tree.Nodes.GetSurePresentRef(FlatNext(ref tree, ln.ChildIdx, lastIdx)).NodeType == ExpressionType.Block;
         var isPowerAssign = false;
         if (blockResultAssignmentIdx != 0)
         {
+            enclosedIn = EnclosedIn.AvoidParens;
             ref var bra = ref tree.Nodes.GetSurePresentRef(blockResultAssignmentIdx);
             var braLeft = bra.ChildIdx;
-            FlatToCSharpString(ref tree, braLeft, sb, enclosedIn, ref ctx,
+            FlatToCSharpString(ref tree, braLeft, sb, EnclosedIn.Block, ref ctx,
                 lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
             if (bra.NodeType != ExpressionType.PowerAssign)
                 sb.Append(OperatorToCSharpString(bra.NodeType));
@@ -1327,7 +1377,7 @@ public static partial class ToCSharpPrinter
             {
                 isPowerAssign = true;
                 sb.Append(" = System.Math.Pow(");
-                FlatToCSharpString(ref tree, braLeft, sb, enclosedIn, ref ctx,
+                FlatToCSharpString(ref tree, braLeft, sb, EnclosedIn.Block, ref ctx,
                     lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode).Append(", ");
             }
         }
@@ -1336,20 +1386,24 @@ public static partial class ToCSharpPrinter
             if (ln.NodeType != ExpressionType.Throw)
             {
                 enclosedIn = EnclosedIn.Return;
-                if (!isBraceLike) sb.Append("return ");
+                if (!isBraceLike && !isBlockAssign) sb.Append("return ");
             }
         }
 
         if (isBraceLike || ln.NodeType == ExpressionType.Default && ln.Type == typeof(void))
             FlatToCSharpString(ref tree, lastIdx, sb, enclosedIn, ref ctx,
                 lineIndent + indentSpaces, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-        else if (ln.NodeType == ExpressionType.Assign &&
-            tree.Nodes.GetSurePresentRef(FlatNext(ref tree, ln.ChildIdx, lastIdx)).NodeType == ExpressionType.Block)
+        else if (isBlockAssign)
         {
             FlatToCSharpString(ref tree, lastIdx, sb, enclosedIn, ref ctx,
                 lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
             if (enclosedIn == EnclosedIn.Return)
+            {
+                sb.NewLineIndent(lineIndent).Append("return ");
+                FlatToCSharpString(ref tree, ln.ChildIdx, sb, EnclosedIn.Return, ref ctx,
+                    lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                 sb.AppendSemicolonOnce();
+            }
         }
         else
         {
