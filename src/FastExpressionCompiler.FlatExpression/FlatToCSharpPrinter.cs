@@ -940,22 +940,10 @@ public static partial class ToCSharpPrinter
 
                             case ExpressionType.Negate:
                             case ExpressionType.NegateChecked:
-                                if (!avoidParens) sb.Append('(');
-                                sb.Append('-');
-                                FlatToCSharpString(ref tree, op, sb, EnclosedIn.ParensByDefault, ref ctx,
-                                    lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                                return avoidParens ? sb : sb.Append(')');
-
                             case ExpressionType.OnesComplement:
-                                if (!avoidParens) sb.Append('(');
-                                sb.Append('~');
-                                FlatToCSharpString(ref tree, op, sb, EnclosedIn.ParensByDefault, ref ctx,
-                                    lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                                return avoidParens ? sb : sb.Append(')');
-
                             case ExpressionType.UnaryPlus:
                                 if (!avoidParens) sb.Append('(');
-                                sb.Append('+');
+                                sb.Append(nodeType == ExpressionType.OnesComplement ? '~' : nodeType == ExpressionType.UnaryPlus ? '+' : '-');
                                 FlatToCSharpString(ref tree, op, sb, EnclosedIn.ParensByDefault, ref ctx,
                                     lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                                 return avoidParens ? sb : sb.Append(')');

@@ -17080,23 +17080,11 @@ namespace FastExpressionCompiler
 
                                 case ExpressionType.Negate:
                                 case ExpressionType.NegateChecked:
-                                    if (!avoidParens) sb.Append('(');
-                                    op.ToCSharpString(sb.Append('-'), EnclosedIn.ParensByDefault, ref ctx,
-                                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                                    if (!avoidParens) sb.Append(')');
-                                    return sb;
-
                                 case ExpressionType.OnesComplement:
-                                    if (!avoidParens) sb.Append('(');
-                                    op.ToCSharpString(sb.Append('~'), EnclosedIn.ParensByDefault, ref ctx,
-                                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
-                                    if (!avoidParens) sb.Append(')');
-                                    return sb;
-
                                 case ExpressionType.UnaryPlus:
                                     if (!avoidParens) sb.Append('(');
-                                    op.ToCSharpString(sb.Append('+'), EnclosedIn.ParensByDefault, ref ctx,
-                                        lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
+                                    op.ToCSharpString(sb.Append(e.NodeType == ExpressionType.OnesComplement ? '~' : e.NodeType == ExpressionType.UnaryPlus ? '+' : '-'),
+                                        EnclosedIn.ParensByDefault, ref ctx, lineIndent, stripNamespace, printType, indentSpaces, notRecognizedToCode);
                                     if (!avoidParens) sb.Append(')');
                                     return sb;
 
