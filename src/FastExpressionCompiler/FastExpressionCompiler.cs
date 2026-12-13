@@ -6109,7 +6109,7 @@ namespace FastExpressionCompiler
                     if (objVar != -1)
                         EmitLoadLocalVariable(il, objVar);
                     for (var i = 0; i < count; ++i)
-                        EmitLoadLocalVariable(il, argVars[i]);
+                        EmitLoadLocalVariable(il, argVars.GetSurePresentRef(i));
                 }
                 return true;
             }
@@ -7933,7 +7933,7 @@ namespace FastExpressionCompiler
                 }
                 if (spillBounds)
                     for (var i = 0; i < boundCount; ++i)
-                        EmitLoadLocalVariable(il, boundVars[i]);
+                        EmitLoadLocalVariable(il, boundVars.GetSurePresentRef(i));
                 var exprType = context.TypeOf(expr);
                 if (boundCount == 1)
                 {
@@ -8143,7 +8143,7 @@ namespace FastExpressionCompiler
                 ref SmallList<int, Stack8<int>, NoArrayPool<int>> variables)
             {
                 for (var i = 0; i < variables.Count; ++i)
-                    EmitLoadLocalVariable(il, variables[i]);
+                    EmitLoadLocalVariable(il, variables.GetSurePresentRef(i));
             }
 
             // The owner (the reference or the address of the value type) is on the stack and is consumed

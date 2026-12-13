@@ -506,9 +506,8 @@ public abstract class Expression
 
     [RequiresUnreferencedCode(Trimming.Message)]
     public static MemberExpression PropertyOrField(Expression expression, string memberName) =>
-        expression.Type.FindProperty(memberName) != null
-            ? Property(expression, expression.Type.FindProperty(memberName)
-                ?? throw new ArgumentException($"Declared property with the name '{memberName}' is not found in '{expression.Type}'", nameof(memberName)))
+        expression.Type.FindProperty(memberName) is PropertyInfo prop
+            ? Property(expression, prop)
             : Field(expression, expression.Type.FindField(memberName)
                 ?? throw new ArgumentException($"Declared field with the name '{memberName}' is not found '{expression.Type}'", nameof(memberName)));
 
@@ -3098,23 +3097,51 @@ internal static class TypeTools
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static PropertyInfo FindProperty(this Type type, string propertyName)
     {
-        var properties = type.GetTypeInfo().DeclaredProperties.AsArray();
-        for (var i = 0; i < properties.Length; i++)
-            if (properties[i].Name == propertyName)
-                return properties[i];
-
-        return type.GetTypeInfo().BaseType?.FindProperty(propertyName);
+        if (propertyName == null)
+            return null;
+        for (; type != null; type = type.GetTypeInfo().BaseType)
+        {
+            var info = type.GetTypeInfo();
+            try
+            {
+                var prop = info.GetDeclaredProperty(propertyName);
+                if (prop != null)
+                    return prop;
+            }
+            catch (AmbiguousMatchException)
+            {
+                foreach (var prop in info.DeclaredProperties)
+                    if (prop.Name == propertyName)
+                        return prop;
+            }
+        }
+        return null;
     }
 
     [RequiresUnreferencedCode(Trimming.Message)]
     internal static FieldInfo FindField(this Type type, string fieldName)
     {
-        var fields = type.GetTypeInfo().DeclaredFields.AsArray();
-        for (var i = 0; i < fields.Length; i++)
-            if (fields[i].Name == fieldName)
-                return fields[i];
-
-        return type.GetTypeInfo().BaseType?.FindField(fieldName);
+        if (fieldName == null)
+            return null;
+        for (; type != null; type = type.GetTypeInfo().BaseType)
+        {
+            var info = type.GetTypeInfo();
+            try
+            {
+                var field = info.GetDeclaredField(fieldName);
+                if (field != null)
+                    return field;
+            }
+            catch (AmbiguousMatchException)
+            {
+                // CLR metadata can contain same-name fields with different types. Preserve
+                // the existing first-declared-match behavior for such non-C# types.
+                foreach (var field in info.DeclaredFields)
+                    if (field.Name == fieldName)
+                        return field;
+            }
+        }
+        return null;
     }
 
     internal const BindingFlags InstanceMethods = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

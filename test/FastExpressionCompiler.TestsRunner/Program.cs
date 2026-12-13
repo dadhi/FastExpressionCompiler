@@ -342,6 +342,7 @@ namespace FastExpressionCompiler.UnitTests
             t.Run(new LightExpression.UnitTests.ValueTypeTests());
             t.Run(new LightExpression.UnitTests.NestedLambdasSharedToExpressionCodeStringTest());
             t.Run(new LightExpression.UnitTests.LightExpressionTests());
+            t.Run(new LightExpression.UnitTests.NamedMemberLookupRegressionTests());
             t.Run(new LightExpression.UnitTests.ToCSharpStringTests());
         }
 
