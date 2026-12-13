@@ -8,23 +8,22 @@ using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.IssueTests
 {
 
-    public class Issue363_ActionFunc16Generics : ITest
+    public class Issue363_ActionFunc16Generics : ITestX
     {
         public static readonly object[] TestCases = Enumerable.Range(0, 16).Cast<object>().ToArray();
 
-        public int Run()
+        public void Run(TestRun t)
         {
             foreach (var testCase in TestCases)
             {
-                Can_Create_Func((int)testCase);
-                Can_Create_Action((int)testCase);
+                Can_Create_Func(t, (int)testCase);
+                Can_Create_Action(t, (int)testCase);
             }
-            Supports_16_Func_Params();
-            Supports_16_Action_Params();
-            return 4;
+            Supports_16_Func_Params(t);
+            Supports_16_Action_Params(t);
         }
 
-        public void Supports_16_Func_Params()
+        public void Supports_16_Func_Params(TestContext t)
         {
             LambdaExpression lambda = Lambda(
                 Constant(0L),
@@ -44,7 +43,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Supports_16_Action_Params()
+        public void Supports_16_Action_Params(TestContext t)
         {
             LambdaExpression lambda = Lambda(
                 Empty(),
@@ -62,7 +61,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
             Asserts.IsNotNull(compiled);
         }
 
-        public void Can_Create_Func(int paramCount)
+        public void Can_Create_Func(TestContext t, int paramCount)
         {
             var parameters = Enumerable
                 .Range(0, paramCount)
@@ -89,7 +88,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
             Asserts.AreEqual(paramCount, result.Length);
         }
 
-        public void Can_Create_Action(int paramCount)
+        public void Can_Create_Action(TestContext t, int paramCount)
         {
             ParameterExpression[] parameters = Enumerable
                 .Range(0, paramCount)

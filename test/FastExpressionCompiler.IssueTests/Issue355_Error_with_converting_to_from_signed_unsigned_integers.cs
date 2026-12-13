@@ -17,16 +17,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue355_Error_with_converting_to_from_signed_unsigned_integers : ITest
+    public class Issue355_Error_with_converting_to_from_signed_unsigned_integers : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var x = -1;
             var y = 0x7fffffff;

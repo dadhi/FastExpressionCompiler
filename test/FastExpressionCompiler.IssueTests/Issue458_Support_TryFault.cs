@@ -11,16 +11,15 @@ namespace FastExpressionCompiler.IssueTests;
 
 // Note: Try Fault is not support by the .NET Framework, but it is supported by .NET Core+.
 
-public struct Issue458_Support_TryFault : ITest
+public struct Issue458_Support_TryFault : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case2();
-        Original_case1();
-        return 2;
+        Original_case2(t);
+        Original_case1(t);
     }
 
-    public void Original_case1()
+    public void Original_case1(TestContext t)
     {
         var expr = Lambda<Func<bool>>(
             TryFault(
@@ -44,7 +43,7 @@ public struct Issue458_Support_TryFault : ITest
         Asserts.IsTrue(fr);
     }
 
-    public void Original_case2()
+    public void Original_case2(TestContext t)
     {
         var x = Parameter(typeof(int), "x");
 

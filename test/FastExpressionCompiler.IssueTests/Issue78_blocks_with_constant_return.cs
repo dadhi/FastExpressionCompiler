@@ -13,21 +13,20 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue78_blocks_with_constant_return : ITest
+    public class Issue78_blocks_with_constant_return : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            BlockWithConstantReturnIsSupported();
-            MultipleConstantReturnsAreRemoved();
-            ConstantReturnIsSupported();
-            ConstantReturnIsSupported2();
-            Block1();
-            Block2();
-            return 6;
+            BlockWithConstantReturnIsSupported(t);
+            MultipleConstantReturnsAreRemoved(t);
+            ConstantReturnIsSupported(t);
+            ConstantReturnIsSupported2(t);
+            Block1(t);
+            Block2(t);
         }
 
 
-        public void BlockWithConstantReturnIsSupported()
+        public void BlockWithConstantReturnIsSupported(TestContext t)
         {
             var ret = Block(Label(Label(typeof(int)), Constant(7)));
             var lambda = Lambda<Func<int>>(ret);
@@ -37,7 +36,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void MultipleConstantReturnsAreRemoved()
+        public void MultipleConstantReturnsAreRemoved(TestContext t)
         {
             var ret = Block(Constant(7), Constant(7), Constant(7));
             var lambda = Lambda<Func<int>>(ret);
@@ -52,7 +51,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConstantReturnIsSupported()
+        public void ConstantReturnIsSupported(TestContext t)
         {
             var lambda = Lambda<Func<int>>(Label(Label(typeof(int)), Constant(7)));
             var fastCompiled = lambda.CompileFast<Func<int>>(true);
@@ -61,7 +60,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConstantReturnIsSupported2()
+        public void ConstantReturnIsSupported2(TestContext t)
         {
             var varr = Variable(typeof(int), "xxx");
             var assign = Assign(varr, Constant(7));
@@ -72,7 +71,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Block1()
+        public void Block1(TestContext t)
         {
             var ret = Block(Constant(7));
             var lambda = Lambda<Action>(ret);
@@ -82,7 +81,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Block2()
+        public void Block2(TestContext t)
         {
             var p = Parameter(typeof(object));
             var ret = Block(Convert(p, typeof(string)));

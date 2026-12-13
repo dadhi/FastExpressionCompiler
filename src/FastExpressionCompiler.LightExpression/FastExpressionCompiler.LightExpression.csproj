@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFrameworks Condition="'$(DevMode)' != 'true'">net472;netstandard2.1;net8.0;net10.0</TargetFrameworks>
-        <TargetFrameworks Condition="'$(DevMode)' == 'true'">net472;net10.0</TargetFrameworks>
+        <TargetFrameworks Condition="'$(DevMode)' != 'true'">net472;netstandard2.1;net8.0;net10.0;net11.0</TargetFrameworks>
+        <TargetFrameworks Condition="'$(DevMode)' == 'true'">net472;net11.0</TargetFrameworks>
 
         <VersionPrefix>6.0.0</VersionPrefix>
         <VersionSuffix></VersionSuffix>
@@ -48,10 +48,6 @@
         <Compile Include="..\FastExpressionCompiler\ImTools.cs"/>
         <Compile Include="..\FastExpressionCompiler\ILReader.cs"/>
         <Compile Include="..\FastExpressionCompiler\TestTools.cs"/>
-    </ItemGroup>
-    <!-- FlatExpression uses ref fields; net8+ only -->
-    <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
-        <Compile Remove="Flat*.cs" />
     </ItemGroup>
 
     <ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.1' ">

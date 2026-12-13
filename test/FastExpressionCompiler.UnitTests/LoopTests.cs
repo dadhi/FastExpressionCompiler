@@ -3,26 +3,28 @@
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #else
 using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
 #endif
 {
-    public class LoopTests : ITest
+    public struct LoopTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Loop_with_return();
-            Loop_with_break();
-            Loop_with_unused_break();
-            Loop_with_break_and_continue();
-            Loop_with_unused_continue();
-            Loop_with_unused_break_and_continue();
-            Loop_with_return_value();
-            return 7;
+            Loop_with_return(t);
+            Loop_with_break(t);
+            Loop_with_unused_break(t);
+            Loop_with_break_and_continue(t);
+            Loop_with_unused_continue(t);
+            Loop_with_unused_break_and_continue(t);
+            Loop_with_return_value(t);
         }
 
-        public void Loop_with_return()
+        public void Loop_with_return(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var returnLabel = Label();
@@ -46,7 +48,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_break()
+        public void Loop_with_break(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var breakLabel = Label();
@@ -67,7 +69,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_unused_break()
+        public void Loop_with_unused_break(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var incrementVariable = PreIncrementAssign(intVariable);
@@ -90,7 +92,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_break_and_continue()
+        public void Loop_with_break_and_continue(TestContext t)
         {
             var intVariable1 = Variable(typeof(int), "i");
             var incrementVariable1 = PreIncrementAssign(intVariable1);
@@ -121,7 +123,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_unused_continue()
+        public void Loop_with_unused_continue(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var incrementVariable = PreIncrementAssign(intVariable);
@@ -144,7 +146,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_unused_break_and_continue()
+        public void Loop_with_unused_break_and_continue(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var incrementVariable = PreIncrementAssign(intVariable);
@@ -168,7 +170,7 @@ namespace FastExpressionCompiler.UnitTests
             loopFunc.Invoke();
         }
 
-        public void Loop_with_return_value()
+        public void Loop_with_return_value(TestContext t)
         {
             var intVariable = Variable(typeof(int), "i");
             var assignVariable = Assign(intVariable, Constant(4));

@@ -11,34 +11,33 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue159_NumericConversions : ITest
+    public class Issue159_NumericConversions : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            FloatToDecimalNullableShouldWork();
-            UnsignedLongComparisonsWithConversionsShouldWork();
-            IntToNullableUlong();
-            UnsignedNullableLongComparison();
-            UnsignedNullableLongComparisonsWithConversionsShouldWork();
-            FloatComparisonsWithConversionsShouldWork();
-            FloatComparisonsWithConversionsShouldWork2();
-            ComparisonsWithConversionsShouldWork3();
-            ComparisonsWithConversionsShouldWork4();
-            FloatComparisonsWithConversionsShouldWork3();
-            FloatComparisonsWithConversionsShouldWork4();
-            ConvertNullableFloatToDecimal();
-            NullableFloatComparisonsWithConversionsShouldWork();
-            DoubleComparisonsWithConversionsShouldWork();
-            DoubleComparisonsWithConversionsShouldWork2();
-            NullableIntToDoubleCastsShouldWork();
-            NullableIntToDoubleCastsShouldWork_with_MemberInit();
-            NullableDecimalToDoubleCastsShouldWork();
-            DecimalToNullableDoubleCastsShouldWork();
-            return 19;
+            FloatToDecimalNullableShouldWork(t);
+            UnsignedLongComparisonsWithConversionsShouldWork(t);
+            IntToNullableUlong(t);
+            UnsignedNullableLongComparison(t);
+            UnsignedNullableLongComparisonsWithConversionsShouldWork(t);
+            FloatComparisonsWithConversionsShouldWork(t);
+            FloatComparisonsWithConversionsShouldWork2(t);
+            ComparisonsWithConversionsShouldWork3(t);
+            ComparisonsWithConversionsShouldWork4(t);
+            FloatComparisonsWithConversionsShouldWork3(t);
+            FloatComparisonsWithConversionsShouldWork4(t);
+            ConvertNullableFloatToDecimal(t);
+            NullableFloatComparisonsWithConversionsShouldWork(t);
+            DoubleComparisonsWithConversionsShouldWork(t);
+            DoubleComparisonsWithConversionsShouldWork2(t);
+            NullableIntToDoubleCastsShouldWork(t);
+            NullableIntToDoubleCastsShouldWork_with_MemberInit(t);
+            NullableDecimalToDoubleCastsShouldWork(t);
+            DecimalToNullableDoubleCastsShouldWork(t);
         }
 
 
-        public void UnsignedLongComparisonsWithConversionsShouldWork()
+        public void UnsignedLongComparisonsWithConversionsShouldWork(TestContext t)
         {
             var ulongParameter = Parameter(typeof(ValueHolder<ulong>), "ulongValue");
             var ulongValueProperty = Property(ulongParameter, "Value");
@@ -84,7 +83,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void IntToNullableUlong()
+        public void IntToNullableUlong(TestContext t)
         {
             var outputHolderExpr = Variable(typeof(ValueHolder<ulong?>), "nullableUlongValue");
             var outputValPropExpr = Property(outputHolderExpr, "Value");
@@ -105,7 +104,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void UnsignedNullableLongComparison()
+        public void UnsignedNullableLongComparison(TestContext t)
         {
             var ulongParameter = Parameter(typeof(ValueHolder<ulong?>), "nullableUlongValue");
             var ulongValueProperty = Property(ulongParameter, "Value");
@@ -148,7 +147,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void UnsignedNullableLongComparisonsWithConversionsShouldWork()
+        public void UnsignedNullableLongComparisonsWithConversionsShouldWork(TestContext t)
         {
             var ulongParameter = Parameter(typeof(ValueHolder<ulong?>), "nullableUlongValue");
             var ulongValueProperty = Property(ulongParameter, "Value");
@@ -181,7 +180,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FloatComparisonsWithConversionsShouldWork()
+        public void FloatComparisonsWithConversionsShouldWork(TestContext t)
         {
             var floatParameter = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValueProperty = Property(floatParameter, "Value");
@@ -226,7 +225,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FloatComparisonsWithConversionsShouldWork2()
+        public void FloatComparisonsWithConversionsShouldWork2(TestContext t)
         {
             var floatParameter = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValueProperty = Property(floatParameter, "Value");
@@ -271,7 +270,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FloatToDecimalNullableShouldWork()
+        public void FloatToDecimalNullableShouldWork(TestContext t)
         {
             var floatParamExpr = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValuePropExpr = Property(floatParamExpr, "Value");
@@ -294,16 +293,17 @@ namespace FastExpressionCompiler.IssueTests
             compiled.PrintIL();
 
             var source = new ValueHolder<float> { Value = 3.14f };
-            Asserts.AreEqual(3.14m, compiled(source).Value);
+            var expected = (decimal)source.Value;
+            Asserts.AreEqual(expected, compiled(source).Value);
 
             var fastCompiled = expr.CompileFast(true);
             fastCompiled.PrintIL();
             var result = fastCompiled(source);
-            Asserts.AreEqual(3.14m, result.Value);
+            Asserts.AreEqual(expected, result.Value);
         }
 
 
-        public void ComparisonsWithConversionsShouldWork3()
+        public void ComparisonsWithConversionsShouldWork3(TestContext t)
         {
             var floatParamExpr = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValuePropExpr = Property(floatParamExpr, "Value");
@@ -331,7 +331,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ComparisonsWithConversionsShouldWork4()
+        public void ComparisonsWithConversionsShouldWork4(TestContext t)
         {
             var floatParamExpr = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValuePropExpr = Property(floatParamExpr, "Value");
@@ -373,7 +373,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FloatComparisonsWithConversionsShouldWork3()
+        public void FloatComparisonsWithConversionsShouldWork3(TestContext t)
         {
             var floatParamExpr = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValuePropExpr = Property(floatParamExpr, "Value");
@@ -407,7 +407,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void FloatComparisonsWithConversionsShouldWork4()
+        public void FloatComparisonsWithConversionsShouldWork4(TestContext t)
         {
             var floatParameter = Parameter(typeof(ValueHolder<float>), "floatValue");
             var floatValueProperty = Property(floatParameter, "Value");
@@ -452,7 +452,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConvertNullableFloatToDecimal()
+        public void ConvertNullableFloatToDecimal(TestContext t)
         {
             var p = Parameter(typeof(float?), "f");
             var e = Lambda<Func<float?, decimal?>>(Convert(p, typeof(decimal?)), p);
@@ -471,7 +471,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableFloatComparisonsWithConversionsShouldWork()
+        public void NullableFloatComparisonsWithConversionsShouldWork(TestContext t)
         {
             var floatParameter = Parameter(typeof(ValueHolder<float?>), "nullableFloatValue");
             var floatValueProperty = Property(floatParameter, "Value");
@@ -513,11 +513,11 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsNotNull(floatValueOrDefaultFunc);
 
             var result = floatValueOrDefaultFunc.Invoke(source);
-            Asserts.AreEqual(73.62m, result.Value);
+            Asserts.AreEqual((decimal)source.Value.Value, result.Value);
         }
 
 
-        public void DoubleComparisonsWithConversionsShouldWork()
+        public void DoubleComparisonsWithConversionsShouldWork(TestContext t)
         {
             var doubleParameter = Parameter(typeof(ValueHolder<double>), "doubleValue");
             var doubleValueProperty = Property(doubleParameter, "Value");
@@ -562,7 +562,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void DoubleComparisonsWithConversionsShouldWork2()
+        public void DoubleComparisonsWithConversionsShouldWork2(TestContext t)
         {
             var doubleParameter = Parameter(typeof(ValueHolder<double>), "doubleValue");
             var doubleValueProperty = Property(doubleParameter, "Value");
@@ -615,7 +615,7 @@ namespace FastExpressionCompiler.IssueTests
         //}
 
 
-        public void NullableIntToDoubleCastsShouldWork()
+        public void NullableIntToDoubleCastsShouldWork(TestContext t)
         {
             var nullableIntHolderParam = Parameter(typeof(ValueHolder<int?>), "nullableIntHolder");
             var doubleHolderVar = Variable(typeof(ValueHolder<double>), "doubleHolder");
@@ -652,7 +652,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableIntToDoubleCastsShouldWork_with_MemberInit()
+        public void NullableIntToDoubleCastsShouldWork_with_MemberInit(TestContext t)
         {
             var nullableIntHolderParam = Parameter(typeof(ValueHolder<int?>), "nullableIntHolder");
 
@@ -682,7 +682,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableDecimalToDoubleCastsShouldWork()
+        public void NullableDecimalToDoubleCastsShouldWork(TestContext t)
         {
             var decimalParameter = Parameter(typeof(ValueHolder<decimal?>), "nullableDecimalValue");
             var decimalValueProperty = Property(decimalParameter, "Value");
@@ -722,7 +722,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void DecimalToNullableDoubleCastsShouldWork()
+        public void DecimalToNullableDoubleCastsShouldWork(TestContext t)
         {
             var decimalParameter = Parameter(typeof(ValueHolder<decimal>), "decimalValue");
             var decimalValueProperty = Property(decimalParameter, "Value");

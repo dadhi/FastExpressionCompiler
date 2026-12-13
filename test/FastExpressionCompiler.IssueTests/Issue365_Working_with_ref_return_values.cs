@@ -5,16 +5,15 @@ using System.Reflection.Emit;
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.IssueTests;
 
-public class Issue365_Working_with_ref_return_values : ITest
+public class Issue365_Working_with_ref_return_values : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test_access_ref_returning_method_then_property();
-        Test_access_ref_returning_method_assigned_var_then_property();
-        return 2;
+        Test_access_ref_returning_method_then_property(t);
+        Test_access_ref_returning_method_assigned_var_then_property(t);
     }
 
-    public void Test_access_ref_returning_method_assigned_var_then_property()
+    public void Test_access_ref_returning_method_assigned_var_then_property(TestContext t)
     {
         var getParamValueByRefMethod = typeof(ParamProcessor).GetMethod(nameof(ParamProcessor.GetParamValueByRef));
         var valueProperty = typeof(ParamValue).GetProperty(nameof(ParamValue.Value));
@@ -61,7 +60,7 @@ public class Issue365_Working_with_ref_return_values : ITest
     }
 
 
-    public void Test_access_ref_returning_method_then_property()
+    public void Test_access_ref_returning_method_then_property(TestContext t)
     {
         var getParamValueByRefMethod = typeof(ParamProcessor).GetMethod(nameof(ParamProcessor.GetParamValueByRef));
         var valueProperty = typeof(ParamValue).GetProperty(nameof(ParamValue.Value));

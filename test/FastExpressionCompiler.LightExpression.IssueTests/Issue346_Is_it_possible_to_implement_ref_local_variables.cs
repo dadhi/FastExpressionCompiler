@@ -7,30 +7,29 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
 {
 
 
-    public class Issue346_Is_it_possible_to_implement_ref_local_variables : ITest
+    public class Issue346_Is_it_possible_to_implement_ref_local_variables : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Check_assignment_to_by_ref_float_parameter_PostIncrement_Returning();
+            Check_assignment_to_by_ref_float_parameter_PostIncrement_Returning(t);
 
-            Check_assignment_to_by_ref_int_parameter_PostIncrement_Returning();
-            Check_assignment_to_by_ref_int_parameter_PostIncrement_Void();
-            Get_array_element_ref_and_member_change_and_Pre_increment_it();
-            Get_array_element_ref_and_member_change_and_Post_increment_it();
+            Check_assignment_to_by_ref_int_parameter_PostIncrement_Returning(t);
+            Check_assignment_to_by_ref_int_parameter_PostIncrement_Void(t);
+            Get_array_element_ref_and_member_change_and_Pre_increment_it(t);
+            Get_array_element_ref_and_member_change_and_Post_increment_it(t);
 
-            Real_world_test_ref_array_element();
-            Get_array_element_ref_and_member_change_and_increment_it_then_method_call_on_ref_value_elem();
-            Get_array_element_ref_and_member_change_and_increment_it();
-            Get_array_element_ref_and_increment_it();
-            Check_assignment_to_by_ref_int_parameter_PlusOne();
+            Real_world_test_ref_array_element(t);
+            Get_array_element_ref_and_member_change_and_increment_it_then_method_call_on_ref_value_elem(t);
+            Get_array_element_ref_and_member_change_and_increment_it(t);
+            Get_array_element_ref_and_increment_it(t);
+            Check_assignment_to_by_ref_int_parameter_PlusOne(t);
 
-            return 10;
         }
 
         delegate void IncRefInt(ref int x);
 
 
-        public void Check_assignment_to_by_ref_int_parameter_PlusOne()
+        public void Check_assignment_to_by_ref_int_parameter_PlusOne(TestContext t)
         {
             var p = Parameter(typeof(int).MakeByRefType(), "x");
             var e = Lambda<IncRefInt>(
@@ -68,7 +67,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Check_assignment_to_by_ref_int_parameter_PostIncrement_Void()
+        public void Check_assignment_to_by_ref_int_parameter_PostIncrement_Void(TestContext t)
         {
             var p = Parameter(typeof(int).MakeByRefType(), "x");
             var e = Lambda<IncRefInt>(
@@ -111,7 +110,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         delegate int IncRefintReturning(ref int x);
 
 
-        public void Check_assignment_to_by_ref_float_parameter_PostIncrement_Returning()
+        public void Check_assignment_to_by_ref_float_parameter_PostIncrement_Returning(TestContext t)
         {
             var p = Parameter(typeof(float).MakeByRefType(), "x");
             var e = Lambda<IncRefFloatReturning>(
@@ -169,7 +168,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Check_assignment_to_by_ref_int_parameter_PostIncrement_Returning()
+        public void Check_assignment_to_by_ref_int_parameter_PostIncrement_Returning(TestContext t)
         {
             var p = Parameter(typeof(int).MakeByRefType(), "x");
             var e = Lambda<IncRefintReturning>(
@@ -214,7 +213,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Get_array_element_ref_and_increment_it()
+        public void Get_array_element_ref_and_increment_it(TestContext t)
         {
             var a = Parameter(typeof(int[]), "a");
             var n = Variable(typeof(int).MakeByRefType(), "n");
@@ -260,7 +259,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Get_array_element_ref_and_member_change_and_increment_it()
+        public void Get_array_element_ref_and_member_change_and_increment_it(TestContext t)
         {
             var a = Variable(typeof(Vector3[]), "a");
             var i = Variable(typeof(int), "i");
@@ -320,7 +319,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Get_array_element_ref_and_member_change_and_Post_increment_it()
+        public void Get_array_element_ref_and_member_change_and_Post_increment_it(TestContext t)
         {
             var aPar = Parameter(typeof(Vector3[]), "aPar");
             var aVar = Variable(typeof(Vector3[]), "aVar");
@@ -383,7 +382,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Get_array_element_ref_and_member_change_and_Pre_increment_it()
+        public void Get_array_element_ref_and_member_change_and_Pre_increment_it(TestContext t)
         {
             var aPar = Parameter(typeof(Vector3[]), "aPar");
             var aVar = Variable(typeof(Vector3[]), "aVar");
@@ -446,7 +445,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Get_array_element_ref_and_member_change_and_increment_it_then_method_call_on_ref_value_elem()
+        public void Get_array_element_ref_and_member_change_and_increment_it_then_method_call_on_ref_value_elem(TestContext t)
         {
             var a = Variable(typeof(Vector3[]), "a");
             var i = Variable(typeof(int), "i");
@@ -511,7 +510,7 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
         }
 
 
-        public void Real_world_test_ref_array_element()
+        public void Real_world_test_ref_array_element(TestContext t)
         {
             // Vector3[] array = new Vector3[100]; // struct btw
             // for(int i = 0; i < array.Length; i++) {

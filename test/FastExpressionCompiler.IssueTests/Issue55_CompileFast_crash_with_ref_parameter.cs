@@ -16,47 +16,46 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
     // considers in/out/ref in C# represented by ByRef in expressions (i.e. single representation for 3 C# keywords)
-    public class Issue55_CompileFast_crash_with_ref_parameter : ITest
+    public class Issue55_CompileFast_crash_with_ref_parameter : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            RefMethodCallingRefMethodWithLocal_OfStruct();
-            RefMethodCallingRefMethodWithLocal_OfString();
+            RefMethodCallingRefMethodWithLocal_OfStruct(t);
+            RefMethodCallingRefMethodWithLocal_OfString(t);
 
-            BlockWithNonRefStatementLast();
-            RefDoNothingShouldNoCrash();
-            RefDoNothingShouldNoCrashCustomStruct();
-            RefFromConstant();
-            RefMethodCallingRefMethod();
-            RefMethodCallingRefMethodCustomStruct();
-            RefMethodCallingRefMethodWithLocal_OfInt();
-            OutRefMethodCallingRefMethodWithLocal();
-            RefMethodCallingRefMethodWithLocalReturnLocalCalled();
-            VariableVariableRefVariableRefParameterReturn();
-            Ref1Ref2Ref3();
-            SetMinusOneAndOneForDoubleRefParameterInCall();
-            AsValueAndAsRef();
-            GenericRefFromConstant();
-            GenericRefFromConstantReturn();
-            RefReturnToVoid();
-            RefRefVoid();
-            RefRefReturnToVoid();
-            RefSetSetForFields();
-            RefDoNothingReturnConstant();
-            RefFromLargeConstant();
-            RefSetFromParameter();
-            NonGenericSetterFieldShould_not_crash();
-            GenericRefStructFieldShould_not_crash();
-            RefAssign();
-            RefAssignCustomStruct();
-            CoalesceIntoByRef();
-            ConstantOutInCondition();
-            ConstantOut();
+            BlockWithNonRefStatementLast(t);
+            RefDoNothingShouldNoCrash(t);
+            RefDoNothingShouldNoCrashCustomStruct(t);
+            RefFromConstant(t);
+            RefMethodCallingRefMethod(t);
+            RefMethodCallingRefMethodCustomStruct(t);
+            RefMethodCallingRefMethodWithLocal_OfInt(t);
+            OutRefMethodCallingRefMethodWithLocal(t);
+            RefMethodCallingRefMethodWithLocalReturnLocalCalled(t);
+            VariableVariableRefVariableRefParameterReturn(t);
+            Ref1Ref2Ref3(t);
+            SetMinusOneAndOneForDoubleRefParameterInCall(t);
+            AsValueAndAsRef(t);
+            GenericRefFromConstant(t);
+            GenericRefFromConstantReturn(t);
+            RefReturnToVoid(t);
+            RefRefVoid(t);
+            RefRefReturnToVoid(t);
+            RefSetSetForFields(t);
+            RefDoNothingReturnConstant(t);
+            RefFromLargeConstant(t);
+            RefSetFromParameter(t);
+            NonGenericSetterFieldShould_not_crash(t);
+            GenericRefStructFieldShould_not_crash(t);
+            RefAssign(t);
+            RefAssignCustomStruct(t);
+            CoalesceIntoByRef(t);
+            ConstantOutInCondition(t);
+            ConstantOut(t);
 
-            IntPtrZeroReturn();
-            NewIntPtr13Return();
+            IntPtrZeroReturn(t);
+            NewIntPtr13Return(t);
 
-            return 33;
         }
 
         delegate TResult FuncRef<T, out TResult>(ref T a1);
@@ -69,7 +68,7 @@ namespace FastExpressionCompiler.IssueTests
 
         struct StructWithIntField { public int IntField; }
 
-        public void RefDoNothingShouldNoCrash()
+        public void RefDoNothingShouldNoCrash(TestContext t)
         {
             void DoNothing(ref int ignore) { }
             var lambda = Lambda<ActionRef<int>>(Empty(), Parameter(typeof(int).MakeByRefType()));
@@ -87,7 +86,7 @@ namespace FastExpressionCompiler.IssueTests
             LocalAssert(direct);
         }
 
-        public void RefDoNothingShouldNoCrashCustomStruct()
+        public void RefDoNothingShouldNoCrashCustomStruct(TestContext t)
         {
             void DoNothing(ref BigInteger ignore) { }
             var lambda = Lambda<ActionRef<BigInteger>>(Empty(), Parameter(typeof(BigInteger).MakeByRefType()));
@@ -106,7 +105,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefFromConstant()
+        public void RefFromConstant(TestContext t)
         {
             void SetSmallConstant(ref int localByRef)
             {
@@ -129,7 +128,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetMinus1(ref int localByRef) { localByRef = -1; }
 
 
-        public void RefMethodCallingRefMethod()
+        public void RefMethodCallingRefMethod(TestContext t)
         {
             void CallOtherRef(ref int localByRef) => SetMinus1(ref localByRef);
             var objRef = Parameter(typeof(int).MakeByRefType());
@@ -154,7 +153,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetMinusBigInteger1(ref BigInteger localByRef) { localByRef = new BigInteger(-1); }
 
 
-        public void RefMethodCallingRefMethodCustomStruct()
+        public void RefMethodCallingRefMethodCustomStruct(TestContext t)
         {
             void CallOtherRef(ref BigInteger localByRef) => SetMinusBigInteger1(ref localByRef);
             var objRef = Parameter(typeof(BigInteger).MakeByRefType());
@@ -177,7 +176,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefMethodCallingRefMethodWithLocal_OfInt()
+        public void RefMethodCallingRefMethodWithLocal_OfInt(TestContext t)
         {
             void SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -206,7 +205,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetMinus1_OfString(ref string localByRef) { localByRef = "-1"; }
 
 
-        public void RefMethodCallingRefMethodWithLocal_OfString()
+        public void RefMethodCallingRefMethodWithLocal_OfString(TestContext t)
         {
             static void SetIntoLocalVariableAndCallOtherRef(ref string localByRef)
             {
@@ -263,7 +262,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetMinus1_OfStruct(ref RecVal localByRef) { localByRef = new RecVal("-1"); }
 
 
-        public void RefMethodCallingRefMethodWithLocal_OfStruct()
+        public void RefMethodCallingRefMethodWithLocal_OfStruct(TestContext t)
         {
             void SetIntoLocalVariableAndCallOtherRef(ref RecVal localByRef)
             {
@@ -306,7 +305,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void OutSetMinus1(out int localByRef) { localByRef = -1; }
 
 
-        public void OutRefMethodCallingRefMethodWithLocal()
+        public void OutRefMethodCallingRefMethodWithLocal(TestContext t)
         {
             void SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -333,7 +332,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void Set1AndMinus1(ref int ref1, ref int ref2) { ref2 = -1; ref1 = 1; }
 
 
-        public void RefMethodCallingRefMethodWithLocalReturnLocalCalled()
+        public void RefMethodCallingRefMethodWithLocalReturnLocalCalled(TestContext t)
         {
             int SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -372,7 +371,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetVariableOneAndMinusForParameter(ref int ref1, ref int ref2) { ref2 = -1; ref1 = 1; }
 
 
-        public void VariableVariableRefVariableRefParameterReturn()
+        public void VariableVariableRefVariableRefParameterReturn(TestContext t)
         {
             int SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -413,7 +412,7 @@ namespace FastExpressionCompiler.IssueTests
 
 
 
-        public void Ref1Ref2Ref3()
+        public void Ref1Ref2Ref3(TestContext t)
         {
             void SetIntoLocalVariableAndCallOtherRef(ref long ref1, ref byte ref2, ref short ref3)
             {
@@ -450,7 +449,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void SetMinusOneAndOneForDoubleRefParameterInCallCall(ref int ref1, ref int ref2) { ref2 = -1; ref1 = 1; }
 
 
-        public void SetMinusOneAndOneForDoubleRefParameterInCall()
+        public void SetMinusOneAndOneForDoubleRefParameterInCall(TestContext t)
         {
             int SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -491,7 +490,7 @@ namespace FastExpressionCompiler.IssueTests
         private static void AsValueAndSetMinusOneAsRefCall(int ref1, ref int ref2) { ref2 = -1; }
 
 
-        public void AsValueAndAsRef()
+        public void AsValueAndAsRef(TestContext t)
         {
             void SetIntoLocalVariableAndCallOtherRef(ref int localByRef)
             {
@@ -518,7 +517,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void GenericRefFromConstant()
+        public void GenericRefFromConstant(TestContext t)
         {
             void SetSmallConstant(ref byte localByRef)
             {
@@ -540,7 +539,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void GenericRefFromConstantReturn()
+        public void GenericRefFromConstantReturn(TestContext t)
         {
             ushort SetSmallConstant(ref uint localByRef)
             {
@@ -562,7 +561,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void BlockWithNonRefStatementLast()
+        public void BlockWithNonRefStatementLast(TestContext t)
         {
             void SetSmallConstant(ref uint localByRef)
             {
@@ -587,7 +586,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefReturnToVoid()
+        public void RefReturnToVoid(TestContext t)
         {
             ushort SetSmallConstant(ref uint localByRef)
             {
@@ -609,7 +608,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefRefVoid()
+        public void RefRefVoid(TestContext t)
         {
             void SetSmallConstant(ref int a1, ref float a2)
             {
@@ -631,7 +630,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(0, exampleC);
         }
 
-        public void RefRefReturnToVoid()
+        public void RefRefReturnToVoid(TestContext t)
         {
             string SetSmallConstant(ref int a1, ref float a2)
             {
@@ -655,7 +654,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void IntPtrZeroReturn()
+        public void IntPtrZeroReturn(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<IntPtr>> sLambda = () => IntPtr.Zero;
             var lambda = sLambda.FromSysExpression();
@@ -664,7 +663,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NewIntPtr13Return()
+        public void NewIntPtr13Return(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<IntPtr>> sLambda = () => new IntPtr(13);
             var lambda = sLambda.FromSysExpression();
@@ -674,7 +673,7 @@ namespace FastExpressionCompiler.IssueTests
 
 
 
-        public void RefSetSetForFields()
+        public void RefSetSetForFields(TestContext t)
         {
             UIntPtr Set2RefsWithPtrAndNewObject(ref IntPtr a1, ref object a2)
             {
@@ -707,7 +706,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefDoNothingReturnConstant()
+        public void RefDoNothingReturnConstant(TestContext t)
         {
             int DoNothing(ref int localByRef) => default(int);
             var objRef = Parameter(typeof(int).MakeByRefType());
@@ -725,7 +724,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefFromLargeConstant()
+        public void RefFromLargeConstant(TestContext t)
         {
             void SetSmallConstant(ref int localByRef)
             {
@@ -747,7 +746,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void RefSetFromParameter()
+        public void RefSetFromParameter(TestContext t)
         {
             var objRef = Parameter(typeof(int).MakeByRefType());
             var objVal = Parameter(typeof(int));
@@ -761,7 +760,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NonGenericSetterFieldShould_not_crash()
+        public void NonGenericSetterFieldShould_not_crash(TestContext t)
         {
             var objRef = Parameter(typeof(StructWithIntField).MakeByRefType());
             var objVal = Parameter(typeof(int));
@@ -788,7 +787,7 @@ namespace FastExpressionCompiler.IssueTests
 
 
 
-        public void GenericRefStructFieldShould_not_crash()
+        public void GenericRefStructFieldShould_not_crash(TestContext t)
         {
             var objRef = Parameter(typeof(StructWithIntField).MakeByRefType());
             var objVal = Parameter(typeof(int));
@@ -812,7 +811,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual(7, x1.IntField);
         }
 
-        public void RefAssign()
+        public void RefAssign(TestContext t)
         {
             void AddSet(ref double byRef)
             {
@@ -849,7 +848,7 @@ namespace FastExpressionCompiler.IssueTests
             LocalAssert(direct);
         }
 
-        public void RefAssignCustomStruct()
+        public void RefAssignCustomStruct(TestContext t)
         {
             void AddSet(ref BigInteger byRef)
             {
@@ -875,7 +874,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void CoalesceIntoByRef()
+        public void CoalesceIntoByRef(TestContext t)
         {
             void DynamicDeserializer(ref object value) =>
                 value = value ?? new object();
@@ -907,7 +906,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConstantOutInCondition()
+        public void ConstantOutInCondition(TestContext t)
         {
             int TryParseCondition()
             {
@@ -944,7 +943,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ConstantOut()
+        public void ConstantOut(TestContext t)
         {
             int TryParseReturn()
             {

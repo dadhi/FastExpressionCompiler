@@ -13,12 +13,11 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue420_Nullable_DateTime_comparison_differs_from_Expression_Compile : ITest
+public class Issue420_Nullable_DateTime_comparison_differs_from_Expression_Compile : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        return 1;
+        Original_case(t);
     }
 
     public class HasDateTime
@@ -28,9 +27,9 @@ public class Issue420_Nullable_DateTime_comparison_differs_from_Expression_Compi
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
-        var time = DateTime.UtcNow;
+        var time = new DateTime(2024, 5, 1, 12, 0, 0, DateTimeKind.Utc);
 
         var p = new ParameterExpression[1]; // the parameter expressions
         var e = new Expression[3]; // the unique expressions

@@ -12,13 +12,12 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue449_MemberInit_produces_InvalidProgram : ITest
+public class Issue449_MemberInit_produces_InvalidProgram : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        Struct_without_ctor_case();
-        return 2;
+        Original_case(t);
+        Struct_without_ctor_case(t);
     }
 
     public struct SampleType
@@ -34,7 +33,7 @@ public class Issue449_MemberInit_produces_InvalidProgram : ITest
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var ctor = typeof(SampleType).GetConstructors()[0];
         var valueProp = typeof(SampleType).GetProperty(nameof(SampleType.Value));
@@ -60,7 +59,7 @@ public class Issue449_MemberInit_produces_InvalidProgram : ITest
     }
 
 
-    public void Struct_without_ctor_case()
+    public void Struct_without_ctor_case(TestContext t)
     {
         var valueProp = typeof(SampleType_NoCtor).GetProperty(nameof(SampleType_NoCtor.Value));
 

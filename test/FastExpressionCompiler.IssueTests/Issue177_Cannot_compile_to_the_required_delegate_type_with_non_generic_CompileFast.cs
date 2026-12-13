@@ -9,16 +9,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue177_Cannot_compile_to_the_required_delegate_type_with_non_generic_CompileFast : ITest
+    public class Issue177_Cannot_compile_to_the_required_delegate_type_with_non_generic_CompileFast : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            return 1;
+            Test(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             var delegateType = typeof(MyDelegate<>).MakeGenericType(typeof(string));
             var xExpr = Parameter(typeof(string), "x");

@@ -12,16 +12,15 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue374_CompileFast_does_not_work_with_HasFlag : ITest
+public class Issue374_CompileFast_does_not_work_with_HasFlag : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test1();
-        return 1;
+        Test1(t);
     }
 
 
-    public void Test1()
+    public void Test1(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<Bar, bool>> se = x => x.Foo.HasFlag(Foo.Green);
         var e = se.FromSysExpression();

@@ -16,12 +16,11 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-  public class Issue408_Dictionary_mapping_failing_when_the_InvocationExpression_inlining_is_involved : ITest
+  public class Issue408_Dictionary_mapping_failing_when_the_InvocationExpression_inlining_is_involved : ITestX
   {
-    public int Run()
+    public void Run(TestRun t)
     {
-      AutoMapper_UnitTests_When_mapping_to_a_generic_dictionary_with_mapped_value_pairs();
-      return 1;
+      AutoMapper_UnitTests_When_mapping_to_a_generic_dictionary_with_mapped_value_pairs(t);
     }
 
     #region AutoMapper stuff
@@ -57,7 +56,7 @@ namespace FastExpressionCompiler.IssueTests
     #endregion
 
 
-    public void AutoMapper_UnitTests_When_mapping_to_a_generic_dictionary_with_mapped_value_pairs()
+    public void AutoMapper_UnitTests_When_mapping_to_a_generic_dictionary_with_mapped_value_pairs(TestContext t)
     {
       var propertyMap = new PropertyMap();
 

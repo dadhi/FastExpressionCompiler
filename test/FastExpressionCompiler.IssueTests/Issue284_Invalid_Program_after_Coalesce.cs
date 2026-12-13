@@ -12,18 +12,17 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue284_Invalid_Program_after_Coalesce : ITest
+    public class Issue284_Invalid_Program_after_Coalesce : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            New_test();
-            Invalid_expression_with_Coalesce_when_invoked_should_throw_NullRef_the_same_as_system_compiled();
-            Invalid_Program_after_Coalesce();
-            Coalesce_in_Assign_in_Block();
-            return 4;
+            New_test(t);
+            Invalid_expression_with_Coalesce_when_invoked_should_throw_NullRef_the_same_as_system_compiled(t);
+            Invalid_Program_after_Coalesce(t);
+            Coalesce_in_Assign_in_Block(t);
         }
 
-        public void Invalid_expression_with_Coalesce_when_invoked_should_throw_NullRef_the_same_as_system_compiled()
+        public void Invalid_expression_with_Coalesce_when_invoked_should_throw_NullRef_the_same_as_system_compiled(TestContext t)
         {
             var input = Parameter(typeof(Variable));
             var text = Parameter(typeof(string));
@@ -58,7 +57,7 @@ namespace FastExpressionCompiler.IssueTests
                 fx(null, "a"));
         }
 
-        public void Invalid_Program_after_Coalesce()
+        public void Invalid_Program_after_Coalesce(TestContext tr)
         {
             var input = Parameter(typeof(Variable));
             var text = Parameter(typeof(string));
@@ -85,7 +84,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("a", v.Name);
         }
 
-        public void Coalesce_in_Assign_in_Block()
+        public void Coalesce_in_Assign_in_Block(TestContext t)
         {
             var input = Parameter(typeof(Variable));
             var text = Parameter(typeof(string));
@@ -110,7 +109,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("default", v.Name);
         }
 
-        public void New_test()
+        public void New_test(TestContext t)
         {
             var input = Parameter(typeof(Variable));
             var text = Parameter(typeof(string));

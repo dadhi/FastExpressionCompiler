@@ -9,18 +9,17 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue308_Wrong_delegate_type_returned_with_closure : ITest
+    public class Issue308_Wrong_delegate_type_returned_with_closure : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
         delegate string Command();
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var p = Parameter(typeof(string), "vm");
             var expr = Lambda<Func<string, Command>>(Lambda<Command>(p), p);

@@ -17,38 +17,37 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue274_Failing_Expressions_in_Linq2DB : ITest
+public class Issue274_Failing_Expressions_in_Linq2DB : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        The_expression_with_anonymous_class_should_output_without_special_symbols();
+        The_expression_with_anonymous_class_should_output_without_special_symbols(t);
 
-        Test_case_2_Full_ExecutionEngineException();
+        Test_case_2_Full_ExecutionEngineException(t);
 
-        Test_287_Case1_ConvertTests_NullableParameterInOperatorConvert_VerificationException();
-        Test_287_Case2_SimpleDelegate_as_nested_lambda_in_TesCollection_test();
+        Test_287_Case1_ConvertTests_NullableParameterInOperatorConvert_VerificationException(t);
+        Test_287_Case2_SimpleDelegate_as_nested_lambda_in_TesCollection_test(t);
 
-        Test_283_Case6_MappingSchemaTests_CultureInfo_VerificationException();
-        Test_283_Case5_ConvertTests_NullableIntToNullableEnum_NullReferenceException();
-        Test_283_Case4_SecurityVerificationException();
-        Test_283_Case3_SecurityVerificationException();
-        Test_283_Case2_NullRefException();
-        Test_283_Case2_Minimal_NullRefException();
+        Test_283_Case6_MappingSchemaTests_CultureInfo_VerificationException(t);
+        Test_283_Case5_ConvertTests_NullableIntToNullableEnum_NullReferenceException(t);
+        Test_283_Case4_SecurityVerificationException(t);
+        Test_283_Case3_SecurityVerificationException(t);
+        Test_283_Case2_NullRefException(t);
+        Test_283_Case2_Minimal_NullRefException(t);
 
-        Test_case_4_simplified_InvalidCastException();
+        Test_case_4_simplified_InvalidCastException(t);
 
-        Test_case_4_Full_InvalidCastException();
-        Test_case_3_Full_NullReferenceException();
-        Test_case_1_Minimal_compare_nullable_with_null_conditional();
-        Test_case_1_Minimal_compare_nullable_returned_by_the_method_with_null_conditional();
-        Test_case_1_Minimal_compare_nullable_with_null_conditional_and_nested_conditional();
-        Test_case_1_Full_AccessViolationException();
+        Test_case_4_Full_InvalidCastException(t);
+        Test_case_3_Full_NullReferenceException(t);
+        Test_case_1_Minimal_compare_nullable_with_null_conditional(t);
+        Test_case_1_Minimal_compare_nullable_returned_by_the_method_with_null_conditional(t);
+        Test_case_1_Minimal_compare_nullable_with_null_conditional_and_nested_conditional(t);
+        Test_case_1_Full_AccessViolationException(t);
 
-        return 17;
     }
 
 
-    public void The_expression_with_anonymous_class_should_output_without_special_symbols()
+    public void The_expression_with_anonymous_class_should_output_without_special_symbols(TestContext t)
     {
         int? fortyTwo = 42;
         var e = Lambda<Func<int?>>(
@@ -63,7 +62,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
 #endif
     }
 
-    public void Test_case_1_Minimal_compare_nullable_with_null_conditional()
+    public void Test_case_1_Minimal_compare_nullable_with_null_conditional(TestContext t)
     {
         var p = Parameter(typeof(int?), "i");
         var e = Lambda<Func<int?, int?>>(
@@ -79,7 +78,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_case_1_Minimal_compare_nullable_returned_by_the_method_with_null_conditional()
+    public void Test_case_1_Minimal_compare_nullable_returned_by_the_method_with_null_conditional(TestContext t)
     {
         var p = Parameter(typeof(int?), "i");
         var e = Lambda<Func<int?, int?>>(
@@ -99,7 +98,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_case_1_Minimal_compare_nullable_with_null_conditional_and_nested_conditional()
+    public void Test_case_1_Minimal_compare_nullable_with_null_conditional_and_nested_conditional(TestContext t)
     {
         var i = Parameter(typeof(int?), "i");
         var e = Lambda<Func<int?, int?>>(
@@ -124,7 +123,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     public static int? CheckNullable(int? i) => 5;
 
 
-    public void Test_case_1_Full_AccessViolationException()
+    public void Test_case_1_Full_AccessViolationException(TestContext t)
     {
         var p = new ParameterExpression[10]; // the parameter expressions i
         var e = new Expression[30]; // the unique expressions 
@@ -230,7 +229,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_case_2_Full_ExecutionEngineException()
+    public void Test_case_2_Full_ExecutionEngineException(TestContext t)
     {
         var p = new ParameterExpression[1]; // the parameter expressions 
         var e = new Expression[13]; // the unique expressions 
@@ -290,7 +289,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_case_3_Full_NullReferenceException()
+    public void Test_case_3_Full_NullReferenceException(TestContext t)
     {
         var p = new ParameterExpression[9]; // the parameter expressions 
         var e = new Expression[23]; // the unique expressions 
@@ -452,7 +451,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_case_4_simplified_InvalidCastException()
+    public void Test_case_4_simplified_InvalidCastException(TestContext t)
     {
         var hs = Constant(new Delegate[] { (Action<string>)null });
         var expr = Lambda<Func<SimpleDelegate>>(
@@ -475,7 +474,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     public static void SimpleStringHandler(string s) { }
 
 
-    public void Test_case_4_Full_InvalidCastException()
+    public void Test_case_4_Full_InvalidCastException(TestContext t)
     {
         var p = new ParameterExpression[2]; // the parameter expressions 
         var e = new Expression[6]; // the unique expressions 
@@ -544,7 +543,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_287_Case2_SimpleDelegate_as_nested_lambda_in_TesCollection_test()
+    public void Test_287_Case2_SimpleDelegate_as_nested_lambda_in_TesCollection_test(TestContext t)
     {
         string gotS = null;
         SimpleDelegate sd = s => gotS = s;
@@ -585,7 +584,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_287_Case1_ConvertTests_NullableParameterInOperatorConvert_VerificationException()
+    public void Test_287_Case1_ConvertTests_NullableParameterInOperatorConvert_VerificationException(TestContext t)
     {
         var p = new ParameterExpression[1]; // the parameter expressions 
         var e = new Expression[2]; // the unique expressions 
@@ -619,7 +618,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_283_Case6_MappingSchemaTests_CultureInfo_VerificationException()
+    public void Test_283_Case6_MappingSchemaTests_CultureInfo_VerificationException(TestContext t)
     {
         var ci = (CultureInfo)new CultureInfo("ru-RU", false).Clone();
 
@@ -664,7 +663,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_283_Case5_ConvertTests_NullableIntToNullableEnum_NullReferenceException()
+    public void Test_283_Case5_ConvertTests_NullableIntToNullableEnum_NullReferenceException(TestContext t)
     {
         var p = new ParameterExpression[1]; // the parameter expressions 
         var e = new Expression[5]; // the unique expressions 
@@ -699,7 +698,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     public enum Enum1 { X }
 
 
-    public void Test_283_Case4_SecurityVerificationException()
+    public void Test_283_Case4_SecurityVerificationException(TestContext t)
     {
         var p = new ParameterExpression[1]; // the parameter expressions 
         var e = new Expression[1]; // the unique expressions 
@@ -721,7 +720,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_283_Case3_SecurityVerificationException()
+    public void Test_283_Case3_SecurityVerificationException(TestContext t)
     {
         var p = new ParameterExpression[2]; // the parameter expressions 
         var e = new Expression[2]; // the unique expressions 
@@ -752,7 +751,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_283_Case2_NullRefException()
+    public void Test_283_Case2_NullRefException(TestContext t)
     {
         var p = new ParameterExpression[3]; // the parameter expressions 
         var e = new Expression[23]; // the unique expressions 
@@ -828,7 +827,7 @@ public class Issue274_Failing_Expressions_in_Linq2DB : ITest
     }
 
 
-    public void Test_283_Case2_Minimal_NullRefException()
+    public void Test_283_Case2_Minimal_NullRefException(TestContext t)
     {
         var p = Parameter(typeof(object), "o");
         var expr = Lambda<Func<object, object>>(

@@ -11,24 +11,23 @@ namespace FastExpressionCompiler.IssueTests
 {
     using System.Reflection;
 
-    public class Issue181_TryEmitIncDecAssign_InvalidCastException : ITest
+    public class Issue181_TryEmitIncDecAssign_InvalidCastException : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            TryEmitIncDecAssign_Supports_PreIncrement_Property_Action();
-            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Action();
-            TryEmitIncDecAssign_Supports_PreIncrement_Field_Action();
-            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Field_Action();
-            TryEmitIncDecAssign_Supports_PostIncrement_Property_Action();
-            TryEmitIncDecAssign_Supports_PreDecrement_Nested_Property_Action();
-            TryEmitIncDecAssign_Supports_PostDecrement_Field_Action();
-            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Func();
-            TryEmitIncDecAssign_Supports_PostIncrement_Field_Func();
-            TryEmitIncDecAssign_Supports_PostIncrement_Static_Field_Func();
-            TryEmitIncDecAssign_Supports_PreDecrement_Property_Func();
-            TryEmitIncDecAssign_Supports_PreDecrement_Static_Property_Func();
-            TryEmitIncDecAssign_Supports_PostDecrement_Nested_Field_Func();
-            return 14;
+            TryEmitIncDecAssign_Supports_PreIncrement_Property_Action(t);
+            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Action(t);
+            TryEmitIncDecAssign_Supports_PreIncrement_Field_Action(t);
+            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Field_Action(t);
+            TryEmitIncDecAssign_Supports_PostIncrement_Property_Action(t);
+            TryEmitIncDecAssign_Supports_PreDecrement_Nested_Property_Action(t);
+            TryEmitIncDecAssign_Supports_PostDecrement_Field_Action(t);
+            TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Func(t);
+            TryEmitIncDecAssign_Supports_PostIncrement_Field_Func(t);
+            TryEmitIncDecAssign_Supports_PostIncrement_Static_Field_Func(t);
+            TryEmitIncDecAssign_Supports_PreDecrement_Property_Func(t);
+            TryEmitIncDecAssign_Supports_PreDecrement_Static_Property_Func(t);
+            TryEmitIncDecAssign_Supports_PostDecrement_Nested_Field_Func(t);
         }
 
         // originally seen in a Rezolver example, which I've tried to replicate as close as possible
@@ -51,7 +50,7 @@ namespace FastExpressionCompiler.IssueTests
         public static int CounterFieldStatic = 6;
 
 
-        public void TryEmitIncDecAssign_Supports_PreIncrement_Property_Action()
+        public void TryEmitIncDecAssign_Supports_PreIncrement_Property_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -72,7 +71,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Action()
+        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -93,7 +92,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreIncrement_Field_Action()
+        public void TryEmitIncDecAssign_Supports_PreIncrement_Field_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -114,7 +113,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Field_Action()
+        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Field_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -135,7 +134,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PostIncrement_Property_Action()
+        public void TryEmitIncDecAssign_Supports_PostIncrement_Property_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -163,7 +162,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreDecrement_Nested_Property_Action()
+        public void TryEmitIncDecAssign_Supports_PreDecrement_Nested_Property_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -184,7 +183,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PostDecrement_Field_Action()
+        public void TryEmitIncDecAssign_Supports_PostDecrement_Field_Action(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -205,7 +204,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Func()
+        public void TryEmitIncDecAssign_Supports_PreIncrement_Nested_Property_Func(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -222,7 +221,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PostIncrement_Field_Func()
+        public void TryEmitIncDecAssign_Supports_PostIncrement_Field_Func(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -243,7 +242,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PostIncrement_Static_Field_Func()
+        public void TryEmitIncDecAssign_Supports_PostIncrement_Static_Field_Func(TestContext t)
         {
             var staticField = typeof(Issue181_TryEmitIncDecAssign_InvalidCastException)
                 .GetField(nameof(CounterFieldStatic), BindingFlags.Public | BindingFlags.Static);
@@ -264,7 +263,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreDecrement_Property_Func()
+        public void TryEmitIncDecAssign_Supports_PreDecrement_Property_Func(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 
@@ -281,7 +280,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PreDecrement_Static_Property_Func()
+        public void TryEmitIncDecAssign_Supports_PreDecrement_Static_Property_Func(TestContext t)
         {
             var staticProperty = typeof(Issue181_TryEmitIncDecAssign_InvalidCastException)
                 .GetProperty(nameof(CounterPropertyStatic), BindingFlags.Public | BindingFlags.Static);
@@ -298,7 +297,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void TryEmitIncDecAssign_Supports_PostDecrement_Nested_Field_Func()
+        public void TryEmitIncDecAssign_Supports_PostDecrement_Nested_Field_Func(TestContext t)
         {
             var p = Parameter(typeof(Issue181_TryEmitIncDecAssign_InvalidCastException));
 

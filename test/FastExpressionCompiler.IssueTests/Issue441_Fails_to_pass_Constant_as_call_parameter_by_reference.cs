@@ -10,14 +10,13 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue441_Fails_to_pass_Constant_as_call_parameter_by_reference : ITest
+public class Issue441_Fails_to_pass_Constant_as_call_parameter_by_reference : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case();
-        Case_with_string();
-        Case_with_nullable();
-        return 3;
+        Original_case(t);
+        Case_with_string(t);
+        Case_with_nullable(t);
     }
 
     public class TestClass
@@ -28,7 +27,7 @@ public class Issue441_Fails_to_pass_Constant_as_call_parameter_by_reference : IT
     }
 
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var callRefMethod = typeof(TestClass).GetMethod(nameof(TestClass.MethodThatTakesARefInt));
 
@@ -54,7 +53,7 @@ public class Issue441_Fails_to_pass_Constant_as_call_parameter_by_reference : IT
     }
 
 
-    public void Case_with_string()
+    public void Case_with_string(TestContext t)
     {
         var callRefMethod = typeof(TestClass).GetMethod(nameof(TestClass.MethodThatTakesARefString));
 
@@ -80,7 +79,7 @@ public class Issue441_Fails_to_pass_Constant_as_call_parameter_by_reference : IT
     }
 
 
-    public void Case_with_nullable()
+    public void Case_with_nullable(TestContext t)
     {
         var callRefMethod = typeof(TestClass).GetMethod(nameof(TestClass.MethodThatTakesARefNullable));
 

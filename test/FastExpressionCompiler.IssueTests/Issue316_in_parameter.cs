@@ -15,18 +15,16 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue316_in_parameter : ITest
+    public class Issue316_in_parameter : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_constructor_in_struct_parameter_constant();
-            Test_method_in_struct_parameter_constant();
-            Test_get_parameters();
+            Test_constructor_in_struct_parameter_constant(t);
+            Test_method_in_struct_parameter_constant(t);
+            Test_get_parameters(t);
 #if LIGHT_EXPRESSION
-            Test_constructor_in_struct_parameter_constant_with_NoArgByRef_New();
-            return 4;
+            Test_constructor_in_struct_parameter_constant_with_NoArgByRef_New(t);
 #endif
-            return 3;
         }
 
         public class ParseException : Exception
@@ -55,7 +53,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_constructor_in_struct_parameter_constant()
+        public void Test_constructor_in_struct_parameter_constant(TestContext t)
         {
             var position = new TextPosition { Position = 42 };
             var program = Throw(New(typeof(ParseException).GetConstructors()[0], Constant("314"), Constant(position)));
@@ -74,7 +72,7 @@ namespace FastExpressionCompiler.IssueTests
 
 #if LIGHT_EXPRESSION
 
-        public void Test_constructor_in_struct_parameter_constant_with_NoArgByRef_New()
+        public void Test_constructor_in_struct_parameter_constant_with_NoArgByRef_New(TestContext t)
         {
             var position = new TextPosition { Position = 42 };
             var program = Throw(NewNoByRefArgs(typeof(ParseExceptionNoByRefArgs).GetConstructors()[0], Constant("314"), Constant(position)));
@@ -95,7 +93,7 @@ namespace FastExpressionCompiler.IssueTests
         public static void ThrowParseException(in TextPosition position) => throw new ParseException("from method", in position);
 
 
-        public void Test_method_in_struct_parameter_constant()
+        public void Test_method_in_struct_parameter_constant(TestContext t)
         {
             var position = new TextPosition { Position = 42 };
             var program = Call(GetType().GetMethod(nameof(ThrowParseException)), Constant(position));
@@ -113,7 +111,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_get_parameters()
+        public void Test_get_parameters(TestContext t)
         {
             var c = typeof(A).GetConstructors()[0];
             Asserts.IsFalse(c.GetParameters() == c.GetParameters());

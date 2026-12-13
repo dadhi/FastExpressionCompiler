@@ -12,13 +12,12 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ClosureConstantTests : ITest
+    public class ClosureConstantTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Should_load_value_type_constant();
-            Repeating_the_constants_should_load_variables();
-            return 2;
+            Should_load_value_type_constant(t);
+            Repeating_the_constants_should_load_variables(t);
         }
 
         /*
@@ -60,7 +59,7 @@ namespace FastExpressionCompiler.UnitTests
          */
 
 
-        public void Should_load_value_type_constant()
+        public void Should_load_value_type_constant(TestContext t)
         {
             var v = Constant(new V { N = 3 });
 
@@ -162,7 +161,7 @@ namespace FastExpressionCompiler.UnitTests
         */
 
 
-        public void Repeating_the_constants_should_load_variables()
+        public void Repeating_the_constants_should_load_variables(TestContext t)
         {
             var q = Constant(new Q());
             var x = Constant(new X());

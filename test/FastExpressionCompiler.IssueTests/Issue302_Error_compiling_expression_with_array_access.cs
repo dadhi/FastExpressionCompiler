@@ -11,16 +11,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue302_Error_compiling_expression_with_array_access : ITest
+    public class Issue302_Error_compiling_expression_with_array_access : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var counter = 0;
             System.Linq.Expressions.Expression<Func<LinqTestModel, int>> se = m => m.Array[counter].ValorInt;

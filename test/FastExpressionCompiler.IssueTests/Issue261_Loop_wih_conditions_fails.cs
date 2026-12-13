@@ -20,80 +20,71 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue261_Loop_wih_conditions_fails : ITest
+public class Issue261_Loop_wih_conditions_fails : ITestX
 {
-  public int Run()
+  public void Run(TestRun t)
   {
 #if !NET472
-    Test_serialization_of_the_Dictionary();
+    Test_serialization_of_the_Dictionary(t);
 #endif
-    Constant_of_Type_value_should_be_of_RuntimeType_because_the_SystemConstant_works_this_way();
-    Constant_of_Byte_should_stay_the_Byte_and_not_to_be_changed_to_int();
+    Constant_of_Type_value_should_be_of_RuntimeType_because_the_SystemConstant_works_this_way(t);
+    Constant_of_Byte_should_stay_the_Byte_and_not_to_be_changed_to_int(t);
 
-    Serialize_hard_coded();
+    Serialize_hard_coded(t);
 
-    Serialize_the_nullable_decimal_array();
-    Serialize_the_nullable_struct_array();
+    Serialize_the_nullable_decimal_array(t);
+    Serialize_the_nullable_struct_array(t);
 
-    Serialize_struct_with_the_explicit_layout_and_boxed_on_return();
+    Serialize_struct_with_the_explicit_layout_and_boxed_on_return(t);
 
-    Test_unbox_struct_with_the_struct_member_with_the_explicit_layout_and_casted_ref_serialize();
+    Test_unbox_struct_with_the_struct_member_with_the_explicit_layout_and_casted_ref_serialize(t);
 
-    Test_DictionaryTest_StringDictionary();
+    Test_DictionaryTest_StringDictionary(t);
 
-    Test_the_big_re_engineering_test_from_the_Apex_Serializer_with_the_simple_mock_arguments();
+    Test_the_big_re_engineering_test_from_the_Apex_Serializer_with_the_simple_mock_arguments(t);
 
-    Test_assignment_with_the_block_on_the_right_side_with_just_a_constant();
-    Test_assignment_with_the_block_on_the_right_side();
+    Test_assignment_with_the_block_on_the_right_side_with_just_a_constant(t);
+    Test_assignment_with_the_block_on_the_right_side(t);
 
     // #265
-    Test_class_items_array_index_via_variable_access_then_the_member_access();
-    Test_struct_items_array_index_via_variable_access_then_the_member_access();
+    Test_class_items_array_index_via_variable_access_then_the_member_access(t);
+    Test_struct_items_array_index_via_variable_access_then_the_member_access(t);
 
 #if LIGHT_EXPRESSION
-    FindMethodOrThrow_in_the_class_hierarchy();
+    FindMethodOrThrow_in_the_class_hierarchy(t);
 
-    Test_find_generic_method_with_the_generic_param();
+    Test_find_generic_method_with_the_generic_param(t);
 
-    Can_make_convert_and_compile_binary_equal_expression_of_different_types();
+    Can_make_convert_and_compile_binary_equal_expression_of_different_types(t);
 
-    Test_method_to_expression_code_string();
+    Test_method_to_expression_code_string(t);
 
-    Test_nested_generic_type_output();
-    Test_triple_nested_non_generic();
-    Test_triple_nested_open_generic();
-    Test_non_generic_classes();
+    Test_nested_generic_type_output(t);
+    Test_triple_nested_non_generic(t);
+    Test_triple_nested_open_generic(t);
+    Test_non_generic_classes(t);
 #else
-    Should_throw_for_the_equal_expression_of_different_types();
+    Should_throw_for_the_equal_expression_of_different_types(t);
 #endif
 
 
-#if LIGHT_EXPRESSION && NET472
-    return 21;
-#elif LIGHT_EXPRESSION
-    return 20;
-#elif NET472
-        return 13;
-#else
-    return 12;
-#endif
   }
 
 
-  public void Constant_of_Type_value_should_be_of_RuntimeType_because_the_SystemConstant_works_this_way()
+  public void Constant_of_Type_value_should_be_of_RuntimeType_because_the_SystemConstant_works_this_way(TestContext tr)
   {
     var t = GetType();
     Asserts.AreEqual("RuntimeType", Constant(t).Type.Name);
   }
 
 
-  public void Constant_of_Byte_should_stay_the_Byte_and_not_to_be_changed_to_int()
+  public void Constant_of_Byte_should_stay_the_Byte_and_not_to_be_changed_to_int(TestContext t)
   {
     Asserts.AreEqual(typeof(byte), Constant((byte)0).Type);
   }
 
 
-  public void Serialize_the_nullable_decimal_array()
+  public void Serialize_the_nullable_decimal_array(TestContext t)
   {
     var p = new ParameterExpression[5]; // the parameter expressions 
     var e = new Expression[41]; // the unique expressions 
@@ -288,7 +279,7 @@ public class Issue261_Loop_wih_conditions_fails : ITest
   }
 
 
-  public void Serialize_the_nullable_struct_array()
+  public void Serialize_the_nullable_struct_array(TestContext t)
   {
     var p = new ParameterExpression[6]; // the parameter expressions 
     var e = new Expression[38]; // the unique expressions 
@@ -418,7 +409,7 @@ public class Issue261_Loop_wih_conditions_fails : ITest
   }
 
 
-  public void Serialize_hard_coded()
+  public void Serialize_hard_coded(TestContext t)
   {
     var p = new ParameterExpression[3]; // the parameter expressions 
     var e = new Expression[6]; // the unique expressions 
@@ -451,7 +442,7 @@ public class Issue261_Loop_wih_conditions_fails : ITest
   }
 
 
-  public void Serialize_struct_with_the_explicit_layout_and_boxed_on_return()
+  public void Serialize_struct_with_the_explicit_layout_and_boxed_on_return(TestContext t)
   {
     var p = new ParameterExpression[3]; // the parameter expressions 
     var e = new Expression[8]; // the unique expressions 
@@ -491,7 +482,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_unbox_struct_with_the_struct_member_with_the_explicit_layout_and_casted_ref_serialize()
+  public void Test_unbox_struct_with_the_struct_member_with_the_explicit_layout_and_casted_ref_serialize(TestContext t)
   {
     var p = new ParameterExpression[4]; // the parameter expressions 
     var e = new Expression[14]; // the unique expressions 
@@ -577,7 +568,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_class_items_array_index_via_variable_access_then_the_member_access()
+  public void Test_class_items_array_index_via_variable_access_then_the_member_access(TestContext t)
   {
 
     var elArr = Parameter(typeof(El[]), "elArr");
@@ -624,7 +615,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_struct_items_array_index_via_variable_access_then_the_member_access()
+  public void Test_struct_items_array_index_via_variable_access_then_the_member_access(TestContext t)
   {
     var elArr = Parameter(typeof(ElVal[]), "elArr");
     var index = Parameter(typeof(int), "index");
@@ -1032,7 +1023,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
   
-  public void Test_serialization_of_the_Dictionary()
+  public void Test_serialization_of_the_Dictionary(TestContext t)
   {
     var expr = CreateSerializeDictionaryExpression();
 
@@ -1048,7 +1039,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
 #endif
 
 
-  public void Test_assignment_with_the_block_on_the_right_side_with_just_a_constant()
+  public void Test_assignment_with_the_block_on_the_right_side_with_just_a_constant(TestContext t)
   {
     var result = Parameter(typeof(int), "result");
     var temp = Parameter(typeof(int), "temp");
@@ -1074,7 +1065,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_assignment_with_the_block_on_the_right_side()
+  public void Test_assignment_with_the_block_on_the_right_side(TestContext t)
   {
     var result = Parameter(typeof(int[]), "result");
     var temp = Parameter(typeof(int), "temp");
@@ -1103,7 +1094,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_DictionaryTest_StringDictionary()
+  public void Test_DictionaryTest_StringDictionary(TestContext t)
   {
     var p = new ParameterExpression[3]; // the parameter expressions 
     var e = new Expression[6]; // the unique expressions 
@@ -1142,7 +1133,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_the_big_re_engineering_test_from_the_Apex_Serializer_with_the_simple_mock_arguments()
+  public void Test_the_big_re_engineering_test_from_the_Apex_Serializer_with_the_simple_mock_arguments(TestContext t)
   {
     var p = new ParameterExpression[7]; // the parameter expressions 
     var e = new Expression[56]; // the unique expressions 
@@ -1622,7 +1613,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
 
 #if !LIGHT_EXPRESSION
   
-  public void Should_throw_for_the_equal_expression_of_different_types()
+  public void Should_throw_for_the_equal_expression_of_different_types(TestContext t)
   {
     var ex = Asserts.Throws<InvalidOperationException>(() =>
       Equal(
@@ -1637,7 +1628,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
 
 #if LIGHT_EXPRESSION
 
-  public void Can_make_convert_and_compile_binary_equal_expression_of_different_types()
+  public void Can_make_convert_and_compile_binary_equal_expression_of_different_types(TestContext t)
   {
     var e = Lambda<Func<bool>>(
       MakeBinary(ExpressionType.Equal,
@@ -1660,7 +1651,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_find_generic_method_with_the_generic_param()
+  public void Test_find_generic_method_with_the_generic_param(TestContext t)
   {
     var m = typeof(BufferedStream).GetMethods()
         .Where(x => x.IsGenericMethod && x.Name == "Write" && x.GetGenericArguments().Length == 1)
@@ -1674,7 +1665,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_method_to_expression_code_string()
+  public void Test_method_to_expression_code_string(TestContext t)
   {
     var m = typeof(BufferedStream).GetMethods()
         .Where(x => x.IsGenericMethod && x.Name == "Read" && x.GetParameters().Length == 0 && x.GetGenericArguments().Length == 1)
@@ -1704,7 +1695,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_nested_generic_type_output()
+  public void Test_nested_generic_type_output(TestContext t)
   {
     var s = typeof(ReadMethods<ConstructorTests.Test[], BufferedStream, Settings_827720117>.ReadSealed)
         .ToCode(true, (_, x) => x.Replace("Issue261_Loop_wih_conditions_fails.", ""));
@@ -1713,7 +1704,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_triple_nested_non_generic()
+  public void Test_triple_nested_non_generic(TestContext t)
   {
     var s = typeof(A<int>.B<string>.Z).ToCode(true);
     Asserts.AreEqual("Issue261_Loop_wih_conditions_fails.A<int>.B<string>.Z", s);
@@ -1729,7 +1720,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_triple_nested_open_generic()
+  public void Test_triple_nested_open_generic(TestContext t)
   {
     var s = typeof(A<>).ToCode(true, (_, x) => x.Replace("Issue261_Loop_wih_conditions_fails.", ""));
     Asserts.AreEqual("A<>", s);
@@ -1748,7 +1739,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void Test_non_generic_classes()
+  public void Test_non_generic_classes(TestContext t)
   {
     var s = typeof(A.B.C).ToCode(true, (_, x) => x.Replace("Issue261_Loop_wih_conditions_fails.", ""));
     Asserts.AreEqual("A.B.C", s);
@@ -1795,7 +1786,7 @@ p[0]=Parameter(typeof(PrimitiveValue), "result")
   }
 
 
-  public void FindMethodOrThrow_in_the_class_hierarchy()
+  public void FindMethodOrThrow_in_the_class_hierarchy(TestContext t)
   {
     var bar = new Bar();
 

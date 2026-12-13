@@ -12,25 +12,24 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue101_Not_supported_Assign_Modes : ITest
+    public class Issue101_Not_supported_Assign_Modes : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            ComplexSupported_MultiPreIncrement();
-            ComplexSupported_SinglePreIncrement();
-            PreIncIsSupported();
-            PostIncIsSupported();
-            PreDecIsSupported();
-            PostDecIsSupported();
-            PreIncShortIsSupported();
-            PreInc3IsSupported();
-            Complex2Supported();
-            Complex3Supported();
-            return 10;
+            ComplexSupported_MultiPreIncrement(t);
+            ComplexSupported_SinglePreIncrement(t);
+            PreIncIsSupported(t);
+            PostIncIsSupported(t);
+            PreDecIsSupported(t);
+            PostDecIsSupported(t);
+            PreIncShortIsSupported(t);
+            PreInc3IsSupported(t);
+            Complex2Supported(t);
+            Complex3Supported(t);
         }
 
 
-        public void PreIncIsSupported()
+        public void PreIncIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -45,7 +44,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void PostIncIsSupported()
+        public void PostIncIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -60,7 +59,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void PreDecIsSupported()
+        public void PreDecIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -75,7 +74,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void PostDecIsSupported()
+        public void PostDecIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -90,7 +89,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void PreIncShortIsSupported()
+        public void PreIncShortIsSupported(TestContext t)
         {
             var eVar = Variable(typeof(short));
             var blockExpr =
@@ -105,7 +104,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void PreInc3IsSupported()
+        public void PreInc3IsSupported(TestContext t)
         {
             var eVar = Variable(typeof(int));
             var blockExpr =
@@ -122,7 +121,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ComplexSupported_SinglePreIncrement()
+        public void ComplexSupported_SinglePreIncrement(TestContext t)
         {
             int j = 0;
             Action a = () => { j++; };
@@ -141,7 +140,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void ComplexSupported_MultiPreIncrement()
+        public void ComplexSupported_MultiPreIncrement(TestContext t)
         {
             int j = 0;
             Action a = () => { j++; };
@@ -162,7 +161,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Complex2Supported()
+        public void Complex2Supported(TestContext t)
         {
             int j = 0;
             Func<int> a = () => { return j++; };
@@ -180,7 +179,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Complex3Supported()
+        public void Complex3Supported(TestContext t)
         {
             int j = 0;
             Func<int> a = () => { return j++; };

@@ -9,16 +9,15 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue190_Inc_Dec_Assign_Parent_Block_Var : ITest
+    public class Issue190_Inc_Dec_Assign_Parent_Block_Var : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            PreIncOfParentBlockVarIsSupported();
-            return 1;
+            PreIncOfParentBlockVarIsSupported(t);
         }
 
 
-        public void PreIncOfParentBlockVarIsSupported()
+        public void PreIncOfParentBlockVarIsSupported(TestContext t)
         {
             var eVar1 = Variable(typeof(int));
             var eVar2 = Variable(typeof(int));

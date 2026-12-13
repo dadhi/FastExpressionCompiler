@@ -15,12 +15,11 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue400_Fix_the_direct_assignment_of_Try_to_Member : ITest
+public class Issue400_Fix_the_direct_assignment_of_Try_to_Member : ITestX
 {
-  public int Run()
+  public void Run(TestRun t)
   {
-    Test_original();
-    return 1;
+    Test_original(t);
   }
 
   class PropertyMap { }
@@ -53,7 +52,7 @@ public class Issue400_Fix_the_direct_assignment_of_Try_to_Member : ITest
   }
 
 
-  public void Test_original()
+  public void Test_original(TestContext t)
   {
     var p = new ParameterExpression[7]; // the parameter expressions
     var e = new Expression[33]; // the unique expressions

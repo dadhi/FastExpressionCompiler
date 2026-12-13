@@ -9,19 +9,18 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue248_Calling_method_with_in_out_parameters_in_expression_lead_to_NullReferenceException_on_calling_site : ITest
+    public class Issue248_Calling_method_with_in_out_parameters_in_expression_lead_to_NullReferenceException_on_calling_site : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_1();
-            Test_2();
-            Test_3();
-            Test_4();
-            return 4;
+            Test_1(t);
+            Test_2(t);
+            Test_3(t);
+            Test_4(t);
         }
 
 
-        public void Test_1()
+        public void Test_1(TestContext t)
         {
             var serializer = Parameter(typeof(ISerializer), "serializer");
             var data = Parameter(typeof(Test).MakeByRefType(), "data");
@@ -50,7 +49,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_2()
+        public void Test_2(TestContext t)
         {
             var serializer = Parameter(typeof(ISerializer), "serializer");
             var data = Parameter(typeof(Test).MakeByRefType(), "data");
@@ -92,7 +91,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_3()
+        public void Test_3(TestContext t)
         {
             var serializer = Parameter(typeof(ISerializer), "serializer");
             var data = Parameter(typeof(Test).MakeByRefType(), "data");
@@ -130,7 +129,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_4()
+        public void Test_4(TestContext t)
         {
             var serializer = Parameter(typeof(ISerializer), "serializer");
             var data = Parameter(typeof(Test).MakeByRefType(), "data");

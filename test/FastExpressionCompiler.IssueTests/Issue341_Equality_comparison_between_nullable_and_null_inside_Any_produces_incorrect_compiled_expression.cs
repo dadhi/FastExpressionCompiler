@@ -11,28 +11,27 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_produces_incorrect_compiled_expression : ITest
+public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_produces_incorrect_compiled_expression : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Nullable_decimal_member_not_equal_to_null_inside_predicate();
+        Nullable_decimal_member_not_equal_to_null_inside_predicate(t);
 
         foreach (var (a, op, b, expected) in Data)
-            Nullable_decimal_parameters_comparison_cases(a, op, b, expected);
+            Nullable_decimal_parameters_comparison_cases(t, a, op, b, expected);
 
         foreach (var (a, op, b, expected) in Data)
-            Nullable_decimal_parameter_with_decimal_constant_comparison_cases(a, op, b, expected);
+            Nullable_decimal_parameter_with_decimal_constant_comparison_cases(t, a, op, b, expected);
 
-        Nullable_decimal_not_equal_to_zero();
-        Nullable_decimal_greater_than_zero();
-        Nullable_decimal_not_equal_decimal();
-        Nullable_decimal_less_then_decimal();
-        Nullable_decimal_not_equal_to_null();
-        Null_not_equal_to_nullable_decimal();
-        Nullable_decimal_equal_to_null();
-        Nullable_decimal_member_not_equal_to_null();
+        Nullable_decimal_not_equal_to_zero(t);
+        Nullable_decimal_greater_than_zero(t);
+        Nullable_decimal_not_equal_decimal(t);
+        Nullable_decimal_less_then_decimal(t);
+        Nullable_decimal_not_equal_to_null(t);
+        Null_not_equal_to_nullable_decimal(t);
+        Nullable_decimal_equal_to_null(t);
+        Nullable_decimal_member_not_equal_to_null(t);
 
-        return Data.Length * 2 + 9;
     }
 
     public enum Ops { Equal, NotEqual, Greater, Less, GreaterOrEqual, LessOrEqual }
@@ -82,7 +81,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     public record struct TestCaseData(decimal? a, Ops op, decimal? b, bool expected);
     public static readonly IEnumerable<TestCaseData> TestCases = Data.Select(x => new TestCaseData(x.Item1, x.Item2, x.Item3, x.Item4));
 
-    public void Nullable_decimal_parameters_comparison_cases(decimal? a, Ops op, decimal? b, bool expected)
+    public void Nullable_decimal_parameters_comparison_cases(TestContext t, decimal? a, Ops op, decimal? b, bool expected)
     {
         var expression = oneParamExpressions[(int)op](b);
 #if DEBUG
@@ -103,7 +102,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
         Asserts.AreEqual(expected, result);
     }
 
-    public void Nullable_decimal_parameter_with_decimal_constant_comparison_cases(decimal? a, Ops op, decimal? b, bool expected)
+    public void Nullable_decimal_parameter_with_decimal_constant_comparison_cases(TestContext t, decimal? a, Ops op, decimal? b, bool expected)
     {
         var expression = twoParamsExpressions[(int)op];
         expression.PrintCSharp(); // just for debug
@@ -122,7 +121,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_not_equal_to_zero()
+    public void Nullable_decimal_not_equal_to_zero(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n != 0M;
         var expression = sExpression.FromSysExpression();
@@ -144,7 +143,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_greater_than_zero()
+    public void Nullable_decimal_greater_than_zero(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n > 0M;
         var expression = sExpression.FromSysExpression();
@@ -166,7 +165,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_not_equal_decimal()
+    public void Nullable_decimal_not_equal_decimal(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n != 1.11M;
         var expression = sExpression.FromSysExpression();
@@ -188,7 +187,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_less_then_decimal()
+    public void Nullable_decimal_less_then_decimal(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n < 1.11M;
         var expression = sExpression.FromSysExpression();
@@ -210,7 +209,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_not_equal_to_null()
+    public void Nullable_decimal_not_equal_to_null(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n != null;
         var expression = sExpression.FromSysExpression();
@@ -232,7 +231,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Null_not_equal_to_nullable_decimal()
+    public void Null_not_equal_to_nullable_decimal(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => null != n;
         var expression = sExpression.FromSysExpression();
@@ -254,7 +253,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_equal_to_null()
+    public void Nullable_decimal_equal_to_null(TestContext t)
     {
         System.Linq.Expressions.Expression<Func<decimal?, bool>> sExpression = n => n == null;
         var expression = sExpression.FromSysExpression();
@@ -276,7 +275,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_member_not_equal_to_null()
+    public void Nullable_decimal_member_not_equal_to_null(TestContext tr)
     {
         // todo: @perf optimize comparison of nullable with null
         System.Linq.Expressions.Expression<Func<Test2, bool>> sExpression = t => t.Value != null;
@@ -299,7 +298,7 @@ public class Issue341_Equality_comparison_between_nullable_and_null_inside_Any_p
     }
 
 
-    public void Nullable_decimal_member_not_equal_to_null_inside_predicate()
+    public void Nullable_decimal_member_not_equal_to_null_inside_predicate(TestContext tr)
     {
         System.Linq.Expressions.Expression<Func<Test, bool>> sExpression = t => t.A.Any(e => e.Value != null);
         var expression = sExpression.FromSysExpression();

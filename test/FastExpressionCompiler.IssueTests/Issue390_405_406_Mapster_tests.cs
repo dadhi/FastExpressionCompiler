@@ -13,9 +13,9 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 
 
-public class Issue390_405_406_Mapster_tests : ITest
+public class Issue390_405_406_Mapster_tests : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
         var compilerFlags = new[]
         {
@@ -68,17 +68,16 @@ public class Issue390_405_406_Mapster_tests : ITest
 
             TypeAdapterConfig.GlobalSettings.Compile();
 
-            MapsterIssue676_NullReferenceException_with_FastExpressionCompiler();
-            Issue390_Test_original_Mapster_mapping();
-            Issue405_NullItemArray();
-            Issue406_NullReferenceException();
+            MapsterIssue676_NullReferenceException_with_FastExpressionCompiler(t);
+            Issue390_Test_original_Mapster_mapping(t);
+            Issue405_NullItemArray(t);
+            Issue406_NullReferenceException(t);
         }
 
-        Issue390_Test_extracted_small_mapping_code();
-        Issue390_Test_extracted_small_just_mapping_code_No_issue();
-        Issue390_Test_extracted_mapping_code();
+        Issue390_Test_extracted_small_mapping_code(t);
+        Issue390_Test_extracted_small_just_mapping_code_No_issue(t);
+        Issue390_Test_extracted_mapping_code(t);
 
-        return 4 * 2 + 3;
     }
 
     class TestClass
@@ -95,7 +94,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     }
 
     
-    public void MapsterIssue676_NullReferenceException_with_FastExpressionCompiler()
+    public void MapsterIssue676_NullReferenceException_with_FastExpressionCompiler(TestContext t)
     {
         Asserts.AreEqual(TestEnum.A, new TestClass { Type = 1 }.Adapt<TestEnum>());
         Asserts.AreEqual(TestEnum.B, new TestClass { Type = 2 }.Adapt<TestEnum>());
@@ -109,7 +108,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     private sealed record ExportInfoModel(long?[] Locations);
 
     
-    public void Issue405_NullItemArray()
+    public void Issue405_NullItemArray(TestContext t)
     {
         var model = new ExportInfoModel(new long?[] { 1, null });
 
@@ -131,7 +130,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     public sealed record ResponseAgent(int ErrorType, int TaskType, int Code);
 
     
-    public void Issue406_NullReferenceException()
+    public void Issue406_NullReferenceException(TestContext t)
     {
         var result = new ResultAgent(new ResponseAgent(1, 2, 3));
 
@@ -142,7 +141,7 @@ public class Issue390_405_406_Mapster_tests : ITest
 
 
     
-    public void Issue390_Test_extracted_small_just_mapping_code_No_issue()
+    public void Issue390_Test_extracted_small_just_mapping_code_No_issue(TestContext t)
     {
         var p = new ParameterExpression[7]; // the parameter expressions
         var e = new Expression[48]; // the unique expressions
@@ -200,7 +199,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     }
 
     
-    public void Issue390_Test_extracted_small_mapping_code()
+    public void Issue390_Test_extracted_small_mapping_code(TestContext t)
     {
         var p = new ParameterExpression[7]; // the parameter expressions
         var e = new Expression[48]; // the unique expressions
@@ -333,7 +332,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     }
 
     
-    public void Issue390_Test_extracted_mapping_code()
+    public void Issue390_Test_extracted_mapping_code(TestContext t)
     {
         var p = new ParameterExpression[7]; // the parameter expressions
         var e = new Expression[48]; // the unique expressions
@@ -499,7 +498,7 @@ public class Issue390_405_406_Mapster_tests : ITest
     }
 
     
-    public void Issue390_Test_original_Mapster_mapping()
+    public void Issue390_Test_original_Mapster_mapping(TestContext t)
     {
         var auth = new AuthResultDto() { RefreshToken = new() };
 

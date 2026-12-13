@@ -16,12 +16,11 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue222_Make_AutoMapper_FEC_branch_to_pass_all_the_tests : ITest
+    public class Issue222_Make_AutoMapper_FEC_branch_to_pass_all_the_tests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Should_map_the_existing_array_elements_over();
-            return 1;
+            Should_map_the_existing_array_elements_over(t);
         }
 
         class ResolutionContext
@@ -54,7 +53,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Should_map_the_existing_array_elements_over()
+        public void Should_map_the_existing_array_elements_over(TestContext t)
         {
             var p = new ParameterExpression[17]; // the parameter expressions 
             var e = new Expression[116]; // the unique expressions 
