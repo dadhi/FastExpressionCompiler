@@ -10,19 +10,18 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue314_LiftToNull_ToExpressionString
+    public class Issue314_LiftToNull_ToExpressionString : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            LiftToNull();
-            CustomMethod();
-            DateTimeConstant();
-            NullableDateTimeConstant();
-            return 4;
+            LiftToNull(t);
+            CustomMethod(t);
+            DateTimeConstant(t);
+            NullableDateTimeConstant(t);
         }
 
 
-        public void LiftToNull()
+        public void LiftToNull(TestContext t)
         {
             var p = Parameter(typeof(int), "tmp0");
             var expr = MakeBinary(
@@ -47,7 +46,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void CustomMethod()
+        public void CustomMethod(TestContext t)
         {
             var x = Parameter(typeof(A), "x");
             var expr = Add(x, x);
@@ -66,7 +65,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void DateTimeConstant()
+        public void DateTimeConstant(TestContext t)
         {
             var dt = new DateTime(2020, 3, 13);
             var expr = Constant(dt);
@@ -77,7 +76,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void NullableDateTimeConstant()
+        public void NullableDateTimeConstant(TestContext t)
         {
             var dt = new DateTime(2020, 3, 13);
             var expr = Constant(dt, typeof(DateTime?));

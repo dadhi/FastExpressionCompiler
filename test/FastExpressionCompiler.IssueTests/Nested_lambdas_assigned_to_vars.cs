@@ -11,20 +11,19 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Nested_lambdas_assigned_to_vars : ITest
+    public class Nested_lambdas_assigned_to_vars : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_shared_sub_expressions();
-            Test_shared_sub_expressions_assigned_to_vars();
-            Test_shared_sub_expressions_with_3_dublicate_D();
-            Test_shared_sub_expressions_with_non_passed_params_in_closure();
-            Test_2_shared_lambdas_on_the_same_level();
-            return 5;
+            Test_shared_sub_expressions(t);
+            Test_shared_sub_expressions_assigned_to_vars(t);
+            Test_shared_sub_expressions_with_3_dublicate_D(t);
+            Test_shared_sub_expressions_with_non_passed_params_in_closure(t);
+            Test_2_shared_lambdas_on_the_same_level(t);
         }
 
 
-        public void Test_shared_sub_expressions()
+        public void Test_shared_sub_expressions(TestContext t)
         {
             var e = CreateExpression();
             e.PrintCSharp();
@@ -69,7 +68,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_shared_sub_expressions_with_3_dublicate_D()
+        public void Test_shared_sub_expressions_with_3_dublicate_D(TestContext t)
         {
             var e = CreateExpressionWith3DinA();
             e.PrintCSharp();
@@ -91,7 +90,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_shared_sub_expressions_with_non_passed_params_in_closure()
+        public void Test_shared_sub_expressions_with_non_passed_params_in_closure(TestContext t)
         {
             var e = CreateExpressionWithNonPassedParamsInClosure();
             e.PrintCSharp();
@@ -110,7 +109,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_2_shared_lambdas_on_the_same_level()
+        public void Test_2_shared_lambdas_on_the_same_level(TestContext t)
         {
             var e = CreateExpressionWith2SharedLambdasOnTheSameLevels();
             e.PrintCSharp();
@@ -128,7 +127,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test_shared_sub_expressions_assigned_to_vars()
+        public void Test_shared_sub_expressions_assigned_to_vars(TestContext t)
         {
             var expr = CreateExpressionWithVars();
 

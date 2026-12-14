@@ -12,63 +12,62 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class BinaryExpressionTests : ITest
+    public class BinaryExpressionTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Issue399_Coalesce_for_nullable_long_and_non_nullable_long();
-            Issue399_Coalesce_for_nullable_long_Automapper_test_Should_substitute_zero_for_null();
-            Add_compiles();
-            AddAssign_compiles();
-            AddAssignChecked_compiles();
-            AddChecked_compiles();
-            And_compiles();
-            AndAlso_compiles();
-            AndAssign_compiles();
-            ArrayIndex_compiles();
-            Assign_compiles();
-            Coalesce_compiles();
-            Divide_compiles();
-            DivideAssign_compiles();
-            Equal_compiles();
-            ExclusiveOr_compiles();
-            ExclusiveOrAssign_compiles();
-            GreaterThan_compiles();
-            GreaterThanOrEqual_compiles();
-            LeftShift_compiles();
-            LeftShiftAssign_compiles();
-            LessThan_compiles();
-            LessThanOrEqual_compiles();
-            MakeBinary_Add_compiles();
-            MakeBinary_ArrayIndex_compiles();
-            MakeBinary_Assign_compiles();
-            MakeBinary_Coalesce_compiles();
-            Modulo_compiles();
-            ModuloAssign_compiles();
-            Multiply_compiles();
-            MultiplyAssign_compiles();
-            MultiplyAssignChecked_compiles();
-            MultiplyChecked_compiles();
-            NotEqual_compiles();
-            Or_compiles();
-            OrAssign_compiles();
-            OrElse_compiles();
-            Power_compiles();
-            PowerAssign_compiles();
-            ReferenceEqual_compiles();
-            ReferenceEqual_in_Action_compiles();
-            ReferenceNotEqual_compiles();
-            RightShift_compiles();
-            RightShiftAssign_compiles();
-            Subtract_compiles();
-            SubtractAssign_compiles();
-            SubtractAssignChecked_compiles();
-            SubtractChecked_compiles();
-            return 48;
+            Issue399_Coalesce_for_nullable_long_and_non_nullable_long(t);
+            Issue399_Coalesce_for_nullable_long_Automapper_test_Should_substitute_zero_for_null(t);
+            Add_compiles(t);
+            AddAssign_compiles(t);
+            AddAssignChecked_compiles(t);
+            AddChecked_compiles(t);
+            And_compiles(t);
+            AndAlso_compiles(t);
+            AndAssign_compiles(t);
+            ArrayIndex_compiles(t);
+            Assign_compiles(t);
+            Coalesce_compiles(t);
+            Divide_compiles(t);
+            DivideAssign_compiles(t);
+            Equal_compiles(t);
+            ExclusiveOr_compiles(t);
+            ExclusiveOrAssign_compiles(t);
+            GreaterThan_compiles(t);
+            GreaterThanOrEqual_compiles(t);
+            LeftShift_compiles(t);
+            LeftShiftAssign_compiles(t);
+            LessThan_compiles(t);
+            LessThanOrEqual_compiles(t);
+            MakeBinary_Add_compiles(t);
+            MakeBinary_ArrayIndex_compiles(t);
+            MakeBinary_Assign_compiles(t);
+            MakeBinary_Coalesce_compiles(t);
+            Modulo_compiles(t);
+            ModuloAssign_compiles(t);
+            Multiply_compiles(t);
+            MultiplyAssign_compiles(t);
+            MultiplyAssignChecked_compiles(t);
+            MultiplyChecked_compiles(t);
+            NotEqual_compiles(t);
+            Or_compiles(t);
+            OrAssign_compiles(t);
+            OrElse_compiles(t);
+            Power_compiles(t);
+            PowerAssign_compiles(t);
+            ReferenceEqual_compiles(t);
+            ReferenceEqual_in_Action_compiles(t);
+            ReferenceNotEqual_compiles(t);
+            RightShift_compiles(t);
+            RightShiftAssign_compiles(t);
+            Subtract_compiles(t);
+            SubtractAssign_compiles(t);
+            SubtractAssignChecked_compiles(t);
+            SubtractChecked_compiles(t);
         }
 
 
-        public void Add_compiles()
+        public void Add_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -81,7 +80,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void AddAssign_compiles()
+        public void AddAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -94,7 +93,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void AddAssignChecked_compiles()
+        public void AddAssignChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -107,7 +106,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void AddChecked_compiles()
+        public void AddChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -120,7 +119,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void And_compiles()
+        public void And_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -133,7 +132,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void AndAlso_compiles()
+        public void AndAlso_compiles(TestContext t)
         {
             var param = Parameter(typeof(bool), "b");
             var expression = Lambda<Func<bool, bool>>(
@@ -146,7 +145,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void AndAssign_compiles()
+        public void AndAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -159,7 +158,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ArrayIndex_compiles()
+        public void ArrayIndex_compiles(TestContext t)
         {
             var param = Parameter(typeof(string[]), "s");
             var expression = Lambda<Func<string[], string>>(
@@ -172,7 +171,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Assign_compiles()
+        public void Assign_compiles(TestContext t)
         {
             var param = Parameter(typeof(string), "s");
             var expression = Lambda<Func<string, string>>(
@@ -185,7 +184,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Coalesce_compiles()
+        public void Coalesce_compiles(TestContext t)
         {
             var param = Parameter(typeof(string), "s");
             var expression = Lambda<Func<string, string>>(
@@ -198,7 +197,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Divide_compiles()
+        public void Divide_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -211,7 +210,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void DivideAssign_compiles()
+        public void DivideAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -224,7 +223,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Equal_compiles()
+        public void Equal_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -237,7 +236,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ExclusiveOr_compiles()
+        public void ExclusiveOr_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -250,7 +249,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ExclusiveOrAssign_compiles()
+        public void ExclusiveOrAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -263,7 +262,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void GreaterThan_compiles()
+        public void GreaterThan_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -276,7 +275,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void GreaterThanOrEqual_compiles()
+        public void GreaterThanOrEqual_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -293,7 +292,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void LeftShift_compiles()
+        public void LeftShift_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -306,7 +305,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void LeftShiftAssign_compiles()
+        public void LeftShiftAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -319,7 +318,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void LessThan_compiles()
+        public void LessThan_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -332,7 +331,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void LessThanOrEqual_compiles()
+        public void LessThanOrEqual_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -345,7 +344,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MakeBinary_Add_compiles()
+        public void MakeBinary_Add_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -358,7 +357,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MakeBinary_ArrayIndex_compiles()
+        public void MakeBinary_ArrayIndex_compiles(TestContext t)
         {
             var param = Parameter(typeof(string[]), "s");
             var expression = Lambda<Func<string[], string>>(
@@ -371,7 +370,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MakeBinary_Assign_compiles()
+        public void MakeBinary_Assign_compiles(TestContext t)
         {
             var param = Parameter(typeof(string), "s");
             var expression = Lambda<Func<string, string>>(
@@ -384,7 +383,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MakeBinary_Coalesce_compiles()
+        public void MakeBinary_Coalesce_compiles(TestContext t)
         {
             var param = Parameter(typeof(string), "s");
             var expression = Lambda<Func<string, string>>(
@@ -397,7 +396,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Issue399_Coalesce_for_nullable_long_Automapper_test_Should_substitute_zero_for_null()
+        public void Issue399_Coalesce_for_nullable_long_Automapper_test_Should_substitute_zero_for_null(TestContext t)
         {
             var paramSource = Parameter(typeof(Source), "s");
             var paramDest = Parameter(typeof(Destination), "d");
@@ -425,7 +424,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Issue399_Coalesce_for_nullable_long_and_non_nullable_long()
+        public void Issue399_Coalesce_for_nullable_long_and_non_nullable_long(TestContext t)
         {
             var paramSource = Parameter(typeof(Source), "s");
             var paramDest = Parameter(typeof(Destination), "d");
@@ -463,7 +462,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Modulo_compiles()
+        public void Modulo_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -476,7 +475,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ModuloAssign_compiles()
+        public void ModuloAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -489,7 +488,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Multiply_compiles()
+        public void Multiply_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -502,7 +501,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MultiplyAssign_compiles()
+        public void MultiplyAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -515,7 +514,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MultiplyAssignChecked_compiles()
+        public void MultiplyAssignChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -528,7 +527,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void MultiplyChecked_compiles()
+        public void MultiplyChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -541,7 +540,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void NotEqual_compiles()
+        public void NotEqual_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, bool>>(
@@ -554,7 +553,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Or_compiles()
+        public void Or_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -567,7 +566,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void OrAssign_compiles()
+        public void OrAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -580,7 +579,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void OrElse_compiles()
+        public void OrElse_compiles(TestContext t)
         {
             var param = Parameter(typeof(bool), "b");
             var expression = Lambda<Func<bool, bool>>(
@@ -593,7 +592,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Power_compiles()
+        public void Power_compiles(TestContext t)
         {
             var param = Parameter(typeof(double), "d");
             var expression = Lambda<Func<double, double>>(
@@ -606,7 +605,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void PowerAssign_compiles()
+        public void PowerAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(double), "d");
             var expression = Lambda<Func<double, double>>(
@@ -619,7 +618,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ReferenceEqual_compiles()
+        public void ReferenceEqual_compiles(TestContext t)
         {
             const string Value = "test";
             var param = Parameter(typeof(object), "o");
@@ -633,7 +632,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ReferenceEqual_in_Action_compiles()
+        public void ReferenceEqual_in_Action_compiles(TestContext t)
         {
             const string Value = "test";
             var param = Parameter(typeof(object), "o");
@@ -650,7 +649,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void ReferenceNotEqual_compiles()
+        public void ReferenceNotEqual_compiles(TestContext t)
         {
             const string Value = "test";
             var param = Parameter(typeof(object), "o");
@@ -668,7 +667,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void RightShift_compiles()
+        public void RightShift_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -681,7 +680,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void RightShiftAssign_compiles()
+        public void RightShiftAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -694,7 +693,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Subtract_compiles()
+        public void Subtract_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -707,7 +706,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void SubtractAssign_compiles()
+        public void SubtractAssign_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -720,7 +719,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void SubtractAssignChecked_compiles()
+        public void SubtractAssignChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(
@@ -733,7 +732,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void SubtractChecked_compiles()
+        public void SubtractChecked_compiles(TestContext t)
         {
             var param = Parameter(typeof(int), "i");
             var expression = Lambda<Func<int, int>>(

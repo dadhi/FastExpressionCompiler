@@ -15,33 +15,32 @@ using System.Linq.Expressions;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
+public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        TestCollectionAssertAreEqual();
-        TestCollectionAssertAreEqual_2();
-        TestCollectionAssertAreEqual_3();
+        TestCollectionAssertAreEqual(t);
+        TestCollectionAssertAreEqual_2(t);
+        TestCollectionAssertAreEqual_3(t);
 
-        ConvertChecked_int_to_byte_enum();
-        Convert_int_to_byte_enum();
-        Convert_byte_to_enum();
-        Convert_byte_to_nullable_enum();
+        ConvertChecked_int_to_byte_enum(t);
+        Convert_int_to_byte_enum(t);
+        Convert_byte_to_enum(t);
+        Convert_byte_to_nullable_enum(t);
 
-        Convert_nullable_to_nullable_given_the_conv_op_of_underlying_to_underlying();
+        Convert_nullable_to_nullable_given_the_conv_op_of_underlying_to_underlying(t);
 
-        Convert_nullable_enum_into_the_underlying_nullable_type();
-        Convert_nullable_enum_into_the_compatible_to_underlying_nullable_type();
+        Convert_nullable_enum_into_the_underlying_nullable_type(t);
+        Convert_nullable_enum_into_the_compatible_to_underlying_nullable_type(t);
 
-        Convert_nullable_enum_using_the_conv_op();
-        Convert_nullable_enum_using_the_Passed_conv_method();
+        Convert_nullable_enum_using_the_conv_op(t);
+        Convert_nullable_enum_using_the_Passed_conv_method(t);
 
-        Convert_nullable_enum_using_the_conv_op_with_nullable_param();
+        Convert_nullable_enum_using_the_conv_op_with_nullable_param(t);
 
-        Original_case();
-        The_operator_method_is_provided_in_Convert();
+        Original_case(t);
+        The_operator_method_is_provided_in_Convert(t);
 
-        return 15;
     }
 
     public struct FooBarTests : ITestX
@@ -64,7 +63,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         }
     }
 
-    public void TestCollectionAssertAreEqual()
+    public void TestCollectionAssertAreEqual(TestContext t)
     {
         var expected = new[] { 1, 3, 5, 7, 9, 11, 13, 15 };
         var actual = new[] { 1, 3, 6, 7, 9, 12, 14, 15 };
@@ -73,7 +72,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(expected, actual));
     }
 
-    public void TestCollectionAssertAreEqual_2()
+    public void TestCollectionAssertAreEqual_2(TestContext t)
     {
         var expected = new[] { 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 0 };
         var actual = new[] { 0, 3, 5, 7, 9, 11, 13, 15, 17, 19, 22, 0, 1 };
@@ -82,7 +81,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(expected, actual));
     }
 
-    public void TestCollectionAssertAreEqual_3()
+    public void TestCollectionAssertAreEqual_3(TestContext t)
     {
         var expected = new[] { "1", "3", "55555555555555555555555555555555555555555555555555555", "7", "9", "11", "13", "15", "17", "19", "21", "0" };
         var actual = new[] { "1", "3", "555555555555555555555555yuh55555555555555555555555555", "7", "9", "11", "13", "15", "17", "19", "21", "1" };
@@ -91,7 +90,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(expected, actual));
     }
 
-    public void Convert_byte_to_nullable_enum()
+    public void Convert_byte_to_nullable_enum(TestContext t)
     {
         var conversion = Convert(Constant((byte)5, typeof(byte)), typeof(Hey?));
         var e = Lambda<Func<Hey?>>(conversion);
@@ -106,7 +105,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(Hey.Sailor, ff());
     }
 
-    public void Convert_byte_to_enum()
+    public void Convert_byte_to_enum(TestContext t)
     {
         var conversion = Convert(Constant((byte)5, typeof(byte)), typeof(Hey));
         var e = Lambda<Func<Hey>>(conversion);
@@ -121,7 +120,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(Hey.Sailor, ff());
     }
 
-    public void Convert_int_to_byte_enum()
+    public void Convert_int_to_byte_enum(TestContext t)
     {
         var n = Parameter(typeof(int), "n");
         var conversion = Convert(n, typeof(Hey));
@@ -139,7 +138,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(default(Hey), ff(Byte.MaxValue + 1));
     }
 
-    public void ConvertChecked_int_to_byte_enum()
+    public void ConvertChecked_int_to_byte_enum(TestContext t)
     {
         var n = Parameter(typeof(int), "n");
         var conversion = ConvertChecked(n, typeof(Hey));
@@ -176,7 +175,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
 
     public enum Hey : byte { Sailor = 5 }
 
-    public void Convert_nullable_enum_into_the_underlying_nullable_type()
+    public void Convert_nullable_enum_into_the_underlying_nullable_type(TestContext t)
     {
         var conversion = Convert(Constant(Hey.Sailor, typeof(Hey?)), typeof(byte?));
         var e = Lambda<Func<byte?>>(conversion);
@@ -191,7 +190,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(5, ff().Value);
     }
 
-    public void Convert_nullable_enum_into_the_compatible_to_underlying_nullable_type()
+    public void Convert_nullable_enum_into_the_compatible_to_underlying_nullable_type(TestContext t)
     {
         var conversion = Convert(Constant(Hey.Sailor, typeof(Hey?)), typeof(int?));
         var e = Lambda<Func<int?>>(conversion);
@@ -213,7 +212,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         public static explicit operator Foo(Hey hey) => new Foo { Value = (int)hey };
     }
 
-    public void Convert_nullable_enum_using_the_conv_op()
+    public void Convert_nullable_enum_using_the_conv_op(TestContext t)
     {
         var conversion = Convert(Constant(Hey.Sailor, typeof(Hey?)), typeof(Foo));
         var e = Lambda<Func<Foo>>(conversion);
@@ -228,7 +227,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(5, ff().Value);
     }
 
-    public void Convert_nullable_enum_using_the_Passed_conv_method()
+    public void Convert_nullable_enum_using_the_Passed_conv_method(TestContext t)
     {
         var conversion = Convert(Constant(Hey.Sailor, typeof(Hey?)), typeof(Foo),
             typeof(Foo).GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -255,7 +254,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         public static explicit operator Bar?(Hey? hey) => !hey.HasValue ? null : new Bar { Value = (int)hey.Value };
     }
 
-    public void Convert_nullable_enum_using_the_conv_op_with_nullable_param()
+    public void Convert_nullable_enum_using_the_conv_op_with_nullable_param(TestContext t)
     {
         var conversion = Convert(Constant(null, typeof(Hey?)), typeof(Bar));
         var e = Lambda<Func<Bar>>(conversion);
@@ -276,7 +275,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         public static explicit operator Jazz(int n) => new Jazz { Value = n };
     }
 
-    public void Convert_nullable_to_nullable_given_the_conv_op_of_underlying_to_underlying()
+    public void Convert_nullable_to_nullable_given_the_conv_op_of_underlying_to_underlying(TestContext t)
     {
         var conversion = Convert(Constant(42, typeof(int?)), typeof(Jazz?));
         var e = Lambda<Func<Jazz?>>(conversion);
@@ -291,7 +290,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.AreEqual(42, fs().Value.Value);
     }
 
-    public void Original_case()
+    public void Original_case(TestContext t)
     {
         var ctorMethodInfo = typeof(SampleType).GetConstructors()[0];
 
@@ -324,7 +323,7 @@ public class Issue451_Operator_implicit_explicit_produces_InvalidProgram : ITest
         Asserts.IsNull(sample_fast2());
     }
 
-    public void The_operator_method_is_provided_in_Convert()
+    public void The_operator_method_is_provided_in_Convert(TestContext t)
     {
         var ctorMethodInfo = typeof(SampleType).GetConstructors()[0];
 

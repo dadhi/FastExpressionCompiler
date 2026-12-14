@@ -10,17 +10,16 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue442_TryCatch_and_the_Goto_outside_problems : ITest
+public class Issue442_TryCatch_and_the_Goto_outside_problems : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case_2();
-        Original_case_1();
-        return 2;
+        Original_case_2(t);
+        Original_case_1(t);
     }
 
 
-    public void Original_case_1()
+    public void Original_case_1(TestContext t)
     {
         var label = Label("label");
         var variable = Variable(typeof(int), "variable");
@@ -61,7 +60,7 @@ public class Issue442_TryCatch_and_the_Goto_outside_problems : ITest
     }
 
 
-    public void Original_case_2()
+    public void Original_case_2(TestContext t)
     {
         // FEC throws `System.ArgumentException: Bad label content in ILGenerator.`
         var label = Label("label");

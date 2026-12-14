@@ -14,13 +14,12 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue146_bool_par : ITest
+    public class Issue146_bool_par : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            Test2();
-            return 2;
+            Test1(t);
+            Test2(t);
         }
 
         class MyObject
@@ -32,7 +31,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var objParam = Parameter(typeof(MyObject), "myObj");
             var boolParam = Parameter(typeof(bool), "isSomething");
@@ -62,7 +61,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test2()
+        public void Test2(TestContext t)
         {
             var objParam = Parameter(typeof(MyClass), "myObj");
             var boolParam = Parameter(typeof(bool), "isSomething");

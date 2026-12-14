@@ -4,6 +4,9 @@
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #else
 using System.Linq.Expressions;
 using static System.Linq.Expressions.Expression;
@@ -11,23 +14,21 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class EqualityOperatorsTests : ITest
+    public struct EqualityOperatorsTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Greater_or_equal_than_DateTime_constant();
-            Less_or_equal_than_DateTime_constant();
+            Greater_or_equal_than_DateTime_constant(t);
+            Less_or_equal_than_DateTime_constant(t);
 
-            Greater_or_equal_than_DateTime_parameter();
-            Less_or_equal_than_DateTime_parameter();
-            Complex_expression_with_DateTime_Strings_and_Int();
-            Implicit_equal();
-
-            return 6;
+            Greater_or_equal_than_DateTime_parameter(t);
+            Less_or_equal_than_DateTime_parameter(t);
+            Complex_expression_with_DateTime_Strings_and_Int(t);
+            Implicit_equal(t);
         }
 
 
-        public void Greater_or_equal_than_DateTime_parameter()
+        public void Greater_or_equal_than_DateTime_parameter(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<DateTime, bool>> se =
                 dt => dt >= DateTime.Now;
@@ -39,7 +40,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Less_or_equal_than_DateTime_parameter()
+        public void Less_or_equal_than_DateTime_parameter(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<DateTime, bool>> se =
                 dt => dt <= DateTime.Now;
@@ -51,7 +52,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Implicit_equal()
+        public void Implicit_equal(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<EntityWithImplicitEquality, Entity, bool>> se =
                 (ewe, entity) => ewe == entity;
@@ -65,7 +66,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Complex_expression_with_DateTime_Strings_and_Int()
+        public void Complex_expression_with_DateTime_Strings_and_Int(TestContext t)
         {
             var dtNow = DateTime.Now;
             var version = new Entity { DateType = 1, AvailableDate = dtNow };
@@ -94,7 +95,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Greater_or_equal_than_DateTime_constant()
+        public void Greater_or_equal_than_DateTime_constant(TestContext t)
         {
             var dtNow = Constant(DateTime.Now);
             var e = Lambda<Func<bool>>(
@@ -106,7 +107,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Less_or_equal_than_DateTime_constant()
+        public void Less_or_equal_than_DateTime_constant(TestContext t)
         {
             var dtNow = Constant(DateTime.Now);
             var e = Lambda<Func<bool>>(

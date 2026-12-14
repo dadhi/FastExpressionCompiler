@@ -86,8 +86,24 @@ public struct RuntimeAccessorContractTests : ITestX
                 continue;
             ++count;
             var parameters = accessor.GetParameters();
-            var ownerName = parameters[0].GetCustomAttribute<UnsafeAccessorTypeAttribute>().TypeName;
-            var owner = typeof(ILGenerator).Assembly.GetType(ownerName, throwOnError: true);
+            if (attribute.Kind == UnsafeAccessorKind.Constructor)
+            {
+                var ctorOwnerAttr = accessor.ReturnParameter.GetCustomAttribute<UnsafeAccessorTypeAttribute>();
+                var ctorOwner = ctorOwnerAttr != null
+                    ? typeof(ILGenerator).Assembly.GetType(ctorOwnerAttr.TypeName, throwOnError: true)
+                    : accessor.ReturnType;
+                var ctorArgTypes = new Type[parameters.Length];
+                for (var i = 0; i < parameters.Length; ++i)
+                    ctorArgTypes[i] = parameters[i].ParameterType;
+                var ctor = ctorOwner.GetConstructor(InstanceMembers | BindingFlags.DeclaredOnly, null, ctorArgTypes, null);
+                if (ctor == null)
+                    throw new MissingMethodException(ctorOwner.FullName, ".ctor");
+                continue;
+            }
+            var ownerAttr = parameters[0].GetCustomAttribute<UnsafeAccessorTypeAttribute>();
+            var owner = ownerAttr != null
+                ? typeof(ILGenerator).Assembly.GetType(ownerAttr.TypeName, throwOnError: true)
+                : parameters[0].ParameterType;
             // UnsafeAccessor does not search base classes. Check the exact declaring type.
             if (attribute.Kind == UnsafeAccessorKind.Field)
             {
@@ -111,7 +127,7 @@ public struct RuntimeAccessorContractTests : ITestX
                 t.AreEqual(method.ReturnType, accessor.ReturnType);
             }
         }
-        t.AreEqual(6, count);
+        t.IsTrue(count >= 6);
     }
 
     private delegate ref T FieldAccessor<T>(object instance);

@@ -9,12 +9,11 @@ using System.Linq.Expressions;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public struct Issue460_ArgumentException_when_converting_from_object_to_type_with_explicit_operator : ITest
+public struct Issue460_ArgumentException_when_converting_from_object_to_type_with_explicit_operator : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Original_case1();
-        return 1;
+        Original_case1(t);
     }
 
     private sealed class TestClass
@@ -27,7 +26,7 @@ public struct Issue460_ArgumentException_when_converting_from_object_to_type_wit
         public static explicit operator TestClass2(int value) => new();
     }
 
-    public void Original_case1()
+    public void Original_case1(TestContext t)
     {
         var setPropMethod = typeof(TestClass).GetProperty(nameof(TestClass.ClassProp)).SetMethod;
         var valueParamType = setPropMethod.GetParameters()[0].ParameterType;

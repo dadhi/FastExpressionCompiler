@@ -22,6 +22,28 @@ public class Issue475_Reuse_DynamicMethod_if_possible : ITestX
         TryToReuseIlGenerator_for_any_signature(t);
         TryToReuseIlGenerator(t);
         TryToReuseTheDynamicMethod_FailedWithInternalClrError_BecauseTheResultDelegateIsLinkedWithDynamicMethod(t);
+        Pooled_ILGenerator_local_signature_should_not_overflow_or_corrupt_previous_lambda(t);
+    }
+
+    void Pooled_ILGenerator_local_signature_should_not_overflow_or_corrupt_previous_lambda(TestContext t)
+    {
+        // Compile a lambda with a single primitive local (which trims m_localSignature to 4 bytes on CreateDelegate),
+        // then immediately compile a second lambda with a non-primitive class local reusing the same pooled ILGenerator,
+        // before invoking either delegate (verifying neither InternalAddRuntimeType overflow nor un-JITted local sig corruption).
+        var pInt = Parameter(typeof(int), "x");
+        var vInt = Variable(typeof(int), "v");
+        var expr1 = Lambda<Func<int, int>>(Block([vInt], Assign(vInt, Add(pInt, Constant(1))), vInt), pInt);
+
+        var pUri = Parameter(typeof(Uri), "u");
+        var vUri = Variable(typeof(Uri), "v");
+        var expr2 = Lambda<Func<Uri, Uri>>(Block([vUri], Assign(vUri, pUri), vUri), pUri);
+
+        var f1 = expr1.CompileFast(true);
+        var f2 = expr2.CompileFast(true);
+
+        var uri = new Uri("https://example.com");
+        t.AreEqual(42, f1(41));
+        t.AreEqual(uri, f2(uri));
     }
 
     internal static FieldInfo IlGeneratorField = typeof(DynamicMethod).GetField("_ilGenerator", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -579,7 +601,9 @@ public class Issue475_Reuse_DynamicMethod_if_possible : ITestX
 
     internal static FieldInfo MethodHandleField = typeof(DynamicMethod).GetField("_methodHandle", BindingFlags.Instance | BindingFlags.NonPublic);
     internal static MethodInfo GetMethodDescriptorMethod = typeof(DynamicMethod).GetMethod("GetMethodDescriptor", BindingFlags.Instance | BindingFlags.NonPublic);
-    internal static MethodInfo CreateDelegateMethod = typeof(Delegate).GetMethod("CreateDelegateNoSecurityCheck", BindingFlags.Static | BindingFlags.NonPublic);
+    internal static MethodInfo CreateDelegateMethod =
+        typeof(Delegate).GetMethod("CreateDelegateNoSecurityCheck", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? typeof(Delegate).GetMethod("CreateDelegateForDynamicMethod", BindingFlags.Static | BindingFlags.NonPublic);
 
     void TryToReuseTheDynamicMethod_FailedWithInternalClrError_BecauseTheResultDelegateIsLinkedWithDynamicMethod(TestContext t)
     {
@@ -598,7 +622,9 @@ public class Issue475_Reuse_DynamicMethod_if_possible : ITestX
         il.Emit(OpCodes.Ret);
 
         var runtimeMethodHandle = GetMethodDescriptorMethod.Invoke(dynMethod, null);
-        var func = (Func<int, int>)CreateDelegateMethod.Invoke(null, [typeof(Func<int, int>), ExpressionCompiler.EmptyArrayClosure, runtimeMethodHandle]);
+        var func = (Func<int, int>)(CreateDelegateMethod.GetParameters().Length == 4
+            ? CreateDelegateMethod.Invoke(null, [typeof(Func<int, int>), ExpressionCompiler.EmptyArrayClosure, runtimeMethodHandle, dynMethod])
+            : CreateDelegateMethod.Invoke(null, [typeof(Func<int, int>), ExpressionCompiler.EmptyArrayClosure, runtimeMethodHandle]));
 
         // var func = (Func<int, int>)dynMethod.CreateDelegate(typeof(Func<int, int>), ExpressionCompiler.EmptyArrayClosure);
         t.AreEqual(41, func(41));

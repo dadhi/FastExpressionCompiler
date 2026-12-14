@@ -5,6 +5,9 @@ using System.Diagnostics;
 #if LIGHT_EXPRESSION
 using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.UnitTests
+#elif FLAT_EXPRESSION
+using static FastExpressionCompiler.FlatExpression.Expr;
+namespace FastExpressionCompiler.FlatExpression.UnitTests
 #else
 using System.Linq.Expressions;
 using static System.Linq.Expressions.Expression;
@@ -12,27 +15,27 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ConditionalOperatorsTests : ITest
+    public struct ConditionalOperatorsTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Ternarary_operator_with_logical_op();
-            Test_IfThenElse();
-            IfThen_with_block();
-            IfThenElse_with_block();
+            Ternarary_operator_with_logical_op(t);
+            Test_IfThenElse(t);
+            IfThen_with_block(t);
+            IfThenElse_with_block(t);
 
-            Logical_and();
-            Logical_or();
-            Logical_and_with_or();
-            Ternarary_operator_with_equality();
-            Ternarary_operator_with_not_equality();
-            Ternarary_operator_with_less_then();
-            Ternarary_operator_with_greater_then();
-            return 11;
+            Logical_and(t);
+            Logical_or(t);
+            Logical_and_with_or(t);
+            Logical_and_or_and(t);
+            Ternarary_operator_with_equality(t);
+            Ternarary_operator_with_not_equality(t);
+            Ternarary_operator_with_less_then(t);
+            Ternarary_operator_with_greater_then(t);
         }
 
 
-        public void Logical_and()
+        public void Logical_and(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -46,7 +49,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Logical_or()
+        public void Logical_or(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -59,7 +62,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Logical_and_with_or()
+        public void Logical_and_with_or(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -72,7 +75,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Logical_and_or_and()
+        public void Logical_and_or_and(TestContext tc)
         {
             var f = false;
             var t = true;
@@ -89,7 +92,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Ternarary_operator_with_equality()
+        public void Ternarary_operator_with_equality(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -103,7 +106,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Ternarary_operator_with_not_equality()
+        public void Ternarary_operator_with_not_equality(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -117,7 +120,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Ternarary_operator_with_less_then()
+        public void Ternarary_operator_with_less_then(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -131,7 +134,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Ternarary_operator_with_greater_then()
+        public void Ternarary_operator_with_greater_then(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -144,7 +147,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(string.Concat(s, "ccc"), dlg());
         }
 
-        public void Ternarary_operator_with_logical_op()
+        public void Ternarary_operator_with_logical_op(TestContext t)
         {
             var x = 1;
             var s = "Test";
@@ -163,7 +166,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(string.Concat(s, "ccc"), dlg());
         }
 
-        public void Test_IfThenElse()
+        public void Test_IfThenElse(TestContext t)
         {
             const bool test = true;
 
@@ -191,7 +194,7 @@ namespace FastExpressionCompiler.UnitTests
         public static void WriteLine(string s) => Debug.WriteLine(s);
 
 
-        public void IfThen_with_block()
+        public void IfThen_with_block(TestContext t)
         {
             var variable = Variable(typeof(int));
             var param = Parameter(typeof(bool));
@@ -212,7 +215,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void IfThenElse_with_block()
+        public void IfThenElse_with_block(TestContext t)
         {
             var variable = Variable(typeof(int));
             var param = Parameter(typeof(bool));

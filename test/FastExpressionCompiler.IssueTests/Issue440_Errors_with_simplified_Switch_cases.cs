@@ -11,22 +11,20 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue440_Errors_with_simplified_Switch_cases : ITest
+public class Issue440_Errors_with_simplified_Switch_cases : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Switch_with_single_case_without_default();
+        Switch_with_single_case_without_default(t);
 #if !NETFRAMEWORK
-        Switch_with_no_cases_but_default();
+        Switch_with_no_cases_but_default(t);
         // Switch without cases is not supported in .NET 472
-        Switch_with_no_cases();
-        return 3;
+        Switch_with_no_cases(t);
 #endif
-        return 1;
     }
 
 
-    public void Switch_with_single_case_without_default()
+    public void Switch_with_single_case_without_default(TestContext t)
     {
         var label = Label("after_switch");
         var block = Block(
@@ -55,7 +53,7 @@ public class Issue440_Errors_with_simplified_Switch_cases : ITest
     }
 
 
-    public void Switch_with_no_cases()
+    public void Switch_with_no_cases(TestContext t)
     {
         var block = Block(
             Switch(
@@ -86,7 +84,7 @@ public class Issue440_Errors_with_simplified_Switch_cases : ITest
     }
 
 
-    public void Switch_with_no_cases_but_default()
+    public void Switch_with_no_cases_but_default(TestContext t)
     {
         var block = Block(
             Switch(

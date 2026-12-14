@@ -12,14 +12,13 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue500_IndexOutOfRangeException_with_value_objects_implicit_conversions : ITest
+public class Issue500_IndexOutOfRangeException_with_value_objects_implicit_conversions : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Implicit_conv_op_via_abstract_base_class_param_in_closure();
-        Implicit_conv_op_via_non_abstract_base_class_param_in_closure();
-        Implicit_conv_op_via_abstract_base_class_param_directly();
-        return 3;
+        Implicit_conv_op_via_abstract_base_class_param_in_closure(t);
+        Implicit_conv_op_via_non_abstract_base_class_param_in_closure(t);
+        Implicit_conv_op_via_abstract_base_class_param_directly(t);
     }
 
     public abstract class PrimitiveValueObject<TInput, TOutput>
@@ -37,7 +36,7 @@ public class Issue500_IndexOutOfRangeException_with_value_objects_implicit_conve
 
     // Reproduces the original issue: implicit conversion operator on an abstract base class
     // used within a closure-captured variable wrapped in Convert(..., typeof(object))
-    public void Implicit_conv_op_via_abstract_base_class_param_in_closure()
+    public void Implicit_conv_op_via_abstract_base_class_param_in_closure(TestContext t)
     {
         var captured = new MyPrimitive("Hello world");
 
@@ -76,7 +75,7 @@ public class Issue500_IndexOutOfRangeException_with_value_objects_implicit_conve
     }
 
     // Same case but with a non-abstract base class (previously caused InvalidProgramException)
-    public void Implicit_conv_op_via_non_abstract_base_class_param_in_closure()
+    public void Implicit_conv_op_via_non_abstract_base_class_param_in_closure(TestContext t)
     {
         var captured = new DerivedPrimitive("Hello world");
 
@@ -101,7 +100,7 @@ public class Issue500_IndexOutOfRangeException_with_value_objects_implicit_conve
 
     // Same conversion but with a direct (non-closure) parameter; the method must be passed explicitly
     // because the derived class does not directly declare the static op_Implicit (it is on the base class).
-    public void Implicit_conv_op_via_abstract_base_class_param_directly()
+    public void Implicit_conv_op_via_abstract_base_class_param_directly(TestContext t)
     {
         var param = Parameter(typeof(MyPrimitive), "p");
 

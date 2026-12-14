@@ -13,16 +13,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue322_NullableIntArgumentWithDefaultIntValue : ITest
+    public class Issue322_NullableIntArgumentWithDefaultIntValue : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            return 1;
+            Test(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             var e = new Expression[3]; // the unique expressions
             var expr = Lambda<Func<MyService_NullableIntArgWithIntValue>>( //$

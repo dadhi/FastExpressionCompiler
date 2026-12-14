@@ -15,16 +15,15 @@ namespace FastExpressionCompiler.LightExpression.IssueTests
     using System.Reflection;
 
 
-    public class Issue150_New_AttemptToReadProtectedMemory : ITest
+    public class Issue150_New_AttemptToReadProtectedMemory : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Nested_Assignments_Should_Work();
-            return 1;
+            Nested_Assignments_Should_Work(t);
         }
 
 
-        public void Nested_Assignments_Should_Work()
+        public void Nested_Assignments_Should_Work(TestContext t)
         {
             // Builds:
             // 

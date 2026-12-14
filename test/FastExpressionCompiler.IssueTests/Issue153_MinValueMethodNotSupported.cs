@@ -11,16 +11,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue153_MinValueMethodNotSupported : ITest
+    public class Issue153_MinValueMethodNotSupported : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Int_MinValue_Should_Work();
-            return 1;
+            Int_MinValue_Should_Work(t);
         }
 
 
-        public void Int_MinValue_Should_Work()
+        public void Int_MinValue_Should_Work(TestContext t)
         {
             var minValueField = typeof(int).GetField("MinValue");
             var minValue = Field(null, minValueField);

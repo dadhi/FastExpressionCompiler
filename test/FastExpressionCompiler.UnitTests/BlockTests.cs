@@ -14,33 +14,32 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.UnitTests
 #endif
 {
-    public class BlockTests : ITest
+    public class BlockTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Block_local_variable_assignment();
-            Block_local_variable_assignment_array_closure();
-            Block_local_variable_assignment_with_lambda_with_param();
-            Block_local_variable_assignment_with_lambda_with_param_array_closure();
-            Block_local_variable_assignment_return_with_variable();
-            Block_local_variable_assignment_return_with_variable_array_closure();
-            Block_local_variable_assignment_with_member_init();
-            Block_local_variable_assignment_with_member_init_array_closure();
-            Block_local_variable_assignment_with_lambda_invoke();
-            Block_returning_the_nested_lambda_assigning_the_outer_parameter();
-            Block_calling_non_void_method_returning_the_nested_lambda_assigning_the_outer_parameter();
-            Block_calling_non_void_method_returning_the_nested_lambda_incrementing_the_outer_parameter();
-            Block_assigning_local_variable_then_returning_the_nested_lambda_which_reassigns_the_variable();
-            Block_assigning_local_ValueType_variable_then_returning_the_nested_lambda_which_reassigns_the_variable();
-            Block_local_variable_assignment_with_lambda_invoke_plus_external_assignment();
-            Block_local_variable_assignment_with_lambda_invoke_array_closure();
-            Block_local_variable_assignment_with_lambda_invoke_with_param_override();
-            Block_local_variable_assignment_with_lambda_invoke_with_param_override_array_closure();
+            Block_local_variable_assignment(t);
+            Block_local_variable_assignment_array_closure(t);
+            Block_local_variable_assignment_with_lambda_with_param(t);
+            Block_local_variable_assignment_with_lambda_with_param_array_closure(t);
+            Block_local_variable_assignment_return_with_variable(t);
+            Block_local_variable_assignment_return_with_variable_array_closure(t);
+            Block_local_variable_assignment_with_member_init(t);
+            Block_local_variable_assignment_with_member_init_array_closure(t);
+            Block_local_variable_assignment_with_lambda_invoke(t);
+            Block_returning_the_nested_lambda_assigning_the_outer_parameter(t);
+            Block_calling_non_void_method_returning_the_nested_lambda_assigning_the_outer_parameter(t);
+            Block_calling_non_void_method_returning_the_nested_lambda_incrementing_the_outer_parameter(t);
+            Block_assigning_local_variable_then_returning_the_nested_lambda_which_reassigns_the_variable(t);
+            Block_assigning_local_ValueType_variable_then_returning_the_nested_lambda_which_reassigns_the_variable(t);
+            Block_local_variable_assignment_with_lambda_invoke_plus_external_assignment(t);
+            Block_local_variable_assignment_with_lambda_invoke_array_closure(t);
+            Block_local_variable_assignment_with_lambda_invoke_with_param_override(t);
+            Block_local_variable_assignment_with_lambda_invoke_with_param_override_array_closure(t);
 
-            return 18;
         }
 
-        public void Block_local_variable_assignment()
+        public void Block_local_variable_assignment(TestContext t)
         {
             var variable = Variable(typeof(int));
             var variable2 = Variable(typeof(int));
@@ -70,7 +69,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_array_closure()
+        public void Block_local_variable_assignment_array_closure(TestContext t)
         {
             var variables = Vars<int>().Take(2).ToArray();
 
@@ -87,7 +86,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_invoke()
+        public void Block_local_variable_assignment_with_lambda_invoke(TestContext t)
         {
             var variable = Variable(typeof(int));
 
@@ -113,7 +112,7 @@ namespace FastExpressionCompiler.UnitTests
         public static int Inc(int i) => i + 1;
 
 
-        public void Block_calling_non_void_method_returning_the_nested_lambda_assigning_the_outer_parameter()
+        public void Block_calling_non_void_method_returning_the_nested_lambda_assigning_the_outer_parameter(TestContext t)
         {
             var p = Parameter(typeof(int), "p");
 
@@ -140,7 +139,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_calling_non_void_method_returning_the_nested_lambda_incrementing_the_outer_parameter()
+        public void Block_calling_non_void_method_returning_the_nested_lambda_incrementing_the_outer_parameter(TestContext t)
         {
             var p = Parameter(typeof(int), "p");
 
@@ -172,7 +171,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_returning_the_nested_lambda_assigning_the_outer_parameter()
+        public void Block_returning_the_nested_lambda_assigning_the_outer_parameter(TestContext t)
         {
             var p = Parameter(typeof(int), "p");
 
@@ -196,7 +195,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_assigning_local_variable_then_returning_the_nested_lambda_which_reassigns_the_variable()
+        public void Block_assigning_local_variable_then_returning_the_nested_lambda_which_reassigns_the_variable(TestContext t)
         {
             var variable = Variable(typeof(string));
 
@@ -224,7 +223,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_assigning_local_ValueType_variable_then_returning_the_nested_lambda_which_reassigns_the_variable()
+        public void Block_assigning_local_ValueType_variable_then_returning_the_nested_lambda_which_reassigns_the_variable(TestContext t)
         {
             var variable = Variable(typeof(int));
 
@@ -244,7 +243,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_invoke_plus_external_assignment()
+        public void Block_local_variable_assignment_with_lambda_invoke_plus_external_assignment(TestContext t)
         {
             var variable = Variable(typeof(int));
 
@@ -259,7 +258,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_invoke_array_closure()
+        public void Block_local_variable_assignment_with_lambda_invoke_array_closure(TestContext t)
         {
             var variables = Vars<int>().Take(20).ToArray();
 
@@ -276,7 +275,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_with_param()
+        public void Block_local_variable_assignment_with_lambda_with_param(TestContext t)
         {
             var variable = Variable(typeof(int));
             var variable2 = Variable(typeof(int));
@@ -296,7 +295,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_with_param_array_closure()
+        public void Block_local_variable_assignment_with_lambda_with_param_array_closure(TestContext t)
         {
             var variables = Vars<int>().Take(20).ToArray();
             var param = Parameter(typeof(int));
@@ -315,7 +314,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_invoke_with_param_override()
+        public void Block_local_variable_assignment_with_lambda_invoke_with_param_override(TestContext t)
         {
             var variable = Variable(typeof(int));
             var param = Parameter(typeof(int));
@@ -333,7 +332,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_lambda_invoke_with_param_override_array_closure()
+        public void Block_local_variable_assignment_with_lambda_invoke_with_param_override_array_closure(TestContext t)
         {
             var variables = Vars<int>().Take(20).ToArray();
             var param = Parameter(typeof(int));
@@ -351,7 +350,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_return_with_variable()
+        public void Block_local_variable_assignment_return_with_variable(TestContext t)
         {
             var variable = Variable(typeof(int));
 
@@ -368,7 +367,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_return_with_variable_array_closure()
+        public void Block_local_variable_assignment_return_with_variable_array_closure(TestContext t)
         {
             var variables = Vars<int>().Take(20).ToArray();
 
@@ -385,7 +384,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_member_init()
+        public void Block_local_variable_assignment_with_member_init(TestContext t)
         {
             var variable = Variable(typeof(A));
 
@@ -404,7 +403,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Block_local_variable_assignment_with_member_init_array_closure()
+        public void Block_local_variable_assignment_with_member_init_array_closure(TestContext t)
         {
             var variables = Vars<A>().Take(20).ToArray();
 

@@ -13,16 +13,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue170_Serializer_Person_Ref : ITest
+    public class Issue170_Serializer_Person_Ref : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            InvokeActionConstantIsSupported();
-            InvokeActionConstantIsSupportedSimpleClass_AddAssign();
-            InvokeActionConstantIsSupportedSimpleStruct_AddAssign();
-            InvokeActionConstantIsSupportedSimple();
-            InvokeActionConstantIsSupportedSimpleStruct();
-            return 5;
+            InvokeActionConstantIsSupported(t);
+            InvokeActionConstantIsSupportedSimpleClass_AddAssign(t);
+            InvokeActionConstantIsSupportedSimpleStruct_AddAssign(t);
+            InvokeActionConstantIsSupportedSimple(t);
+            InvokeActionConstantIsSupportedSimpleStruct(t);
         }
 
         delegate void DeserializeDelegate<T>(byte[] buffer, ref int offset, ref T value);
@@ -35,7 +34,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeActionConstantIsSupported()
+        public void InvokeActionConstantIsSupported(TestContext t)
         {
             var bufferArg = Parameter(typeof(byte[]), "buffer");
             var refOffsetArg = Parameter(typeof(int).MakeByRefType(), "offset");
@@ -97,7 +96,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeActionConstantIsSupportedSimple()
+        public void InvokeActionConstantIsSupportedSimple(TestContext t)
         {
             var refValueArg = Parameter(typeof(SimplePerson).MakeByRefType(), "value");
             void AssigningRefs(ref SimplePerson value) => value.Health = 5;
@@ -129,7 +128,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeActionConstantIsSupportedSimpleStruct()
+        public void InvokeActionConstantIsSupportedSimpleStruct(TestContext t)
         {
             var refValueArg = Parameter(typeof(SimplePersonStruct).MakeByRefType(), "value");
 
@@ -155,7 +154,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeActionConstantIsSupportedSimpleStruct_AddAssign()
+        public void InvokeActionConstantIsSupportedSimpleStruct_AddAssign(TestContext t)
         {
             var refValueArg = Parameter(typeof(SimplePersonStruct).MakeByRefType(), "value");
 
@@ -199,7 +198,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void InvokeActionConstantIsSupportedSimpleClass_AddAssign()
+        public void InvokeActionConstantIsSupportedSimpleClass_AddAssign(TestContext t)
         {
             var refValueArg = Parameter(typeof(SimplePersonClass).MakeByRefType(), "value");
 

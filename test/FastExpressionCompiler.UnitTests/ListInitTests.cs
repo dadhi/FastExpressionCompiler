@@ -14,12 +14,11 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ListInitTests : ITest
+    public class ListInitTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Simple_ListInit_works();
-            return 1;
+            Simple_ListInit_works(t);
         }
 
         public static Expression<Func<ListInitTests, IEnumerable<PropertyValue>>> Get_Simple_ListInit_Expression()
@@ -66,7 +65,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Simple_ListInit_works()
+        public void Simple_ListInit_works(TestContext t)
         {
             var expr = Get_Simple_ListInit_Expression();
 

@@ -11,18 +11,17 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue243_Pass_Parameter_By_Ref_is_supported : ITest
+    public class Issue243_Pass_Parameter_By_Ref_is_supported : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Lambda_Parameter_Passed_Into_Ref_Method();
-            Lambda_Ref_Parameter_Passed_Into_Ref_Method();
-            Lambda_Ref_Parameter_Passed_Into_Static_Value_Method();
-            Lambda_Ref_Parameter_Passed_Into_Instance_Value_Method();
-            Lambda_Ref_Parameter_Passed_Into_Struct_Instance_Value_Method();
-            Lambda_Ref_ValueType_Parameter_Passed_Into_Value_Method();
-            Lambda_Parameter_Passed_Into_Ref_Method_Extra_Assignment();
-            return 7;
+            Lambda_Parameter_Passed_Into_Ref_Method(t);
+            Lambda_Ref_Parameter_Passed_Into_Ref_Method(t);
+            Lambda_Ref_Parameter_Passed_Into_Static_Value_Method(t);
+            Lambda_Ref_Parameter_Passed_Into_Instance_Value_Method(t);
+            Lambda_Ref_Parameter_Passed_Into_Struct_Instance_Value_Method(t);
+            Lambda_Ref_ValueType_Parameter_Passed_Into_Value_Method(t);
+            Lambda_Parameter_Passed_Into_Ref_Method_Extra_Assignment(t);
         }
 
         public static string PassByRef(ref string test)
@@ -41,7 +40,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Parameter_Passed_Into_Ref_Method()
+        public void Lambda_Parameter_Passed_Into_Ref_Method(TestContext t)
         {
             var parameter = Parameter(typeof(string));
             var call = Call(GetType().GetMethod(nameof(PassByRef)), parameter);
@@ -61,7 +60,7 @@ namespace FastExpressionCompiler.IssueTests
         public delegate string RefValueTypeDelegate(ref int val);
 
 
-        public void Lambda_Ref_Parameter_Passed_Into_Ref_Method()
+        public void Lambda_Ref_Parameter_Passed_Into_Ref_Method(TestContext t)
         {
             var parameter = Parameter(typeof(string).MakeByRefType());
             var call = Call(GetType().GetMethod(nameof(PassByRef)), parameter);
@@ -77,7 +76,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Ref_Parameter_Passed_Into_Static_Value_Method()
+        public void Lambda_Ref_Parameter_Passed_Into_Static_Value_Method(TestContext t)
         {
             var parameter = Parameter(typeof(string).MakeByRefType());
 
@@ -113,7 +112,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Ref_Parameter_Passed_Into_Instance_Value_Method()
+        public void Lambda_Ref_Parameter_Passed_Into_Instance_Value_Method(TestContext t)
         {
             var i = Parameter(typeof(PassedByRefClass).MakeByRefType());
             var s = Parameter(typeof(string).MakeByRefType());
@@ -154,7 +153,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Ref_Parameter_Passed_Into_Struct_Instance_Value_Method()
+        public void Lambda_Ref_Parameter_Passed_Into_Struct_Instance_Value_Method(TestContext t)
         {
             var i = Parameter(typeof(PassedByRefStruct).MakeByRefType());
             var s = Parameter(typeof(int).MakeByRefType());
@@ -188,7 +187,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Ref_ValueType_Parameter_Passed_Into_Value_Method()
+        public void Lambda_Ref_ValueType_Parameter_Passed_Into_Value_Method(TestContext t)
         {
             var parameter = Parameter(typeof(int).MakeByRefType());
             var call = Call(GetType().GetMethod(nameof(PassValueTypeByValue)), parameter);
@@ -209,7 +208,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Lambda_Parameter_Passed_Into_Ref_Method_Extra_Assignment()
+        public void Lambda_Parameter_Passed_Into_Ref_Method_Extra_Assignment(TestContext t)
         {
             var parameter = Parameter(typeof(string));
 

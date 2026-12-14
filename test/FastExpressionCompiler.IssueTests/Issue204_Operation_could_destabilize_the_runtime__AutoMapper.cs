@@ -10,13 +10,12 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue204_Operation_could_destabilize_the_runtime__AutoMapper : ITest
+    public class Issue204_Operation_could_destabilize_the_runtime__AutoMapper : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Default_with_struct();
-            ShouldAlsoWork();
-            return 2;
+            Default_with_struct(t);
+            ShouldAlsoWork(t);
         }
 
         public enum Status
@@ -36,7 +35,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Default_with_struct()
+        public void Default_with_struct(TestContext t)
         {
             var expression = Lambda<Func<Status?>>(Default(typeof(Status?)));
 
@@ -57,7 +56,7 @@ namespace FastExpressionCompiler.IssueTests
             }
          */
 
-        public void ShouldAlsoWork()
+        public void ShouldAlsoWork(TestContext t)
         {
             var srcParam = Parameter(typeof(OrderWithNullableStatus), "src");
             var destParam = Parameter(typeof(OrderDtoWithNullableStatus), "dest");

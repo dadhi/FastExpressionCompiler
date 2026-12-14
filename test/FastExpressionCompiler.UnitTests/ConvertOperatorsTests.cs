@@ -12,22 +12,21 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class ConvertOperatorsTests : ITest
+    public class ConvertOperatorsTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Convert_Func_to_Custom_delegate_should_work();
-            Target_type_explicit_operator_in_action();
-            Generic_converter_should_work();
+            Convert_Func_to_Custom_delegate_should_work(t);
+            Target_type_explicit_operator_in_action(t);
+            Generic_converter_should_work(t);
 
-            Target_type_implicit_operator();
-            Source_type_implicit_operator();
-            Target_type_explicit_operator();
-            return 6;
+            Target_type_implicit_operator(t);
+            Source_type_implicit_operator(t);
+            Target_type_explicit_operator(t);
         }
 
 
-        public void Target_type_implicit_operator()
+        public void Target_type_implicit_operator(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<string, X>> sExpr = s => s;
             var expr = sExpr.FromSysExpression();
@@ -39,7 +38,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Source_type_implicit_operator()
+        public void Source_type_implicit_operator(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<Z, X>> sExpr = z => z;
             var expr = sExpr.FromSysExpression();
@@ -51,7 +50,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Target_type_explicit_operator()
+        public void Target_type_explicit_operator(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<string, Y>> sExpr = s => (Y)s;
             var expr = sExpr.FromSysExpression();
@@ -67,7 +66,7 @@ namespace FastExpressionCompiler.UnitTests
 #if LIGHT_EXPRESSION
 
 
-        public void Convert_Func_to_Custom_delegate_should_work()
+        public void Convert_Func_to_Custom_delegate_should_work(TestContext t)
         {
             var p = Parameter(typeof(Func<string>), "fs");
             var e = Lambda<Func<Func<string>, GetString>>(
@@ -93,7 +92,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 #else
         
-        public void Convert_Func_to_Custom_delegate_should_work()
+        public void Convert_Func_to_Custom_delegate_should_work(TestContext t)
         {
             Expression<Func<Func<string>, GetString>> e = p => (GetString)p.Invoke;
 
@@ -109,8 +108,6 @@ namespace FastExpressionCompiler.UnitTests
             ff.AssertOpCodes(
                 OpCodes.Ldarg_0,
                 OpCodes.Ldfld,      // ArrayClosure.ConstantsAndNestedLambdas
-                OpCodes.Stloc_0,
-                OpCodes.Ldloc_0,
                 OpCodes.Ldc_I4_0,
                 OpCodes.Ldelem_Ref,
                 OpCodes.Ldtoken,    // GetString
@@ -128,7 +125,7 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 
 
-        public void Target_type_explicit_operator_in_action()
+        public void Target_type_explicit_operator_in_action(TestContext t)
         {
             var sExpr = Parameter(typeof(string), "s");
             var expr = Lambda<Action<string>>(
@@ -140,7 +137,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Generic_converter_should_work()
+        public void Generic_converter_should_work(TestContext t)
         {
             var expr = GetGenericConverter<int, XEnum>();
             var fs = expr.CompileSys();

@@ -13,22 +13,21 @@ namespace FastExpressionCompiler.IssueTests;
 #endif
 
 
-public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
+public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test_the_tmp_var_block_reduction();
-        Coalesce_should_work_with_throw();
-        Coalesce_should_produce_optimal_opcodes();
-        Comparison_with_null_should_produce_optimal_Brtrue_or_Brfalse_opcodes();
-        Logical_OrElse_should_be_reduced_if_one_of_operands_is_known_boolean_value();
-        Setting_the_outside_variable();
-        TryCatch_setting_the_outside_variable();
-        TryCatch_with_void_rethrows_error_in_catch();
-        TryCatch_with_rethrow_error_in_catch_and_the_unreachable_code_after_the_throw();
-        TryCatch_with_non_void_rethrows_error_in_catch();
+        Test_the_tmp_var_block_reduction(t);
+        Coalesce_should_work_with_throw(t);
+        Coalesce_should_produce_optimal_opcodes(t);
+        Comparison_with_null_should_produce_optimal_Brtrue_or_Brfalse_opcodes(t);
+        Logical_OrElse_should_be_reduced_if_one_of_operands_is_known_boolean_value(t);
+        Setting_the_outside_variable(t);
+        TryCatch_setting_the_outside_variable(t);
+        TryCatch_with_void_rethrows_error_in_catch(t);
+        TryCatch_with_rethrow_error_in_catch_and_the_unreachable_code_after_the_throw(t);
+        TryCatch_with_non_void_rethrows_error_in_catch(t);
 
-        return 10;
     }
 
     public class Source
@@ -42,7 +41,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Comparison_with_null_should_produce_optimal_Brtrue_or_Brfalse_opcodes()
+    public void Comparison_with_null_should_produce_optimal_Brtrue_or_Brfalse_opcodes(TestContext t)
     {
         var p = Parameter(typeof(Source), "source");
         var sourceParam = p;
@@ -97,7 +96,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Logical_OrElse_should_be_reduced_if_one_of_operands_is_known_boolean_value()
+    public void Logical_OrElse_should_be_reduced_if_one_of_operands_is_known_boolean_value(TestContext t)
     {
         var sourceParam = Parameter(typeof(Source), "source");
         var body = Condition(
@@ -117,7 +116,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Coalesce_should_produce_optimal_opcodes()
+    public void Coalesce_should_produce_optimal_opcodes(TestContext t)
     {
         var sourceParam = Parameter(typeof(Source), "source");
         var body = Condition(
@@ -144,7 +143,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Coalesce_should_work_with_throw()
+    public void Coalesce_should_work_with_throw(TestContext t)
     {
         var srcParam = Parameter(typeof(Source), "src");
         var dstParam = Parameter(typeof(Dest), "dst");
@@ -173,7 +172,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Test_the_tmp_var_block_reduction()
+    public void Test_the_tmp_var_block_reduction(TestContext t)
     {
         var srcParam = Parameter(typeof(Source), "src");
         var dstParam = Parameter(typeof(Dest), "dst");
@@ -215,7 +214,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void Setting_the_outside_variable()
+    public void Setting_the_outside_variable(TestContext t)
     {
         var resultVar = Parameter(typeof(int), "i");
 
@@ -235,7 +234,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void TryCatch_setting_the_outside_variable()
+    public void TryCatch_setting_the_outside_variable(TestContext t)
     {
         var resultVar = Parameter(typeof(int), "i");
         var exVar = Parameter(typeof(Exception), "ex");
@@ -262,7 +261,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void TryCatch_with_void_rethrows_error_in_catch()
+    public void TryCatch_with_void_rethrows_error_in_catch(TestContext t)
     {
         var srcParam = Parameter(typeof(Source), "source");
         var destParam = Parameter(typeof(Dest), "dest");
@@ -316,7 +315,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void TryCatch_with_rethrow_error_in_catch_and_the_unreachable_code_after_the_throw()
+    public void TryCatch_with_rethrow_error_in_catch_and_the_unreachable_code_after_the_throw(TestContext t)
     {
         var srcParam = Parameter(typeof(Source), "source");
         var destParam = Parameter(typeof(Dest), "dest");
@@ -369,7 +368,7 @@ public class Issue196_AutoMapper_tests_are_failing_when_using_FEC : ITest
     }
 
 
-    public void TryCatch_with_non_void_rethrows_error_in_catch()
+    public void TryCatch_with_non_void_rethrows_error_in_catch(TestContext t)
     {
         var srcParam = Parameter(typeof(Source), "source");
         var destParam = Parameter(typeof(Dest), "dest");

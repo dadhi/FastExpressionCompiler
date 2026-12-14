@@ -11,42 +11,27 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class PreConstructedClosureTests : ITest
+    public class PreConstructedClosureTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Can_pass_closure_with_constant_to_TryCompile();
-            Can_pass_ANY_class_closure_with_constant_to_TryCompile();
-            Can_pass_closure_with_block_to_TryCompile();
-            Can_pass_closure_with_variable_block_to_TryCompile();
-            Can_pass_closure_with_try_catch_to_TryCompile();
-            Can_use_block_when_compiling_a_static_delegate();
-            Can_use_variable_block_when_compiling_a_static_delegate();
-            Can_Not_use_primitive_types_in_manual_lambda_closure();
+            Can_pass_closure_with_constant_to_TryCompile(t);
+            Can_pass_ANY_class_closure_with_constant_to_TryCompile(t);
+            Can_pass_closure_with_block_to_TryCompile(t);
+            Can_pass_closure_with_variable_block_to_TryCompile(t);
+            Can_pass_closure_with_try_catch_to_TryCompile(t);
+            Can_use_block_when_compiling_a_static_delegate(t);
+            Can_use_variable_block_when_compiling_a_static_delegate(t);
+            Can_Not_use_primitive_types_in_manual_lambda_closure(t);
 
-            Can_prevent_closure_creation_when_compiling_a_static_delegate();
-            Can_pass_closure_to_hoisted_expr_with_nested_lambda();
-            Can_use_primitive_types_in_hoisted_lambda_closure();
+            Can_prevent_closure_creation_when_compiling_a_static_delegate(t);
+            Can_pass_closure_to_hoisted_expr_with_nested_lambda(t);
+            Can_use_primitive_types_in_hoisted_lambda_closure(t);
 
-            return 11;
         }
 
 
-        public void Can_pass_closure_with_constant_to_TryCompile()
-        {
-            var x = new X();
-            var xConstExpr = Constant(x);
-            var expr = Lambda<Func<X>>(xConstExpr);
-
-            var f = expr.TryCompileWithPreCreatedClosure<Func<X>>(xConstExpr);
-            Asserts.IsNotNull(f);
-
-            var result = f();
-            Asserts.AreSame(x, result);
-        }
-
-
-        public void Can_pass_ANY_class_closure_with_constant_to_TryCompile()
+        public void Can_pass_closure_with_constant_to_TryCompile(TestContext t)
         {
             var x = new X();
             var xConstExpr = Constant(x);
@@ -60,7 +45,21 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_pass_closure_with_block_to_TryCompile()
+        public void Can_pass_ANY_class_closure_with_constant_to_TryCompile(TestContext t)
+        {
+            var x = new X();
+            var xConstExpr = Constant(x);
+            var expr = Lambda<Func<X>>(xConstExpr);
+
+            var f = expr.TryCompileWithPreCreatedClosure<Func<X>>(xConstExpr);
+            Asserts.IsNotNull(f);
+
+            var result = f();
+            Asserts.AreSame(x, result);
+        }
+
+
+        public void Can_pass_closure_with_block_to_TryCompile(TestContext t)
         {
             var x = new X();
             var xConstExpr = Constant(x);
@@ -74,7 +73,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_pass_closure_with_variable_block_to_TryCompile()
+        public void Can_pass_closure_with_variable_block_to_TryCompile(TestContext t)
         {
             var intVariable = Variable(typeof(int));
             var intDoubler = new IntDoubler();
@@ -93,7 +92,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_pass_closure_with_try_catch_to_TryCompile()
+        public void Can_pass_closure_with_try_catch_to_TryCompile(TestContext t)
         {
             var x = new X();
             var xConstExpr = Constant(x);
@@ -129,7 +128,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_use_block_when_compiling_a_static_delegate()
+        public void Can_use_block_when_compiling_a_static_delegate(TestContext t)
         {
             var expr = Lambda<Func<X>>(Block(New(typeof(X).GetConstructor(Type.EmptyTypes))));
 
@@ -141,7 +140,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_use_variable_block_when_compiling_a_static_delegate()
+        public void Can_use_variable_block_when_compiling_a_static_delegate(TestContext t)
         {
             var intDoublerVariable = Variable(typeof(IntDoubler));
 
@@ -160,7 +159,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_prevent_closure_creation_when_compiling_a_static_delegate()
+        public void Can_prevent_closure_creation_when_compiling_a_static_delegate(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<X>> sExpr = () => new X();
             var expr = sExpr.FromSysExpression();
@@ -173,7 +172,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_pass_closure_to_hoisted_expr_with_nested_lambda()
+        public void Can_pass_closure_to_hoisted_expr_with_nested_lambda(TestContext t)
         {
             var x = new X();
             System.Linq.Expressions.Expression<Func<Y>> sExpr = () => new Y(x, () => x);
@@ -188,7 +187,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_use_primitive_types_in_hoisted_lambda_closure()
+        public void Can_use_primitive_types_in_hoisted_lambda_closure(TestContext t)
         {
             var i = 3;
             System.Linq.Expressions.Expression<Func<int>> sExpr = () => i + 1;
@@ -202,7 +201,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_Not_use_primitive_types_in_manual_lambda_closure()
+        public void Can_Not_use_primitive_types_in_manual_lambda_closure(TestContext t)
         {
             var i = 3;
             var expr = Lambda<Func<int>>(Increment(Constant(i)));

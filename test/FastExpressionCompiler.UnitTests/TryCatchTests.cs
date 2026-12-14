@@ -12,35 +12,34 @@ namespace FastExpressionCompiler.UnitTests
 #endif
 {
 
-    public class TryCatchTests : ITest
+    public class TryCatchTests : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Can_return_nested_catch_block_result();
-            Can_handle_the_exception_and_return_result_from_TryCatch_block();
-            Issue424_Can_be_nested_in_call_expression();
-            Can_be_nested_in_binary();
-            Can_catch_exception();
-            Can_execute_finally();
-            Can_use_exception_parameter();
-            Can_return_from_catch_block();
-            Can_return_with_return_goto_from_the_catch_block();
-            Can_throw_an_exception();
-            Can_return_from_try_block_using_label();
-            Can_return_from_catch_block_using_label();
-            Can_return_try_block_result_using_label_from_the_inner_try();
-            Can_return_from_try_block_using_goto_to_label_with_default_value();
-            Can_return_from_try_block_using_goto_to_label_with_the_more_code_after_label();
-            Can_rethrow();
-            Can_rethrow_void();
-            Can_rethrow_or_wrap();
-            Can_rethrow_or_suppress();
+            Can_return_nested_catch_block_result(t);
+            Can_handle_the_exception_and_return_result_from_TryCatch_block(t);
+            Issue424_Can_be_nested_in_call_expression(t);
+            Can_be_nested_in_binary(t);
+            Can_catch_exception(t);
+            Can_execute_finally(t);
+            Can_use_exception_parameter(t);
+            Can_return_from_catch_block(t);
+            Can_return_with_return_goto_from_the_catch_block(t);
+            Can_throw_an_exception(t);
+            Can_return_from_try_block_using_label(t);
+            Can_return_from_catch_block_using_label(t);
+            Can_return_try_block_result_using_label_from_the_inner_try(t);
+            Can_return_from_try_block_using_goto_to_label_with_default_value(t);
+            Can_return_from_try_block_using_goto_to_label_with_the_more_code_after_label(t);
+            Can_rethrow(t);
+            Can_rethrow_void(t);
+            Can_rethrow_or_wrap(t);
+            Can_rethrow_or_suppress(t);
 
-            return 19;
         }
 
 
-        public void Can_catch_exception()
+        public void Can_catch_exception(TestContext t)
         {
             var expr = Lambda<Action>(TryCatch(
                     Throw(Constant(new DivideByZeroException())),
@@ -58,7 +57,7 @@ namespace FastExpressionCompiler.UnitTests
 
         public class InvalidDataSourceException : Exception { }
 
-        public void Can_execute_finally()
+        public void Can_execute_finally(TestContext t)
         {
             var expr = Lambda<Action>(
                 TryCatchFinally(
@@ -76,7 +75,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.Throws<InvalidDataSourceException>(() => func());
         }
 
-        public void Can_handle_the_exception_and_return_result_from_TryCatch_block()
+        public void Can_handle_the_exception_and_return_result_from_TryCatch_block(TestContext t)
         {
             var aParamExpr = Parameter(typeof(string), "a");
             var exParamExpr = Parameter(typeof(Exception), "ex");
@@ -127,7 +126,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual(123, ff("123"));
         }
 
-        public void Can_use_exception_parameter()
+        public void Can_use_exception_parameter(TestContext t)
         {
             var exPar = Parameter(typeof(Exception), "exc");
             var getExceptionMessage = typeof(Exception)
@@ -151,7 +150,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_from_catch_block()
+        public void Can_return_from_catch_block(TestContext t)
         {
             var expr = Lambda<Func<bool>>(TryCatch(
                 Block(
@@ -175,7 +174,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_with_return_goto_from_the_catch_block()
+        public void Can_return_with_return_goto_from_the_catch_block(TestContext t)
         {
             var returnLabel = Label(typeof(bool));
 
@@ -204,7 +203,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_throw_an_exception()
+        public void Can_throw_an_exception(TestContext t)
         {
             var expr = Lambda<Action>(Throw(Constant(new DivideByZeroException())));
 
@@ -215,7 +214,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_from_try_block_using_label()
+        public void Can_return_from_try_block_using_label(TestContext t)
         {
             var returnLabel = Label(typeof(string));
 
@@ -242,7 +241,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_from_try_block_using_goto_to_label_with_default_value()
+        public void Can_return_from_try_block_using_goto_to_label_with_default_value(TestContext t)
         {
             var label = Label(typeof(string));
             var result = Parameter(typeof(string), "s");
@@ -271,7 +270,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_from_try_block_using_goto_to_label_with_the_more_code_after_label()
+        public void Can_return_from_try_block_using_goto_to_label_with_the_more_code_after_label(TestContext t)
         {
             var label = Label(typeof(void));
             var result = Parameter(typeof(string), "s");
@@ -305,7 +304,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_from_catch_block_using_label()
+        public void Can_return_from_catch_block_using_label(TestContext t)
         {
             var returnLabel = Label(typeof(string));
 
@@ -331,7 +330,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_return_try_block_result_using_label_from_the_inner_try()
+        public void Can_return_try_block_result_using_label_from_the_inner_try(TestContext t)
         {
             var returnType = typeof(string);
             var innerReturnLabel = Label(returnType);
@@ -367,7 +366,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("From inner Try block", ff());
         }
 
-        public void Can_return_nested_catch_block_result()
+        public void Can_return_nested_catch_block_result(TestContext t)
         {
             var returnType = typeof(string);
             var innerReturnLabel = Label(returnType);
@@ -422,7 +421,7 @@ namespace FastExpressionCompiler.UnitTests
             Asserts.AreEqual("From inner Catch block", func());
         }
 
-        public void Can_rethrow()
+        public void Can_rethrow(TestContext t)
         {
             var exceptions = new System.Collections.Generic.List<Exception>();
             var pFn = Parameter(typeof(Func<string>), "fn");
@@ -457,7 +456,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_rethrow_void()
+        public void Can_rethrow_void(TestContext t)
         {
             var pFn = Parameter(typeof(Action), "fn");
             var pEx = Parameter(typeof(Exception), "ex");
@@ -488,7 +487,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_rethrow_or_wrap()
+        public void Can_rethrow_or_wrap(TestContext t)
         {
             var pFn = Parameter(typeof(Func<string>), "fn");
             var pEx = Parameter(typeof(Exception), "ex");
@@ -531,7 +530,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_rethrow_or_suppress()
+        public void Can_rethrow_or_suppress(TestContext t)
         {
             var pFn = Parameter(typeof(Func<string>), "fn");
             var pEx = Parameter(typeof(Exception), "ex");
@@ -569,7 +568,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Can_be_nested_in_binary()
+        public void Can_be_nested_in_binary(TestContext t)
         {
             var p = Parameter(typeof(Func<int>), "p");
             var expr = Lambda<Func<Func<int>, int>>(Add(
@@ -594,7 +593,7 @@ namespace FastExpressionCompiler.UnitTests
         }
 
 
-        public void Issue424_Can_be_nested_in_call_expression()
+        public void Issue424_Can_be_nested_in_call_expression(TestContext t)
         {
             var pa = Parameter(typeof(Func<string>), "pa");
             var pb = Parameter(typeof(Func<string>), "pb");

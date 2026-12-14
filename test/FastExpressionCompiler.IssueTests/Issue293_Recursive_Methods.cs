@@ -11,16 +11,15 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue293_Recursive_Methods : ITest
+    public class Issue293_Recursive_Methods : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test_Recursive_Expression();
-            return 1;
+            Test_Recursive_Expression(t);
         }
 
 
-        public void Test_Recursive_Expression()
+        public void Test_Recursive_Expression(TestContext t)
         {
             var expr = MakeFactorialExpressionWithTheTrick<int>();
             expr.PrintCSharp();

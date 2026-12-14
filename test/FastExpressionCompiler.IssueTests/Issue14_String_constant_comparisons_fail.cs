@@ -13,22 +13,21 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue14_String_constant_comparisons_fail : ITest
+    public class Issue14_String_constant_comparisons_fail : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Guid_equality_should_work();
-            Guid_not_equality_should_work();
-            Enum_equality_should_work();
-            Class_Equals_equality_should_work();
+            Guid_equality_should_work(t);
+            Guid_not_equality_should_work(t);
+            Enum_equality_should_work(t);
+            Class_Equals_equality_should_work(t);
 
-            String_equality_should_work();
-            String_not_equality_should_work();
+            String_equality_should_work(t);
+            String_not_equality_should_work(t);
 
-            return 6;
         }
 
-        public void String_equality_should_work()
+        public void String_equality_should_work(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<string, bool>> se = str => str == "Hello";
             var isHelloExpr = se.FromSysExpression();
@@ -42,7 +41,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsTrue(isHello(new StringBuilder("Hello").ToString()));
         }
 
-        public void String_not_equality_should_work()
+        public void String_not_equality_should_work(TestContext t)
         {
             System.Linq.Expressions.Expression<Func<string, bool>> se = str => str != "Hello";
             var isHelloExpr = se.FromSysExpression();
@@ -56,7 +55,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsFalse(isHello(new StringBuilder("Hello").ToString()));
         }
 
-        public void Guid_equality_should_work()
+        public void Guid_equality_should_work(TestContext t)
         {
             var expectedId = Guid.NewGuid();
             var expectedIdExpr = Constant(expectedId);
@@ -69,7 +68,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsTrue(isExpectedId(expectedId));
         }
 
-        public void Guid_not_equality_should_work()
+        public void Guid_not_equality_should_work(TestContext t)
         {
             var expectedId = Guid.NewGuid();
             var expectedIdExpr = Constant(expectedId);
@@ -82,7 +81,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.IsFalse(isExpectedId(expectedId));
         }
 
-        public void Enum_equality_should_work()
+        public void Enum_equality_should_work(TestContext t)
         {
             var expectedExpr = Constant(Blah.Bar, typeof(Blah));
 
@@ -97,7 +96,7 @@ namespace FastExpressionCompiler.IssueTests
 
         enum Blah { Foo, Bar }
 
-        public void Class_Equals_equality_should_work()
+        public void Class_Equals_equality_should_work(TestContext t)
         {
             var expected = new Pooh(42);
             var expectedExpr = Constant(expected, typeof(Pooh));

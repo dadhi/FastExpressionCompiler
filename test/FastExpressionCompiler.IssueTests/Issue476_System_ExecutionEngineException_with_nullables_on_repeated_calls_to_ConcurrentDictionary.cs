@@ -77,11 +77,11 @@ public struct Issue476_System_ExecutionEngineException_with_nullables_on_repeate
         var sum = 0;
         for (var i = 12; i >= -4; --i)
         {
-            ref var e = ref entries.TryGetEntryRef(
-                ref hashes, 8, i, out var found,
-                default(IntEq), default(Size8), default(Use<SmallMap.Entry<int>>));
-            if (found)
-                sum += e.Key;
+            var idx = entries.TryGetStackEntryIndex(
+                ref hashes, 8, i, default(IntEq).GetHashCode(i),
+                Pass<IntEq, Size8, SmallMap.Entry<int>>.It);
+            if (idx != -1)
+                sum += entries.GetSurePresentRef(idx).Key;
         }
 
         t.AreEqual(28, sum);

@@ -10,16 +10,15 @@ using System.Linq.Dynamic.Core.Parser;
 namespace FastExpressionCompiler.IssueTests;
 
 
-public class Issue366_FEC334_gives_incorrect_results_in_some_linq_operations : ITest
+public class Issue366_FEC334_gives_incorrect_results_in_some_linq_operations : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Test1();
-        return 1;
+        Test1(t);
     }
 
     
-    public void Test1()
+    public void Test1(TestContext t)
     {
         ParameterExpression x = Expression.Parameter(typeof(double), "threshold");
         ParameterExpression y = Expression.Parameter(typeof(List<double>), "mylist");

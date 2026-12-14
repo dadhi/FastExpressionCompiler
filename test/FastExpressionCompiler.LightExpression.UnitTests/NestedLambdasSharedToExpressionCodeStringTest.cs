@@ -6,17 +6,16 @@ using static FastExpressionCompiler.LightExpression.Expression;
 
 namespace FastExpressionCompiler.LightExpression.UnitTests;
 
-public class NestedLambdasSharedToExpressionCodeStringTest : ITest
+public class NestedLambdasSharedToExpressionCodeStringTest : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Issue478_Debug_info_should_be_included_into_nested_lambdas();
-        Should_output_a_valid_expression_code();
-        Test_the_output_expression_code();
-        return 3;
+        Issue478_Debug_info_should_be_included_into_nested_lambdas(t);
+        Should_output_a_valid_expression_code(t);
+        Test_the_output_expression_code(t);
     }
 
-    public void Issue478_Debug_info_should_be_included_into_nested_lambdas()
+    public void Issue478_Debug_info_should_be_included_into_nested_lambdas(TestContext t)
     {
         var e = CreateExpression();
 
@@ -30,7 +29,7 @@ public class NestedLambdasSharedToExpressionCodeStringTest : ITest
         Asserts.IsNotNull(f);
     }
 
-    public void Should_output_a_valid_expression_code()
+    public void Should_output_a_valid_expression_code(TestContext t)
     {
         var e = CreateExpression();
         var s = e.ToExpressionString();
@@ -67,7 +66,7 @@ public class NestedLambdasSharedToExpressionCodeStringTest : ITest
     }
 
 
-    public void Test_the_output_expression_code()
+    public void Test_the_output_expression_code(TestContext t)
     {
         var e = new Expression[17]; // unique expressions
         var expr = Lambda(/*$*/

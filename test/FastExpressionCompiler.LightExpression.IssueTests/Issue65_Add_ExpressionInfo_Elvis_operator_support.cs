@@ -5,16 +5,15 @@ using static FastExpressionCompiler.LightExpression.Expression;
 namespace FastExpressionCompiler.LightExpression.IssueTests
 {
 
-    public class Issue65_Add_LightExpression_Elvis_operator_support : ITest
+    public class Issue65_Add_LightExpression_Elvis_operator_support : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test();
-            return 1;
+            Test(t);
         }
 
 
-        public void Test()
+        public void Test(TestContext t)
         {
             Asserts.AreEqual("42", GetAnA(42)?.GetTheAnswer());
 

@@ -17,29 +17,28 @@ namespace FastExpressionCompiler.IssueTests
 {
     public delegate bool DeserializerDlg<in T>(ref ReadOnlySequence<byte> seq, T value, out long bytesRead);
 
-    public class Issue237_Trying_to_implement_For_Foreach_loop_but_getting_an_InvalidProgramException_thrown : ITest
+    public class Issue237_Trying_to_implement_For_Foreach_loop_but_getting_an_InvalidProgramException_thrown : ITestX
     {
         private static readonly MethodInfo _tryRead = typeof(ReaderExtensions).GetMethod(nameof(ReaderExtensions.TryReadValue));
         private static readonly MethodInfo _tryDeserialize = typeof(Serializer).GetMethod(nameof(Serializer.TryDeserializeValues));
 
-        public int Run()
+        public void Run(TestRun t)
         {
-            Should_Deserialize_Simple();
+            Should_Deserialize_Simple(t);
 
-            Try_compare_strings();
+            Try_compare_strings(t);
 
-            Conditional_with_Equal_true_should_shortcircuit_to_Brtrue_or_Brfalse();
-            Conditional_with_Equal_0_should_shortcircuit_to_Brtrue_or_Brfalse();
-            Conditional_with_Equal_false_should_shortcircuit_to_Brtrue_or_Brfalse();
-            Conditional_with_NotEqual_true_should_shortcircuit_to_Brtrue_or_Brfalse();
-            Conditional_with_NotEqual_false_should_shortcircuit_to_Brtrue_or_Brfalse();
+            Conditional_with_Equal_true_should_shortcircuit_to_Brtrue_or_Brfalse(t);
+            Conditional_with_Equal_0_should_shortcircuit_to_Brtrue_or_Brfalse(t);
+            Conditional_with_Equal_false_should_shortcircuit_to_Brtrue_or_Brfalse(t);
+            Conditional_with_NotEqual_true_should_shortcircuit_to_Brtrue_or_Brfalse(t);
+            Conditional_with_NotEqual_false_should_shortcircuit_to_Brtrue_or_Brfalse(t);
 
-            Should_Deserialize_Simple_via_manual_CSharp_code();
+            Should_Deserialize_Simple_via_manual_CSharp_code(t);
 
-            return 8;
         }
 
-        public void Should_Deserialize_Simple_via_manual_CSharp_code()
+        public void Should_Deserialize_Simple_via_manual_CSharp_code(TestContext t)
         {
             DeserializerDlg<Word> dlgWord =
             /*DeserializerDlg<Word>*/(ref ReadOnlySequence<Byte> input, Word value, out Int64 bytesRead) =>
@@ -273,7 +272,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Should_Deserialize_Simple()
+        public void Should_Deserialize_Simple(TestContext t)
         {
             var reader = Variable(typeof(SequenceReader<byte>), "reader");
             var bytesRead = Parameter(typeof(long).MakeByRefType(), "bytesRead");
@@ -457,7 +456,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Conditional_with_Equal_true_should_shortcircuit_to_Brtrue_or_Brfalse()
+        public void Conditional_with_Equal_true_should_shortcircuit_to_Brtrue_or_Brfalse(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var returnLabel = Label(returnTarget, Constant(null, typeof(string)));
@@ -491,7 +490,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Conditional_with_Equal_0_should_shortcircuit_to_Brtrue_or_Brfalse()
+        public void Conditional_with_Equal_0_should_shortcircuit_to_Brtrue_or_Brfalse(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var returnLabel = Label(returnTarget, Constant(null, typeof(string)));
@@ -519,7 +518,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Conditional_with_Equal_false_should_shortcircuit_to_Brtrue_or_Brfalse()
+        public void Conditional_with_Equal_false_should_shortcircuit_to_Brtrue_or_Brfalse(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var returnLabel = Label(returnTarget, Constant(null, typeof(string)));
@@ -544,7 +543,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Conditional_with_NotEqual_true_should_shortcircuit_to_Brtrue_or_Brfalse()
+        public void Conditional_with_NotEqual_true_should_shortcircuit_to_Brtrue_or_Brfalse(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var returnLabel = Label(returnTarget, Constant(null, typeof(string)));
@@ -569,7 +568,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
         
-        public void Conditional_with_NotEqual_false_should_shortcircuit_to_Brtrue_or_Brfalse()
+        public void Conditional_with_NotEqual_false_should_shortcircuit_to_Brtrue_or_Brfalse(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var returnLabel = Label(returnTarget, Constant(null, typeof(string)));
@@ -593,7 +592,7 @@ namespace FastExpressionCompiler.IssueTests
             Asserts.AreEqual("false", f(false));
         }
 
-        public void Try_compare_strings()
+        public void Try_compare_strings(TestContext t)
         {
             var returnTarget = Label(typeof(string));
             var strParam = Parameter(typeof(string), "s");

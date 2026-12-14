@@ -6,7 +6,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
 {
     public partial class LightExpressionTests
     {
-        public void Can_roundtrip_compound_assignment_without_conversion()
+        public void Can_roundtrip_compound_assignment_without_conversion(TestContext t)
         {
             var value = Variable(typeof(int), "value");
             var source = Lambda<Func<int>>(Block(new[] { value },
@@ -18,7 +18,7 @@ namespace FastExpressionCompiler.LightExpression.UnitTests
             Asserts.AreEqual(5, light.ToLambdaExpression().Compile()());
         }
 
-        public void Can_roundtrip_compound_assignment_with_conversion()
+        public void Can_roundtrip_compound_assignment_with_conversion(TestContext t)
         {
             var value = Variable(typeof(byte), "value");
             var result = Parameter(typeof(int), "result");

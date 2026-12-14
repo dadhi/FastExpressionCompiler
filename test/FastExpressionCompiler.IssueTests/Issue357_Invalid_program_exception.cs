@@ -10,18 +10,17 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests
 #endif
 {
-    public class Issue357_Invalid_program_exception : ITest
+    public class Issue357_Invalid_program_exception : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            return 1;
+            Test1(t);
         }
 
         static System.Linq.Expressions.Expression<Func<ActionItem, bool>> Predicate(Id<AccountManager>? value) =>
             x => x.AccountManagerId == value;
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var e = Predicate(null).FromSysExpression();
 

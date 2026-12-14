@@ -9,12 +9,11 @@ using static System.Linq.Expressions.Expression;
 namespace FastExpressionCompiler.IssueTests;
 #endif
 
-public class Issue553_CompileFast_returns_wrong_values_when_a_member_is_accessed_on_an_interface_converted_to_a_struct : ITest
+public class Issue553_CompileFast_returns_wrong_values_when_a_member_is_accessed_on_an_interface_converted_to_a_struct : ITestX
 {
-    public int Run()
+    public void Run(TestRun t)
     {
-        Interface_to_struct_members();
-        return 1;
+        Interface_to_struct_members(t);
     }
 
     public interface IHasId { }
@@ -29,7 +28,7 @@ public class Issue553_CompileFast_returns_wrong_values_when_a_member_is_accessed
 
     private static Start NewStart() => new Start { Id = "s", Number = 42, Field = "f" };
 
-    public void Interface_to_struct_members()
+    public void Interface_to_struct_members(TestContext t)
     {
         var p = Parameter(typeof(IHasId), "x");
         var conv = Convert(p, typeof(Start));

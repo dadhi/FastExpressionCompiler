@@ -10,17 +10,16 @@ namespace FastExpressionCompiler.IssueTests
 #endif
 {
 
-    public class Issue310_InvalidProgramException_ignored_nullable
+    public class Issue310_InvalidProgramException_ignored_nullable : ITestX
     {
-        public int Run()
+        public void Run(TestRun t)
         {
-            Test1();
-            Test2();
-            return 2;
+            Test1(t);
+            Test2(t);
         }
 
 
-        public void Test1()
+        public void Test1(TestContext t)
         {
             var p = Parameter(typeof(int), "tmp0");
             var expr =
@@ -33,7 +32,7 @@ namespace FastExpressionCompiler.IssueTests
         }
 
 
-        public void Test2()
+        public void Test2(TestContext t)
         {
             var p = Parameter(typeof(int), "tmp0");
             var expr =
