@@ -1660,7 +1660,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     private ref struct SysExprImporter
     {
         private ref ExprTree _tree;
-        private SmallMap16<object, int, RefEq<object>> _parameterIds;
+        private SmallMap8<object, int, RefEq<object>> _parameterIds;
         private SmallMap16<object, int, RefEq<object>> _labelIds;
         private SmallMap4<object, ushort, RefEq<object>> _sharedLambdas;
 
@@ -1699,14 +1699,15 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 case ExpressionType.Lambda:
                     {
                         var lambda = (LambdaExpression)expr;
-                        ref var cached = ref _sharedLambdas.Map.TryGetValueRef(lambda, out var foundLambda);
+                        // SmallMap4 keeps stack slots in place and uses stable-ref Grr on heap, so `cached` stays valid across recursive Add().
+                        ref var cached = ref _sharedLambdas.Map.AddOrGetValueRef(lambda, out var foundLambda);
                         if (foundLambda)
                             return cached;
                         var pars = new ushort[lambda.Parameters.Count];
                         for (var i = 0; i < pars.Length; ++i)
                             pars[i] = Add(lambda.Parameters[i]);
                         var lamIdx = _tree.Lambda(expr.Type, Add(lambda.Body), pars);
-                        _sharedLambdas.Map.AddOrGetValueRef(lambda, out _) = lamIdx;
+                        cached = lamIdx;
                         return lamIdx;
                     }
                 case ExpressionType.Block:
@@ -2026,10 +2027,7 @@ public partial struct ExprTree : IEquatable<ExprTree>
     {
         if (nodeIdx == 0 || Nodes.Count == 0)
             return null;
-        var builder = new SysExprBuilder(ref this, converted);
-        var result = builder.ReadExpression(nodeIdx);
-        converted = builder._converted;
-        return result;
+        return new SysExprBuilder(ref this, ref converted).ReadExpression(nodeIdx);
     }
 
     /// <summary>Structurally compares two flat expression trees.</summary>
@@ -2457,9 +2455,9 @@ public partial struct ExprTree : IEquatable<ExprTree>
     private ref struct SysExprBuilder
     {
         private ref ExprTree _tree;
-        private SmallMap16<int, SysParameterExpression, IntEq> _parametersById;
+        private SmallMap8<int, SysParameterExpression, IntEq> _parametersById;
         private SmallMap16<int, SysLabelTarget, IntEq> _labelsById;
-        internal SmallMap4<int, SysExpr, IntEq> _converted;
+        private ref SmallMap4<int, SysExpr, IntEq> _converted;
         private readonly bool _cacheLambdas;
 
         public SysExprBuilder(ref ExprTree tree)
@@ -2467,16 +2465,16 @@ public partial struct ExprTree : IEquatable<ExprTree>
             _tree = ref tree;
             _parametersById = default;
             _labelsById = default;
-            _converted = default;
+            _converted = ref Unsafe.NullRef<SmallMap4<int, SysExpr, IntEq>>();
             _cacheLambdas = false;
         }
 
-        public SysExprBuilder(ref ExprTree tree, SmallMap4<int, SysExpr, IntEq> converted)
+        public SysExprBuilder(ref ExprTree tree, ref SmallMap4<int, SysExpr, IntEq> converted)
         {
             _tree = ref tree;
             _parametersById = default;
             _labelsById = default;
-            _converted = converted;
+            _converted = ref converted;
             _cacheLambdas = true;
         }
 
@@ -2506,25 +2504,15 @@ public partial struct ExprTree : IEquatable<ExprTree>
                     }
                 case ExpressionType.Lambda:
                     {
-                        var key = _cacheLambdas ? _tree.CanonicalNodeKey((ushort)idx) : 0;
                         if (_cacheLambdas)
                         {
-                            ref var cached = ref _converted.Map.TryGetValueRef(key, out var found);
+                            var key = _tree.CanonicalNodeKey((ushort)idx);
+                            ref var cached = ref _converted.Map.AddOrGetValueRef(key, out var found);
                             if (found)
                                 return cached;
+                            return cached = ReadLambda(idx, node.Type);
                         }
-                        // Layout: children[0] = body, children[1..n] = parameter decl nodes.
-                        // Body is read first; parameter refs inside it are resolved via _parametersById
-                        // even before the decl nodes at children[1..n] are visited (out-of-order decl).
-                        var children = GetChildren(idx);
-                        var body = ReadExpression(children.GetSurePresentRef0());
-                        var parameters = new SysParameterExpression[children.Count - 1];
-                        for (var i = 1; i < children.Count; ++i)
-                            parameters[i - 1] = (SysParameterExpression)ReadExpression(children.GetSurePresentRef(i));
-                        var lambda = SysExpr.Lambda(node.Type, body, parameters);
-                        if (_cacheLambdas)
-                            _converted.Map.AddOrGetValueRef(key, out _) = lambda;
-                        return lambda;
+                        return ReadLambda(idx, node.Type);
                     }
                 case ExpressionType.Block:
                     {
@@ -2752,6 +2740,22 @@ public partial struct ExprTree : IEquatable<ExprTree>
                 return label;
 
             return label = SysExpr.Label(node.Type, (string)node.Obj);
+        }
+
+        [RequiresUnreferencedCode(Trimming.Message)]
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2077",
+            Justification = "Flat expression round-trip stores the runtime type metadata explicitly for reconstruction.")]
+        private SysExpr ReadLambda(int idx, Type delegateType)
+        {
+            // Layout: children[0] = body, children[1..n] = parameter decl nodes.
+            // Body is read first; parameter refs inside it are resolved via _parametersById
+            // even before the decl nodes at children[1..n] are visited (out-of-order decl).
+            var children = GetChildren(idx);
+            var body = ReadExpression(children.GetSurePresentRef0());
+            var parameters = new SysParameterExpression[children.Count - 1];
+            for (var i = 1; i < children.Count; ++i)
+                parameters[i - 1] = (SysParameterExpression)ReadExpression(children.GetSurePresentRef(i));
+            return SysExpr.Lambda(delegateType, body, parameters);
         }
 
         private void ReadUInt16Pair(int idx, out int first, out int second)

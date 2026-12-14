@@ -1073,17 +1073,23 @@ namespace FastExpressionCompiler
             QuotedData = 1 << 4
         }
 
-        [DebuggerDisplay("Target:{Target}, InlinedLambdaInvokeIndex:{InlinedLambdaInvokeIndex}, ReturnVariableIndexPlusOneAndIsDefined:{ReturnVariableIndexPlusOneAndIsDefined}")]
+        [DebuggerDisplay("Gotos:{GotoCount}, Defs:{DefCount}, InlinedLambdaInvokeIndex:{InlinedLambdaInvokeIndex}, ReturnVar:{ReturnVariableIndexPlusOneAndIsDefined}")]
         public struct LabelInfo
         {
-            public LabelId Target;
-            public Expr InvokeTarget;
+            public ushort GotoCount;
+            public ushort DefCount;
             public short InlinedLambdaInvokeIndex;
             public short ReturnVariableIndexPlusOneAndIsDefined;
             public Label Label;
             public Label ReturnLabel;
             /// <summary>Loop break label has no default value, so `Break` with a value may keep the value on the stack and jump to it</summary>
             public bool IsLoopBreakLabel;
+        }
+
+        internal struct InvokeLabelInfo
+        {
+            public Expr InvokeTarget;
+            public LabelInfo ReturnInfo;
         }
 
         /// <summary>Lazy control-flow and local-variable state for <see cref="CompilerContext"/>.
@@ -1105,11 +1111,11 @@ namespace FastExpressionCompiler
             internal SmallList<short, Stack2<short>, NoArrayPool<short>> GotoScopes;
             internal SmallList<short, Stack2<short>, NoArrayPool<short>> Rethrows; // the scopes of the rethrows
 
-            /// The stack for the lambda invocation and the labels bound to them
-            internal SmallList<LabelInfo, Stack2<LabelInfo>, NoArrayPool<LabelInfo>> LambdaInvokeStackLabels;
+            /// Inlined lambda invocations and their return-value label/local state.
+            internal SmallList<InvokeLabelInfo, Stack2<InvokeLabelInfo>, NoArrayPool<InvokeLabelInfo>> InlinedLambdaInvokes;
 
-            /// Tracks how many gotos and labels reference a specific target
-            internal SmallMap4<LabelId, (ushort, ushort), LabelIdEq> TargetToGotosAndLabels;
+            /// Map from label target to counts and IL label state (stable refs across stack+Grr growth).
+            internal SmallMap4<LabelId, LabelInfo, LabelIdEq> Labels;
 
             public FlowState()
             {
@@ -2548,26 +2554,23 @@ namespace FastExpressionCompiler
                 // skip null labelTargets, e.g. it may be the case for LoopExpression.Continue
                 if (IsNullLabel(labelTarget))
                     return;
-                var flow = Flow();
-                GetLabelByTarget(ref flow.LambdaInvokeStackLabels, labelTarget, out var found);
-                if (!found)
-                {
-                    ref var label = ref flow.LambdaInvokeStackLabels.AddDefaultAndGetRef();
-                    label.Target = labelTarget;
+                ref var label = ref Flow().Labels.Map.AddOrGetValueRef(labelTarget, out _);
+                if (++label.DefCount == 1)
                     label.InlinedLambdaInvokeIndex = inlinedLambdaInvokeIndex;
-                }
+                else
+                    HasLabelDefinedTwice = true;
             }
 
             public short AddInlinedLambdaInvoke(Expr e)
             {
                 var flow = Flow();
-                var count = flow.LambdaInvokeStackLabels.Count;
+                var count = flow.InlinedLambdaInvokes.Count;
                 for (var i = 0; i < count; ++i)
-                    if (flow.LambdaInvokeStackLabels.GetSurePresentRef(i).InvokeTarget == e)
+                    if (flow.InlinedLambdaInvokes.GetSurePresentRef(i).InvokeTarget == e)
                         return (short)i;
 
-                ref var label = ref flow.LambdaInvokeStackLabels.AddDefaultAndGetRef();
-                label.InvokeTarget = e;
+                ref var inv = ref flow.InlinedLambdaInvokes.AddDefaultAndGetRef();
+                inv.InvokeTarget = e;
                 return (short)count;
             }
 
@@ -2639,7 +2642,7 @@ namespace FastExpressionCompiler
 
             internal LabelId FindLastInBlockReturnTarget(Expr expression, Type returnType)
             {
-                if (_flow == null || _flow.TargetToGotosAndLabels.Map.Count == 0)
+                if (_flow == null || _flow.Labels.Map.Count == 0)
                     return default;
                 while (true)
                 {
@@ -2790,39 +2793,19 @@ namespace FastExpressionCompiler
             }
         }
 
-        internal static ref LabelInfo GetLabelByTarget<TLabels>(ref this TLabels labels, LabelId labelTarget, out bool found)
-            where TLabels : struct, IIndexed<LabelInfo>
-        {
-            if (!CompilerContext.IsNullLabel(labelTarget))
-            {
-                var count = labels.Count;
-                for (var i = 0; i < count; ++i)
-                {
-                    ref var label = ref labels.GetSurePresentRef(i);
-                    if (label.Target == labelTarget)
-                    {
-                        found = true;
-                        return ref label;
-                    }
-                }
-            }
-            found = false;
-            return ref RefTools<LabelInfo>.GetNullRef();
-        }
-
-        internal static ref LabelInfo GetInvokeLabelByTarget<TLabels>(ref this TLabels labels, Expr invokeExpr, out bool found)
-            where TLabels : struct, IIndexed<LabelInfo>
+        internal static ref LabelInfo GetInvokeLabelByTarget<TInvokes>(ref this TInvokes invokes, Expr invokeExpr, out bool found)
+            where TInvokes : struct, IIndexed<InvokeLabelInfo>
         {
             if (!CompilerContext.IsNull(invokeExpr))
             {
-                var count = labels.Count;
+                var count = invokes.Count;
                 for (var i = 0; i < count; ++i)
                 {
-                    ref var label = ref labels.GetSurePresentRef(i);
-                    if (label.InvokeTarget == invokeExpr)
+                    ref var inv = ref invokes.GetSurePresentRef(i);
+                    if (inv.InvokeTarget == invokeExpr)
                     {
                         found = true;
-                        return ref label;
+                        return ref inv.ReturnInfo;
                     }
                 }
             }
@@ -3272,28 +3255,30 @@ namespace FastExpressionCompiler
                     throw new InvalidOperationException("Rethrow statement is valid only inside a catch block");
             }
 
-            // The redefinition of the label on the same scope path - both labels share the enclosing scope, i.e., a label is defined in the scope where it is already visible.
-            // Lets iterate over all pairs of the label definitions.
+            // The redefinition of the label on the same scope path - only possible when a label target was defined more than once.
             ref var defTargets = ref flow.DefTargets;
             ref var defPositions = ref flow.DefPositions;
             var defCount = defTargets.Count;
-            for (var i = 0; i < defCount; ++i)
+            if (context.HasLabelDefinedTwice)
             {
-                var aTarget = defTargets.GetSurePresentRef(i);
-                for (var j = i + 1; j < defCount; ++j)
+                for (var i = 0; i < defCount; ++i)
                 {
-                    if (aTarget != defTargets.GetSurePresentRef(j))
-                        continue;
-                    var aScopeIdx = defPositions.GetSurePresentRef(i).Index;
-                    var bScopeIdx = defPositions.GetSurePresentRef(j).Index;
-                    // search from a upwards for the b
-                    for (var aScope = aScopeIdx; aScope != -1; aScope = scopes.GetSurePresentRef(aScope).Parent.Index)
-                        if (aScope == bScopeIdx)
-                            throw new InvalidOperationException($"Label '{context.LabelNameOf(aTarget)}' is defined multiple times in the scope where it is visible");
-                    // search from b upwards for the a
-                    for (var bScope = bScopeIdx; bScope != -1; bScope = scopes.GetSurePresentRef(bScope).Parent.Index)
-                        if (bScope == aScopeIdx)
-                            throw new InvalidOperationException($"Label '{context.LabelNameOf(aTarget)}' is defined multiple times in the scope where it is visible");
+                    var aTarget = defTargets.GetSurePresentRef(i);
+                    for (var j = i + 1; j < defCount; ++j)
+                    {
+                        if (aTarget != defTargets.GetSurePresentRef(j))
+                            continue;
+                        var aScopeIdx = defPositions.GetSurePresentRef(i).Index;
+                        var bScopeIdx = defPositions.GetSurePresentRef(j).Index;
+                        // search from a upwards for the b
+                        for (var aScope = aScopeIdx; aScope != -1; aScope = scopes.GetSurePresentRef(aScope).Parent.Index)
+                            if (aScope == bScopeIdx)
+                                throw new InvalidOperationException($"Label '{context.LabelNameOf(aTarget)}' is defined multiple times in the scope where it is visible");
+                        // search from b upwards for the a
+                        for (var bScope = bScopeIdx; bScope != -1; bScope = scopes.GetSurePresentRef(bScope).Parent.Index)
+                            if (bScope == aScopeIdx)
+                                throw new InvalidOperationException($"Label '{context.LabelNameOf(aTarget)}' is defined multiple times in the scope where it is visible");
+                    }
                 }
             }
 
@@ -3726,9 +3711,6 @@ namespace FastExpressionCompiler
                         var lblFlow = context.Flow();
                         _ = lblFlow.DefTargets.Add(labelExpr.Target);
                         _ = lblFlow.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
-
-                        if (labelExpr.Target != null)
-                            context.HasLabelDefinedTwice |= ++lblFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(labelExpr.Target, out _).Item2 > 1;
                         if (labelExpr.DefaultValue == null)
                             return r;
                         enterable = false;
@@ -3742,7 +3724,7 @@ namespace FastExpressionCompiler
                         _ = gotoFlow.GotoScopes.Add(scopeIdx);
 
                         if (gotoExpr.Target != null)
-                            gotoFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(gotoExpr.Target, out _).Item1++;
+                            ++gotoFlow.Labels.Map.AddOrGetValueRef(gotoExpr.Target, out _).GotoCount;
                         if (gotoExpr.Value == null)
                             return r;
                         enterable = false;
@@ -3825,7 +3807,7 @@ namespace FastExpressionCompiler
 #else
                             quoted = operand;
 #endif
-                            context.Quotes.Expressions.Map.AddOrGetValueRef(operand, out _) = quoted;
+                            context.Quotes.Expressions.Map.AddSureAbsentDefaultAndGetRef(operand) = quoted;
                         }
                         context.AddConstantOrIncrementUsageCount(quoted);
                         return Result.OK;
@@ -3945,7 +3927,7 @@ namespace FastExpressionCompiler
                 return null;
             if (cache == null)
                 context.ReducedExpressions = cache = new ExpressionReductionCache();
-            cache.Reductions.Map.AddOrGetValueRef(expression, out _) = reduced;
+            cache.Reductions.Map.AddSureAbsentDefaultAndGetRef(expression) = reduced;
             return reduced;
         }
 
@@ -4788,16 +4770,12 @@ namespace FastExpressionCompiler
                                 context.AddLabel(brk);
                                 loopFlow.DefTargets.Add(brk);
                                 loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
-                                ref var gl = ref loopFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(brk, out _);
-                                if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             }
                             if (cont != 0)
                             {
                                 context.AddLabel(cont);
                                 loopFlow.DefTargets.Add(cont);
                                 loopFlow.DefPositions.Add(new ScopeIdx(scopeIdx, true));
-                                ref var gl = ref loopFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(cont, out _);
-                                if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             }
                             var loopScope = (short)loopFlow.Scopes.Add(new LabelScope { Parent = new ScopeIdx(scopeIdx, enterable) });
                             idx = n.ChildIdx;
@@ -4870,8 +4848,6 @@ namespace FastExpressionCompiler
                             var lblFlow = context.Flow();
                             lblFlow.DefTargets.Add(targetId);
                             lblFlow.DefPositions.Add(new ScopeIdx(scopeIdx, enterable));
-                            ref var gl = ref lblFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _);
-                            if (++gl.Item2 > 1) context.HasLabelDefinedTwice = true;
                             if (n.ChildCount <= 1)
                                 return r;
                             idx = context.Next(n.ChildIdx, idx);
@@ -4885,7 +4861,7 @@ namespace FastExpressionCompiler
                             var gotoFlow = context.Flow();
                             gotoFlow.GotoTargets.Add(targetId);
                             gotoFlow.GotoScopes.Add(scopeIdx);
-                            ++gotoFlow.TargetToGotosAndLabels.Map.AddOrGetValueRef(targetId, out _).Item1;
+                            ++gotoFlow.Labels.Map.AddOrGetValueRef(targetId, out _).GotoCount;
                             if (n.ChildCount <= 1)
                                 return r;
                             idx = context.Next(n.ChildIdx, idx);
@@ -5787,11 +5763,11 @@ namespace FastExpressionCompiler
                                                 // But we cannot use the return pattern and eliminate the target label if we have more gotos referencing it, see #430
                                                 var flow = context._flow;
                                                 var found = false;
-                                                var (gotos, labels) = flow != null
-                                                    ? flow.TargetToGotosAndLabels.Map.TryGetValueRef(labelTarget, out found)
-                                                    : default;
+                                                ref var lblInfo = ref flow != null
+                                                    ? ref flow.Labels.Map.TryGetValueRef(labelTarget, out found)
+                                                    : ref RefTools<LabelInfo>.GetNullRef();
                                                 // An ignored block and an inlined callee still have local continuation points.
-                                                if (found && labels == 1 && gotos <= labels && context.LabelTypeOf(gtTarget) != typeof(void) &&
+                                                if (found && lblInfo.DefCount == 1 && lblInfo.GotoCount <= lblInfo.DefCount && context.LabelTypeOf(gtTarget) != typeof(void) &&
                                                     (parent & (ParentFlags.IgnoreResult | ParentFlags.InlinedLambdaInvoke)) == 0)
                                                 {
                                                     if ((parent & ParentFlags.TryCatch) != 0)
@@ -5814,10 +5790,9 @@ namespace FastExpressionCompiler
                                                         {
                                                             if (!isVoidTarget) // nothing to store for the void
                                                             {
-                                                                ref var foundLabel = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(gtTarget, out var labelFound);
-                                                                if (!labelFound || foundLabel.InlinedLambdaInvokeIndex == -1)
+                                                                if (lblInfo.InlinedLambdaInvokeIndex == -1)
                                                                     return false;
-                                                                EmitGotoToReturnLabel(ref flow.LambdaInvokeStackLabels.GetSurePresentRef(foundLabel.InlinedLambdaInvokeIndex), il, context.TypeOf(gtOrLabelValue), OpCodes.Br);
+                                                                EmitGotoToReturnLabel(ref flow.InlinedLambdaInvokes.GetSurePresentRef(lblInfo.InlinedLambdaInvokeIndex).ReturnInfo, il, context.TypeOf(gtOrLabelValue), OpCodes.Br);
                                                             }
                                                         }
                                                         else
@@ -5860,9 +5835,12 @@ namespace FastExpressionCompiler
                                         if (context.NodeTypeOf(se) == ExpressionType.Label)
                                         {
                                             var tgt = context.LabelTargetOf(se);
-                                            if (!CompilerContext.IsNullLabel(tgt) &&
-                                                flow.TargetToGotosAndLabels.Map.TryGetValueRef(tgt, out var labelFound).Item2 > 1 & labelFound)
-                                                flow.LambdaInvokeStackLabels.GetLabelByTarget(tgt, out _).ReturnVariableIndexPlusOneAndIsDefined = 0;
+                                            if (!CompilerContext.IsNullLabel(tgt))
+                                            {
+                                                ref var lbl = ref flow.Labels.Map.TryGetValueRef(tgt, out var labelFound);
+                                                if (labelFound && lbl.DefCount > 1)
+                                                    lbl.ReturnVariableIndexPlusOneAndIsDefined = 0;
+                                            }
                                         }
                                     }
                                 }
@@ -6025,19 +6003,27 @@ namespace FastExpressionCompiler
                 {
                     if (flow == null)
                         return false;
-                    ref var continueLabelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(contTarget, out var foundLabel);
-                    if (!foundLabel)
+                    ref var continueLabelInfo = ref flow.Labels.Map.TryGetValueRef(contTarget, out var foundLabel);
+                    if (!foundLabel || continueLabelInfo.DefCount == 0)
                         return false;
                     var continueLabel = continueLabelInfo.GetOrDefineLabel(il);
                     il.DmarkLabel(continueLabel);
                 }
 
+                // SmallMap4 keeps stack slots in place and stores heap entries in stable-ref Grr,
+                // so breakLabelInfo stays valid across TryEmit(LoopBody) without a second lookup.
                 var breakTarget = context.LoopBreak(loopExpr);
-                if (!CompilerContext.IsNullLabel(breakTarget) && flow != null)
+                var hasBreakTarget = !CompilerContext.IsNullLabel(breakTarget);
+                var breakFound = false;
+                ref var breakLabelInfo = ref RefTools<LabelInfo>.GetNullRef();
+                if (hasBreakTarget)
                 {
-                    ref var loopBreakInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var loopBreakFound);
-                    if (loopBreakFound)
-                        loopBreakInfo.IsLoopBreakLabel = true;
+                    if (flow == null)
+                        return false;
+                    breakLabelInfo = ref flow.Labels.Map.TryGetValueRef(breakTarget, out breakFound);
+                    if (!breakFound || breakLabelInfo.DefCount == 0)
+                        return false;
+                    breakLabelInfo.IsLoopBreakLabel = true;
                 }
 
                 if (!TryEmit(context.LoopBody(loopExpr), il, ref context, parent))
@@ -6046,13 +6032,8 @@ namespace FastExpressionCompiler
                 // If loop hasn't exited, jump back to start of its body:
                 il.Demit(OpCodes.Br, loopBodyLabel);
 
-                if (!CompilerContext.IsNullLabel(breakTarget))
+                if (hasBreakTarget)
                 {
-                    if (flow == null)
-                        return false;
-                    ref var breakLabelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(breakTarget, out var foundLabel);
-                    if (!foundLabel)
-                        return false;
                     var breakLabel = breakLabelInfo.GetOrDefineLabel(il);
                     il.DmarkLabel(breakLabel);
                 }
@@ -6145,8 +6126,11 @@ namespace FastExpressionCompiler
                 if (flow == null)
                     return false;
                 var target = context.LabelTargetOf(expr);
-                ref var labelInfo = ref flow.LambdaInvokeStackLabels.GetLabelByTarget(target, out var foundLabel);
-                if (!foundLabel)
+                var foundLabel = false;
+                ref var labelInfo = ref !CompilerContext.IsNullLabel(target)
+                    ? ref flow.Labels.Map.TryGetValueRef(target, out foundLabel)
+                    : ref RefTools<LabelInfo>.GetNullRef();
+                if (!foundLabel || labelInfo.DefCount == 0)
                     return false;
 
                 var label = labelInfo.GetOrDefineLabel(il);
@@ -6200,10 +6184,10 @@ namespace FastExpressionCompiler
                 var target = context.GotoTargetOf(expr);
                 var flow = context._flow;
                 var labelFound = false;
-                ref var labelInfo = ref flow != null
-                    ? ref flow.LambdaInvokeStackLabels.GetLabelByTarget(target, out labelFound)
+                ref var labelInfo = ref flow != null && !CompilerContext.IsNullLabel(target)
+                    ? ref flow.Labels.Map.TryGetValueRef(target, out labelFound)
                     : ref RefTools<LabelInfo>.GetNullRef();
-                if (!labelFound)
+                if (!labelFound || labelInfo.DefCount == 0)
                 {
                     if ((context.Status & ClosureStatus.ToBeCollected) == 0)
                         return false; // if no collection cycle then the labels may be not collected
@@ -10067,7 +10051,7 @@ namespace FastExpressionCompiler
                         if ((parent & ParentFlags.IgnoreResult) == 0 && lambdaReturnType != typeof(void) && context._flow != null)
                         {
                             // find if the variable with the result exists in the label infos
-                            ref var label = ref context._flow.LambdaInvokeStackLabels.GetInvokeLabelByTarget(expr, out var labelFound);
+                            ref var label = ref context._flow.InlinedLambdaInvokes.GetInvokeLabelByTarget(expr, out var labelFound);
                             if (labelFound)
                             {
                                 var returnVariableIndexPlusOne = label.ReturnVariableIndexPlusOneAndIsDefined >>> 1;

@@ -103,7 +103,7 @@ public abstract class Expression
             return (SysExpr)existing;
 
         var sysExpr = CreateSysExpression(ref exprsConverted);
-        exprsConverted.Map.AddOrGetValueRef(this, out _) = sysExpr;
+        exprsConverted.Map.AddSureAbsentDefaultAndGetRef(this) = sysExpr;
         return sysExpr;
     }
 
@@ -131,6 +131,22 @@ public abstract class Expression
         var result = new SysExpr[exprs.Count];
         for (var i = 0; i < result.Length; ++i)
             result[i] = exprs[i].ToExpression(ref exprsConverted);
+        return result;
+    }
+
+    internal static SysExpr[] ToExpressions(
+        ref SmallList<Expression, Stack2<Expression>, NoArrayPool<Expression>> exprs,
+        ref SmallMap8<object, object, RefEq<object>> exprsConverted)
+    {
+        var count = exprs.Count;
+        if (count == 0)
+            return Tools.Empty<SysExpr>();
+        if (count == 1)
+            return new[] { exprs.GetSurePresentRef0().ToExpression(ref exprsConverted) };
+
+        var result = new SysExpr[count];
+        for (var i = 0; i < count; ++i)
+            result[i] = exprs.GetSurePresentRef(i).ToExpression(ref exprsConverted);
         return result;
     }
 
@@ -2320,7 +2336,7 @@ public static class FromSysExpressionConverter
             return (Expression<TDelegate>)existing;
 
         var lightExpr = ConvertLambdaToLightExpression(sysExpr, ref exprsConverted);
-        exprsConverted.Map.AddOrGetValueRef(sysExpr, out _) = lightExpr;
+        exprsConverted.Map.AddSureAbsentDefaultAndGetRef(sysExpr) = lightExpr;
         return lightExpr;
     }
 
@@ -2389,7 +2405,7 @@ public static class FromSysExpressionConverter
             return (Expression)existing;
 
         var lightExpr = ConvertToLightExpression(sysExpr, ref exprsConverted);
-        exprsConverted.Map.AddOrGetValueRef(sysExpr, out _) = lightExpr;
+        exprsConverted.Map.AddSureAbsentDefaultAndGetRef(sysExpr) = lightExpr;
         return lightExpr;
     }
 
@@ -2398,12 +2414,12 @@ public static class FromSysExpressionConverter
         if (source == null)
             return null;
 
-        ref var existing = ref exprsConverted.Map.TryGetValueRef(source, out var found);
+        ref var existing = ref exprsConverted.Map.AddOrGetValueRef(source, out var found);
         if (found)
             return (LabelTarget)existing;
 
         var lightTarget = Expression.Label(source.Type, source.Name);
-        exprsConverted.Map.AddOrGetValueRef(source, out _) = lightTarget;
+        existing = lightTarget;
         return lightTarget;
     }
 
@@ -2426,7 +2442,7 @@ public static class FromSysExpressionConverter
         if (elemInit == null)
             return null;
 
-        ref var existing = ref exprsConverted.Map.TryGetValueRef(elemInit, out var found);
+        ref var existing = ref exprsConverted.Map.AddOrGetValueRef(elemInit, out var found);
         if (found)
             return (ElementInit)existing;
 
@@ -2445,7 +2461,7 @@ public static class FromSysExpressionConverter
             lightElemInit = new ManyArgumentsElementInit(elemInit.AddMethod, convertedArgs);
         }
 
-        exprsConverted.Map.AddOrGetValueRef(elemInit, out _) = lightElemInit;
+        existing = lightElemInit;
         return lightElemInit;
     }
 
@@ -2456,7 +2472,7 @@ public static class FromSysExpressionConverter
         if (sysBinding == null)
             return null;
 
-        ref var existing = ref exprsConverted.Map.TryGetValueRef(sysBinding, out var found);
+        ref var existing = ref exprsConverted.Map.AddOrGetValueRef(sysBinding, out var found);
         if (found)
             return (MemberBinding)existing;
 
@@ -2484,7 +2500,7 @@ public static class FromSysExpressionConverter
         }
         else throw new NotSupportedException($"System to LightExpression MemberBinding conversion of {sysBinding.GetType()} is not supported yet");
 
-        exprsConverted.Map.AddOrGetValueRef(sysBinding, out _) = lightBinding;
+        existing = lightBinding;
         return lightBinding;
     }
 
@@ -5313,7 +5329,7 @@ public class BlockExpression : Expression, IArgumentProvider
     internal override SysExpr CreateSysExpression(ref SmallMap8<object, object, RefEq<object>> exprsConverted) =>
         SysExpr.Block(Type,
             ParameterExpression.ToParameterExpressions(Variables, ref exprsConverted),
-            ToExpressions(Expressions.ToArray(), ref exprsConverted));
+            ToExpressions(ref Expressions, ref exprsConverted));
 }
 
 /// <summary>Block with no variable but user-specified type.</summary>
@@ -5497,7 +5513,7 @@ public class LabelTarget
 
     internal System.Linq.Expressions.LabelTarget ToSystemLabelTarget(ref SmallMap8<object, object, RefEq<object>> converted)
     {
-        ref var existing = ref converted.Map.TryGetValueRef(this, out var found);
+        ref var existing = ref converted.Map.AddOrGetValueRef(this, out var found);
         if (found)
             return (System.Linq.Expressions.LabelTarget)existing;
 
@@ -5505,7 +5521,7 @@ public class LabelTarget
             ? SysExpr.Label(Type)
             : SysExpr.Label(Type, Name);
 
-        converted.Map.AddOrGetValueRef(this, out _) = sysItem;
+        existing = sysItem;
         return sysItem;
     }
 
